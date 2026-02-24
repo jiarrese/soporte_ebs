@@ -1796,7 +1796,7 @@ BEGIN
          AND hca.global_attribute12         = SUBSTR(jaic.cuit,11)
          AND jaic.regime                    = 'P'
          AND hcsu.status                    = 'A'
-         --AND hcsu.site_use_code             =  'SHIP_TO'
+         AND hcsu.site_use_code             =  'SHIP_TO'
          AND hp.jgzz_fiscal_code       IS NOT NULL
          AND hca.global_attribute12    IS NOT NULL
          AND jaic.cuit                      = NVL(p_cuit, jaic.cuit)
