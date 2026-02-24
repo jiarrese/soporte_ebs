@@ -174,7 +174,7 @@ END insert_debug;
 |                                                                          |
 | Description                                                              |
 |    Funcion private que compara y actualiza los proveedores con el padron |
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                     |
 |                                                                          |
 | Parameters                                                               |
 |    p_awt_type_code      IN      VARCHAR2 Tipo de retencion.              |
@@ -509,7 +509,7 @@ BEGIN
                                     AND NVL(atcc.global_attribute_category, 'JL.AR.APXTADTC.TAX_NAMES') = 'JL.AR.APXTADTC.TAX_NAMES'
                                     AND NVL(atcc.global_attribute4, p_awt_type_code)   = p_awt_type_code
                                     AND NVL(atcc.tax_type, 'AWT')                      = 'AWT'
-                                    AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'
+                                    AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'                                    
                                     AND SYSDATE                                       <= NVL(atcc.inactive_date, SYSDATE + 1)
                                     AND atcc.name                                      = aatrc.tax_name(+)
                                     AND atcc.org_id                                    = aatrc.org_id(+)
@@ -522,6 +522,7 @@ BEGIN
                             AND atcn.global_attribute4         = p_awt_type_code
                             AND atcn.tax_type                  = 'AWT'
                             AND atcn.enabled_flag              = 'Y'
+--                            AND atcn.attribute2                = jaic2.contributor_type
                             AND SYSDATE                       <= NVL(atcn.inactive_date, SYSDATE + 1)
                             AND jaic2.org_id                   = atcn.org_id
                             AND atcn.name                      = aatrn.tax_name
@@ -1064,7 +1065,7 @@ END vendors;
 |                                                                          |
 | Description                                                              |
 |    Funcion privada que compara y actualiza los comprobantes con el padron|
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                     |
 |                                                                          |
 | Parameters                                                               |
 |    p_awt_type_code        IN      VARCHAR2 Tipo de retencion.            |
@@ -1633,7 +1634,7 @@ END;
 |                                                                          |
 | Description                                                              |
 |    Funcion private que compara y actualiza los proveedores con el padron |
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                     |
 |                                                                          |
 | Parameters                                                               |
 |    p_tax_category_id IN      NUMBER   Id de categoria de impuesto.       |
@@ -1898,14 +1899,14 @@ BEGIN
   -- ---------------------------------------------------------------------------
   -- Actualizo los mensajes y estados en la tabla temporal.
   -- ---------------------------------------------------------------------------
-  debug(v_calling_sequence || '. Actualizando los mensajes y estados en la tabla temporal (Agrego NOPROCESS para Baires).' ,'1' );
+  debug(v_calling_sequence || '. Actualizando los mensajes y estados en la tabla temporal (Agrego NOPROCESS para Santa Fe).' ,'1' );
   BEGIN
     UPDATE XX_JL_AR_IBSF_CONT_TEMP jaic
        SET messages_text =  SUBSTR(TRIM(SUBSTR(DECODE(jaic.tax_id_new,NULL,' - Tasa de perc. ' || 'nueva inexistente' ,' '),4)),1,4000)
           ,status =         DECODE(jaic.tax_id_new ,NULL,'ERROR',
                                                     --DECODE(NVL(TO_CHAR(jaic.tax_id_current),'X'),NVL(TO_CHAR(jaic.tax_id_new)    ,'Y'),'NOCHANGE' ,jaic.status)                 -- Fit0 2025
                                                     DECODE(NVL(TO_CHAR(jaic.tax_id_current),'X'),NVL(TO_CHAR(jaic.tax_id_new)    ,'Y'),'NOCHANGE',                                -- Fit0 2025
-                                                            Decode((SELECT province FROM hz_locations WHERE location_id = jaic.location_id),'BUENOS AIRES','SUCCESS','NOPROCESS') -- Fit0 2025
+                                                            Decode((SELECT province FROM hz_locations WHERE location_id = jaic.location_id),'SANTA FE','SUCCESS','NOPROCESS') -- Fit0 2025
                                                           )
                                    )
      WHERE jaic.status     = 'SUCCESS'
@@ -2003,7 +2004,7 @@ BEGIN
                         SI NO COINCIDE HACER INSERT COMO HASTA AHORA*/
                    IF NOT f_existLastPercepRate(r_customer_exep.address_id, r_customer_exep.tax_id_new, v_tax_row_id, v_start_date_active) THEN
                       IF  f_existPercepMonth (r_customer_exep.address_id, r_customer_exep.end_date, r_customer_exep.start_date) THEN
-                        IF r_customer_exep.pcia = 'BUENOS AIRES' THEN
+                        IF r_customer_exep.pcia = 'SANTA FE' THEN
 
                          FND_FILE.PUT_LINE(FND_FILE.LOG, '- ------------------------------------------------------------- -');
                          FND_FILE.PUT_LINE(FND_FILE.LOG, '- ----------------- >>>> INSERT EXCEPTION <<<< ---------------- -');
@@ -2114,7 +2115,7 @@ END customers;
 |                                                                                    |
 | Description                                                                        |
 |    Funcion publica que compara y actualiza los proveedores y clientes con          |
-|     el padron de contribuyentes de Ingresos Brutos de Buenos Aires.                |
+|     el padron de contribuyentes de Ingresos Brutos de Santa Fe.                    |
 | Parameters                                                                         |
 |    p_source               IN      VARCHAR2 Origen.                                 |
 |    p_awt_type_code        IN      VARCHAR2 Tipo de retencion.                      |

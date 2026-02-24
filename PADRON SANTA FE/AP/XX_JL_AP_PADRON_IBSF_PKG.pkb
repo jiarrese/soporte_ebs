@@ -240,7 +240,7 @@ END insert_debug;
 |                                                                          |
 | Description                                                              |
 |    Funcion private que compara y actualiza los proveedores con el padron |
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                 |
 |                                                                          |
 | Parameters                                                               |
 |    p_awt_type_code      IN      VARCHAR2 Tipo de retencion.              |
@@ -589,6 +589,7 @@ BEGIN
                             AND atcn.global_attribute4         = p_awt_type_code
                             AND atcn.tax_type                  = 'AWT'
                             AND atcn.enabled_flag              = 'Y'
+                            AND atcn.attribute2                = jaic2.contributor_type
                             AND SYSDATE                       <= NVL(atcn.inactive_date, SYSDATE + 1)
                             AND jaic2.org_id                   = atcn.org_id
                             AND atcn.name                      = aatrn.tax_name
@@ -1131,7 +1132,7 @@ END vendors;
 |                                                                          |
 | Description                                                              |
 |    Funcion privada que compara y actualiza los comprobantes con el padron|
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                 |
 |                                                                          |
 | Parameters                                                               |
 |    p_awt_type_code        IN      VARCHAR2 Tipo de retencion.            |
@@ -1572,7 +1573,7 @@ END invoices;
 |                                                                          |
 | Description                                                              |
 |    Funcion private que compara y actualiza los proveedores con el padron |
-|    de contribuyentes de Ingresos Brutos de Buenos Aires.                 |
+|    de contribuyentes de Ingresos Brutos de Santa Fe.                 |
 |                                                                          |
 | Parameters                                                               |
 |    p_tax_category_id IN      NUMBER   Id de categoria de impuesto.       |
@@ -2042,7 +2043,7 @@ END customers;
 |                                                                          |
 | Description                                                              |
 |    Funcion publica que compara y actualiza los proveedores y clientes con|
-|     el padron de contribuyentes de Ingresos Brutos de Buenos Aires.      |
+|     el padron de contribuyentes de Ingresos Brutos de Santa Fe.      |
 |                                                                          |
 | Parameters                                                               |
 |    p_source               IN      VARCHAR2 Origen.                       |
