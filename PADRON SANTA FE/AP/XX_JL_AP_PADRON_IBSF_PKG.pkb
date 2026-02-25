@@ -576,7 +576,8 @@ BEGIN
                                     AND NVL(atcc.global_attribute_category, 'JL.AR.APXTADTC.TAX_NAMES') = 'JL.AR.APXTADTC.TAX_NAMES'
                                     AND NVL(atcc.global_attribute4, p_awt_type_code)   = p_awt_type_code
                                     AND NVL(atcc.tax_type, 'AWT')                      = 'AWT'
-                                    AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'
+                                    AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'                                                                        
+                                    AND atcc.attribute2                                = nvl(jaic3.contributor_type, 'D')
                                     AND SYSDATE                                       <= NVL(atcc.inactive_date, SYSDATE + 1)
                                     AND atcc.name                                      = aatrc.tax_name(+)
                                     AND atcc.org_id                                    = aatrc.org_id(+)
@@ -588,8 +589,8 @@ BEGIN
                             AND atcn.global_attribute_category = 'JL.AR.APXTADTC.TAX_NAMES'
                             AND atcn.global_attribute4         = p_awt_type_code
                             AND atcn.tax_type                  = 'AWT'
-                            AND atcn.enabled_flag              = 'Y'
-                            AND atcn.attribute2                = jaic2.contributor_type
+                            AND atcn.enabled_flag              = 'Y'     
+                            AND atcn.attribute2                = nvl(jaic2.contributor_type, 'D')                       
                             AND SYSDATE                       <= NVL(atcn.inactive_date, SYSDATE + 1)
                             AND jaic2.org_id                   = atcn.org_id
                             AND atcn.name                      = aatrn.tax_name
