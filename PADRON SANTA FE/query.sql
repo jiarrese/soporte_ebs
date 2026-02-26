@@ -182,6 +182,8 @@ ORDER BY RATE_TYPE, START_DATE, START_AMOUNT
 
 SELECT province FROM hz_locations 
 
+select *
+from xx_jl_ar_ibsf_cont_debug
 
 select *
 from xx_jl_ap_ibsf_cont_debug 
