@@ -578,6 +578,7 @@ BEGIN
                                     AND NVL(atcc.tax_type, 'AWT')                      = 'AWT'
                                     AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'                                                                        
                                     AND atcc.attribute2                                = nvl(jaic3.contributor_type, 'D')
+--                                    AND atcc.attribute2                                = jaic3.contributor_type
                                     AND SYSDATE                                       <= NVL(atcc.inactive_date, SYSDATE + 1)
                                     AND atcc.name                                      = aatrc.tax_name(+)
                                     AND atcc.org_id                                    = aatrc.org_id(+)
@@ -590,7 +591,8 @@ BEGIN
                             AND atcn.global_attribute4         = p_awt_type_code
                             AND atcn.tax_type                  = 'AWT'
                             AND atcn.enabled_flag              = 'Y'     
-                            AND atcn.attribute2                = nvl(jaic2.contributor_type, 'D')                       
+                            AND atcn.attribute2                = nvl(jaic2.contributor_type, 'D')
+--                            AND atcn.attribute2                = jaic2.contributor_type                       
                             AND SYSDATE                       <= NVL(atcn.inactive_date, SYSDATE + 1)
                             AND jaic2.org_id                   = atcn.org_id
                             AND atcn.name                      = aatrn.tax_name
@@ -1405,6 +1407,7 @@ BEGIN
         'xx_jl_ap_ibsf_inv_temp'
        ,'1'
        );
+       
   IF p_draft_mode = 'N' THEN
      -- ------------------------------------------------------------------------
      -- Actualizo el codigo nuevo de retencion en los comprobantes.

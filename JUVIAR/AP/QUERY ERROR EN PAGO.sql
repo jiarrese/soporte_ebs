@@ -1,14 +1,14 @@
 BEGIN
     dbms_session.set_nls ('NLS_TERRITORY', '"ARGENTINA"');
     dbms_session.set_nls ('NLS_LANGUAGE', '"LATIN AMERICAN SPANISH"');
-    mo_global.set_policy_context ('S', 164);
+    mo_global.set_policy_context ('S', 1717);
     fnd_global.apps_initialize(6545,56339,7004);  -- AR   
 END;
 
 
 select *
 from ap_invoices_all
-where invoice_id = 12627096
+where invoice_id = 12638092
 
 
 /* Formatted on 9/12/2025 11:42:51 (QP5 v5.318) */
@@ -100,7 +100,7 @@ SELECT INVOICE_NUM,
        SET_OF_BOOKS_NAME,
        ORG_ID
   FROM AP_INVOICE_PAYMENTS_V
- WHERE (CHECK_ID = 9210250) AND (ORG_ID = 164)
+ WHERE (CHECK_ID = 9210250) AND (ORG_ID = 1717)
  
  
      SELECT AIP.ROWID                          ROW_ID,
@@ -233,7 +233,7 @@ SELECT INVOICE_NUM,
            
 select *
 from AP_INVOICE_PAYMENTS
-where invoice_id = 12627096           
+where invoice_id = 12638092           
 
 
 select *
@@ -242,10 +242,15 @@ where check_id = 9210249
 
 
            
-select x.*, x.rowid
+select SUM(AMOUNT) --x.*, x.rowid, 
 from AP_INVOICE_PAYMENTS_all x
-where invoice_id in (12627096, 12627451)           
+where invoice_id in (12638092)           
 
+
+           
+select x.*, x.rowid
+from AP_PAYMENT_SCHEDULES_all x
+where invoice_id in (12638092)
 
 
 select aph.*, aph.rowid
@@ -347,3 +352,423 @@ where source_id_int_1 in (9210249)
              WHERE aph.check_id = ac.check_id
              AND   aph.accounting_event_id = xe.event_id)
      AND   ac.check_id = chks.check_id
+     
+     
+     
+WITH invs AS (
+       SELECT /*+ materialize */ 12638092 invoice_id FROM dual
+     )
+     SELECT ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.reason
+     FROM (
+            SELECT 'Incorrect Amt Paid' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                            nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND aid.invoice_id = ai.invoice_id
+                    AND ail.line_number = aid.invoice_line_number
+                    AND aid.prepay_distribution_id is not null
+                    AND nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt
+            FROM invs,
+                 ap_invoices_all ai
+            WHERE ai.validation_request_id is null
+            AND   ai.cancelled_date is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE (nvl(ap.pay_amt,0)-nvl(ap.prepay_amt,0)) <> nvl(ap.amount_paid,0)
+     UNION ALL
+     SELECT ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.reason
+     FROM (
+            SELECT /*+ ordered use_nl(ai) */
+                   'Incorrect Amt Remaining' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   nvl(ai.discount_amount_taken,0) disc_amt,
+                   nvl(ai.payment_cross_rate,1) payment_cross_rate,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(ail.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND ail.line_type_lookup_code = 'AWT') awt_amt,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(ail.retained_amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND nvl(ai.net_of_retainage_flag,'N')<>'Y') retained_amt,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND   aid.invoice_id = ai.invoice_id
+                    AND   ail.line_number = aid.invoice_line_number
+                    AND   aid.prepay_distribution_id is not null
+                    AND   nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt,
+                   (SELECT /*+ no_unnest */ sum(amount_remaining)
+                    FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = ai.invoice_id) amount_remain
+            FROM invs,
+                 ap_invoices_all ai
+            WHERE ai.validation_request_id is null
+            AND   ai.cancelled_date is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE (((ap.invoice_amount * ap.payment_cross_rate) - disc_amt +
+              nvl(ap.awt_amt,0) + nvl(ap.retained_amt,0)) -
+             (nvl(ap.pay_amt,0) - nvl(ap.prepay_amt,0))) <>
+              nvl(ap.amount_remain,0)
+     UNION ALL
+     SELECT ai.invoice_id,
+            ai.invoice_num,
+            ai.invoice_date,
+            ai.org_id,
+            'Null Amt Remaining'
+     FROM invs,
+          ap_invoices_all ai,
+          ap_payment_schedules_all ap
+     WHERE ap.amount_remaining is null
+     AND   ap.invoice_id = ai.invoice_id
+     AND   ap.checkrun_id is null
+     AND   ai.invoice_id = invs.invoice_id
+     UNION ALL
+     SELECT /*+ no_query_transformation */
+            ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.reason
+     FROM (
+            SELECT /*+ ordered use_nl(ai, aps1) */
+                   'Fully paid but Payment_status_flag not Y' reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND aid.invoice_id = ai.invoice_id
+                    AND ail.line_number = aid.invoice_line_number
+                    AND aid.prepay_distribution_id is not null
+                    AND nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt,
+                   (SELECT sum(aps.amount_remaining)
+                    FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = ai.invoice_id) amount_remain
+            FROM invs,
+                 ap_invoices_all ai,
+                 ap_payment_schedules_all aps1
+            WHERE ai.invoice_id = invs.invoice_id
+            AND   aps1.invoice_id = ai.invoice_id
+            AND   (ai.payment_status_flag <> 'Y' OR aps1.payment_status_flag<>'Y')
+            AND   ai.cancelled_date is null
+            AND   ai.validation_request_id is null
+            AND   aps1.checkrun_id is null
+          ) ap
+     WHERE nvl(ap.pay_amt,0) - nvl(ap.prepay_amt,0) = nvl(ap.amount_paid,0)
+     AND   ap.amount_paid <> 0
+     AND   ap.amount_remain = 0
+     UNION ALL
+     SELECT ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.reason
+     FROM (
+            SELECT 'Inv unpaid but Payment_status_flag not N' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid
+            FROM invs,
+                 ap_invoices_all ai,
+                 ap_payment_schedules_all aps
+            WHERE ai.invoice_id = aps.invoice_id
+            AND   (nvl(ai.payment_status_flag,'N') <> 'N' OR
+                   nvl(aps.payment_status_flag,'N') <> 'N')
+            AND   ai.cancelled_date is null
+            AND   aps.amount_remaining <> 0
+            AND   ai.validation_request_id is null
+            AND   aps.checkrun_id is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE nvl(ap.amount_paid,0)=0
+     UNION ALL
+     SELECT ai.invoice_id,
+            ai.invoice_num,
+            ai.invoice_date,
+            ap.org_id,
+            'Null Payment status flag' Reason
+     FROM invs,
+          ap_invoices_all ai,
+          ap_payment_schedules_all ap
+     WHERE (ap.payment_status_flag is null OR
+            ai.payment_status_flag is null)
+     AND   ai.validation_request_id is null
+     AND   ap.invoice_id = ai.invoice_id
+     AND   ap.checkrun_id is null
+     AND   ai.invoice_id = invs.invoice_id
+     UNION ALL
+     SELECT ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.reason
+     FROM (
+            SELECT 'Wrong pay status flag for partial paid invoices' reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   nvl(ai.discount_amount_taken,0) disc_amt,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND   aid.invoice_id = ai.invoice_id
+                    AND   ail.line_number = aid.invoice_line_number
+                    AND   aid.prepay_distribution_id is not null
+                    AND   nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt,
+                   (SELECT sum(aps.amount_remaining) FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = ai.invoice_id) amount_remain
+            FROM invs,
+                 ap_invoices_all ai
+            WHERE ai.payment_status_flag in ('N','Y')
+            AND   ai.cancelled_date is null
+            AND   ai.validation_request_id is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE nvl(ap.amount_remain,0) <> 0
+     AND   nvl(ap.amount_paid,0) <> 0
+     AND   (nvl(ap.prepay_amt,0) <> 0 OR
+            nvl(ap.pay_amt,0) <> 0)
+     UNION ALL
+     SELECT ap.invoice_id,
+            ap.invoice_num,
+            ap.invoice_date,
+            ap.org_id,
+            ap.Reason
+     FROM (
+            SELECT 'Incorrect pay status flag for partial paid invoices' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   aps.org_id,
+                   aps.payment_num,
+                   aps.amount_remaining,
+                   aps.gross_amount,
+                   aps.payment_status_flag,
+                   (SELECT AP_UTILITIES_PKG.ap_round_currency(sum(aid.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid
+                    WHERE aid.invoice_id = ai.invoice_id
+                    AND   aid.line_type_lookup_code = 'AWT'
+                    AND   aid.awt_invoice_payment_id is null) inv_awt_amt,
+                   (SELECT sum(aps.gross_amount) FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = ai.invoice_id) tot_gross_amt
+            FROM invs,
+                 ap_invoices_all ai,
+                 ap_payment_schedules_all aps
+            WHERE ai.invoice_id = aps.invoice_id
+            AND   aps.amount_remaining <> 0
+            AND   ai.cancelled_date is null
+            AND   ai.validation_request_id is null
+            AND   aps.checkrun_id is null
+            AND   nvl(ai.historical_flag,'N')<>'Y'
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE ap.gross_amount<>0
+     AND   ap.tot_gross_amt<>0
+     AND   ap.payment_status_flag <>
+             decode(nvl(ap.amount_remaining,0),
+               0, 'Y',
+               (ap.gross_amount + (nvl(ap.inv_awt_amt,0) *
+                 nvl(ap.gross_amount,0) / nvl(ap.tot_gross_amt,1))), 'N',
+               'P')
+     UNION ALL
+     SELECT ai.invoice_id,
+            ai.invoice_num,
+            ai.invoice_date,
+            ai.org_id,
+            'Inc Amt Remn, paid for cancelled invs' Reason
+     FROM invs,
+          ap_invoices_all ai
+     WHERE ai.cancelled_date is not null
+     AND   (nvl(ai.amount_paid,0) <> 0 OR
+           EXISTS (
+             SELECT 1 FROM ap_payment_schedules_all aps
+             WHERE aps.invoice_id = ai.invoice_id
+             AND amount_remaining <> 0))
+     AND   ai.validation_request_id is null
+     AND   ai.invoice_id = invs.invoice_id
+     UNION ALL
+     SELECT  ai.invoice_id,
+             ai.invoice_num,
+             ai.invoice_date,
+             ai.org_id,
+             'Incorrect Gross Amount on Schedule'
+     FROM invs,
+          ap_invoices ai
+     WHERE ai.invoice_id = invs.invoice_id
+     AND   ((ai.pay_curr_invoice_amount <>
+               ap_utilities_pkg.ap_round_currency((ai.invoice_amount - (
+                 CASE
+                   WHEN nvl(ai.net_of_retainage_flag, 'N') = 'N' THEN
+                     nvl(abs(ap_invoices_utility_pkg.get_retained_total(
+                               ai.invoice_id,
+                               ai.org_id)),0)
+                   ELSE 0
+                 END)) * ai.payment_cross_rate,
+                 ai.payment_currency_code)
+             ) OR
+             (ai.pay_curr_invoice_amount <> (
+                SELECT sum(aps.gross_amount)
+                FROM ap_payment_schedules_all aps
+                WHERE aps.invoice_id = ai.invoice_id)))
+     AND   ai.historical_flag is null
+     AND   EXISTS (
+             SELECT 1 FROM ap_payment_schedules_all aps
+             WHERE aps.invoice_id = ai.invoice_id
+             HAVING count(aps.invoice_id) = 1)
+     AND   ai.cancelled_date is null
+     AND   ai.validation_request_id is null     
+     
+     
+SELECT X.*, X.ROWID
+FROM ap_temp_data_driver_17942317 X    
+
+
+
+
+
+
+     FROM (
+            SELECT 'Incorrect Amt Paid' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                            nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND aid.invoice_id = ai.invoice_id
+                    AND ail.line_number = aid.invoice_line_number
+                    AND aid.prepay_distribution_id is not null
+                    AND nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt
+            FROM invs,
+                 ap_invoices_all ai
+            WHERE ai.validation_request_id is null
+            AND   ai.cancelled_date is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE (nvl(ap.pay_amt,0)-nvl(ap.prepay_amt,0)) <> nvl(ap.amount_paid,0)
+     
+     
+     
+     WITH invs AS (
+       SELECT /*+ materialize */ 12638092 invoice_id FROM dual
+     )
+     SELECT ap.*, (((ap.invoice_amount * ap.payment_cross_rate) - disc_amt +
+              nvl(ap.awt_amt,0) + nvl(ap.retained_amt,0)) -
+             (nvl(ap.pay_amt,0) - nvl(ap.prepay_amt,0))) PP
+     FROM (
+            SELECT /*+ ordered use_nl(ai) */
+                   'Incorrect Amt Remaining' Reason,
+                   ai.invoice_id,
+                   ai.invoice_num,
+                   ai.invoice_date,
+                   ai.org_id,
+                   ai.invoice_amount,
+                   ai.amount_paid,
+                   nvl(ai.discount_amount_taken,0) disc_amt,
+                   nvl(ai.payment_cross_rate,1) payment_cross_rate,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(ail.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND ail.line_type_lookup_code = 'AWT') awt_amt,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(ail.retained_amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND nvl(ai.net_of_retainage_flag,'N')<>'Y') retained_amt,
+                   (SELECT ap_utilities_pkg.ap_round_currency(sum(aid.amount) *
+                             nvl(ai.payment_cross_rate,1),ai.payment_currency_code)
+                    FROM ap_invoice_distributions_all aid,
+                         ap_invoice_lines_all ail
+                    WHERE ail.invoice_id = ai.invoice_id
+                    AND   aid.invoice_id = ai.invoice_id
+                    AND   ail.line_number = aid.invoice_line_number
+                    AND   aid.prepay_distribution_id is not null
+                    AND   nvl(ail.invoice_includes_prepay_flag,'N')<>'Y') prepay_amt,
+                   (SELECT sum(aip.amount) FROM ap_invoice_payments_all aip
+                    WHERE aip.invoice_id = ai.invoice_id) pay_amt,
+                   (SELECT /*+ no_unnest */ sum(amount_remaining)
+                    FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = ai.invoice_id) amount_remain
+            FROM invs,
+                 ap_invoices_all ai
+            WHERE ai.validation_request_id is null
+            AND   ai.cancelled_date is null
+            AND   ai.invoice_id = invs.invoice_id
+          ) ap
+     WHERE (((ap.invoice_amount * ap.payment_cross_rate) - disc_amt +
+              nvl(ap.awt_amt,0) + nvl(ap.retained_amt,0)) -
+             (nvl(ap.pay_amt,0) - nvl(ap.prepay_amt,0))) <>
+              nvl(ap.amount_remain,0)
+              
+              
+              
+SELECT /*+ no_unnest */ sum(amount_remaining)
+                    FROM ap_payment_schedules_all aps
+                    WHERE aps.invoice_id = 12638092              
+                    
+                    
+/* inv_curr_gross_amount tiene que tener lo que te va quedando de la factura menos lo que 
+pagan en ese schedule */                     
+                    
+select INV_CURR_GROSS_AMOUNT, x.*, x.rowid
+from AP_PAYMENT_SCHEDULES_all x
+where invoice_id in (12638092)
+                    

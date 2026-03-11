@@ -1,25 +1,27 @@
 BEGIN
     dbms_session.set_nls ('NLS_TERRITORY', '"ARGENTINA"');
     dbms_session.set_nls ('NLS_LANGUAGE', '"LATIN AMERICAN SPANISH"');
-    mo_global.set_policy_context ('S', 84);
+    mo_global.set_policy_context ('S', 83);
     fnd_global.apps_initialize(6545,56339,7004);  -- AR   
 END;
 
 
 
 
-select *--count(1)
+select count(1)
 from XX_JL_AR_IBSF_CONT
 WHERE PUBLICATION_DATE >= TRUNC(SYSDATE)-10
 and regime = 'P'
 --and cuit = 20042659712
 
-select *--count(1)
+select CUIT, COUNT(1)
 from XX_JL_AR_IBSF_CONT
 WHERE 1=1--PUBLICATION_DATE >= TRUNC(SYSDATE)-10
 and regime = 'R'
 --and rate = 0
-and cuit = 34999032089   
+--AND CONTRIBUTOR_TYPE = 'C'
+--and cuit = 20023106389   
+GROUP BY CUIT HAVING COUNT(1) > 1
 
 JL_ZZ_AR_TX_EXC_CUS_U1
 
@@ -30,6 +32,7 @@ GROUP BY REGIME;
 SELECT *
 FROM FND_CONCURRENT_REQUESTS
 WHERE REQUEST_ID  =216513070
+
 
 
 select *
@@ -186,7 +189,8 @@ select *
 from xx_jl_ar_ibsf_cont_debug
 
 select *
-from xx_jl_ap_ibsf_cont_debug 
+from xx_jl_ap_ibsf_cont_debug
+ 
 where request_id = 216515406
 and cuit = 20060203165
 
@@ -311,3 +315,6 @@ UPDATE xx_jl_ap_ibsf_cont_debug jaic1
 select *
 from ap_tax_codes_all
 where tax_id = 16415       
+
+select *
+from xx_jl_ap_ibsf_cont
