@@ -145,3 +145,43 @@ WHERE DELIVERY_DETAIL_ID = 24616978
 SELECT value
 FROM nls_database_parameters
 WHERE parameter = 'NLS_CHARACTERSET';
+
+
+select *
+from xx_debug_messages
+where creation_date like sysdate 
+order by debug_sequence asc
+
+
+SELECT  ril.interface_line_attribute6 line_id,
+        ril.interface_line_id,
+        ril.currency_code,
+        ril.unit_selling_price,
+        ril.orig_system_bill_customer_id,
+        ril.orig_system_ship_address_id,
+        ril.orig_system_bill_address_id,
+        ril.cust_trx_type_id,
+        ril.warehouse_id,
+        ril.inventory_item_id,
+        ril.memo_line_id,
+        ril.attribute3 concepto_id
+        -- ADR 07/02/21  BEGIN
+        , ril.attribute12
+        , ril.attribute13
+        , ril.attribute14
+        , ril.attribute15
+        -- ADR 07/02/21  END
+FROM    ra_interface_lines ril
+WHERE   ril.interface_line_attribute6 = :p_line_id
+--ADR
+--AND     ril.header_attribute1 IS NULL
+AND     ril.header_attribute8 IS NULL
+AND     interface_status != 'P';
+
+
+
+select *
+FROM    ra_interface_lines_all
+where interface_line_attribute1 = '16'
+
+where creation_date like sysdate

@@ -4506,9 +4506,11 @@ BEGIN --{
 
         -- FBARROS 16-01-2009
         v_exists_inter_lines := 'N';
+        xx_debug_pk.debug( 'primer cursor ');
         FOR r_inter_lines IN c_inter_lines (r_lines.line_id) LOOP --{
 
             v_exists_inter_lines := 'Y';
+            xx_debug_pk.debug( 'segundo cursor ');
             xx_debug_pk.debug(  'SPLIT Facturacion_Id:'
                                 ||p_facturacion_id
                                 ||' Line_Id:'||r_lines.line_id
