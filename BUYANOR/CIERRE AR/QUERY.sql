@@ -1,3 +1,9 @@
+BEGIN
+    dbms_session.set_nls ('NLS_TERRITORY', '"ARGENTINA"');
+    dbms_session.set_nls ('NLS_LANGUAGE', '"LATIN AMERICAN SPANISH"');
+    mo_global.set_policy_context ('S', 824);
+    fnd_global.apps_initialize(6545,55827,7004);  -- AR   
+END;
 
 
 SELECT *
@@ -9,12 +15,6 @@ FROM RA_CUSTOMER_TRX_ALL
 WHERE CREATION_DATE LIKE SYSDATE
 
 
-BEGIN
-    dbms_session.set_nls ('NLS_TERRITORY', '"ARGENTINA"');
-    dbms_session.set_nls ('NLS_LANGUAGE', '"LATIN AMERICAN SPANISH"');
-    mo_global.set_policy_context ('S', 824);
-    fnd_global.apps_initialize(6545,55827,7004);  -- AR   
-END;
 
 select x.*, x.rowid
 from xla_events x
