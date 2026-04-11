@@ -80,14 +80,14 @@ nuevo de retencion
 
 select *
 from JL_ZZ_AP_SUP_AWT_CD_ALL
-where org_id = 84
+where org_id = 1839
 
 select jzasat.vendor_id, awtcd.SUPP_AWT_TYPE_ID, count(1)
 from jl_zz_ap_sup_awt_cd_all awtcd,
 jl_zz_ap_supp_awt_types            jzasat
 where awtcd.SUPP_AWT_TYPE_ID = jzasat.SUPP_AWT_TYPE_ID
 and PRIMARY_TAX_FLAG = 'Y'
-and awtcd.org_id = 84
+and awtcd.org_id = 1839
 --and jzasat.vendor_id = 1210
 --jaic.supp_awt_code_id_new IS NULL 
 --          AND jaic.status                = 'SUCCESS'
@@ -97,28 +97,27 @@ and awtcd.org_id = 84
 group by jzasat.vendor_id, awtcd.SUPP_AWT_TYPE_ID
 having count(1) > 1
 
+select *
+from hr_operating_units
 
 select *
 from ap_tax_codes_all
 where tax_id in (
-10371,
-10391
+1067293,
+1749282,
+365494,
+3374809,
+2891580,
+3249687,
+3374844
 )     
 
 select *
 from po_vendors
-where vendor_id in (1299
-,3180
-,3175
-,1210
-,4296
-,1298
-,1308
-,4318
-,3165
-,107824
-,1280
-,3338
+where vendor_id in (
+122146,
+767823,
+3447342
 )
 
 121798
