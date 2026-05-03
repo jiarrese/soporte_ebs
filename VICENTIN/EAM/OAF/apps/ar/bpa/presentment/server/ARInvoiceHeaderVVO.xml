@@ -1,0 +1,2933 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ARInvoiceHeaderVVO.xml 120.13.12010000.10 2009/12/02 12:49:58 rviriyal ship $ -->
+
+<ViewObject
+   Name="ARInvoiceHeaderVVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ar.bpa.presentment.server.ARInvoiceHeaderVVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT trx.customer_trx_id customer_trx_id                                                          ,
+    NVL(tl.sequence_num,1) term_sequence_number                                                        ,
+    trx.trx_number trx_number                                                                          ,
+    trx.trx_date trx_date                                                                              ,
+    trx.invoice_currency_code invoice_currency_code                                                    ,
+    t.name term_name                                                                                   ,
+    trx.waybill_number waybill_number                                                                  ,
+    trx.ship_via ship_via                                                                              ,
+    trx.ship_date_actual ship_date_actual                                                              ,
+    trx.purchase_order purchase_order_number                                                           ,
+    trx.purchase_order_date purchase_order_date                                                        ,
+    ps.due_date term_due_date_from_ps                                                                  ,
+    b_bill.account_number bill_to_customer_number                                                      ,
+    substrb(b_bill_party.party_name,1,50) bill_to_customer_name                                        ,
+    a_bill_loc.address1 bill_to_address1                                                               ,
+    a_bill_loc.address2 bill_to_address2                                                               ,
+    a_bill_loc.address3 bill_to_address3                                                               ,
+    a_bill_loc.address4 bill_to_address4                                                               ,
+    a_bill_loc.city bill_to_city                                                                       ,
+    a_bill_loc.state bill_to_state                                                                     ,
+    a_bill_loc.province bill_to_province                                                               ,
+    a_bill_loc.postal_code bill_to_postal_code                                                         ,
+    a_bill_loc.country bill_to_country                                                                 ,
+    substrb(b_ship_party.party_name,1,50) ship_to_customer_name                                        ,
+    a_ship_loc.address1 ship_to_address1                                                               ,
+    a_ship_loc.address2 ship_to_address2                                                               ,
+    a_ship_loc.address3 ship_to_address3                                                               ,
+    a_ship_loc.address4 ship_to_address4                                                               ,
+    a_ship_loc.city ship_to_city                                                                       ,
+    a_ship_loc.postal_code ship_to_postal_code                                                         ,
+    a_ship_loc.country ship_to_country                                                                 ,
+    a_ship_loc.state ship_to_state                                                                     ,
+    a_ship_loc.province ship_to_province                                                               ,
+    a_remit_loc.address1 remit_to_address1                                                             ,
+    a_remit_loc.address2 remit_to_address2                                                             ,
+    a_remit_loc.address3 remit_to_address3                                                             ,
+    a_remit_loc.address4 remit_to_address4                                                             ,
+    a_remit_loc.city remit_to_city                                                                     ,
+    a_remit_loc.state remit_to_state                                                                   ,
+    a_remit_loc.postal_code remit_to_postal_code                                                       ,
+    a_remit_loc.country remit_to_country                                                               ,
+    u_bill.location bill_to_location                                                                   ,
+    DECODE(sales.salesrep_id, '', '', '', '', -1, '', -2, '', -3, '', jtf_res.resource_name) primary_salesrep_name,
+    TO_CHAR(NVL( DECODE(types.accounting_affect_flag, 'Y', ps.amount_line_items_original, 'N',
+    (SELECT SUM(extended_amount)
+       FROM ra_customer_trx_lines_all lines
+      WHERE lines.customer_trx_id = trx.customer_trx_id
+    AND lines.line_type           ='LINE'
+    )), to_number(0)), fnd_currency.get_format_mask(trx.invoice_currency_code, 40 ) ) line_amount,
+    TO_CHAR(NVL( DECODE(types.accounting_affect_flag, 'Y', ps.tax_original, 'N',
+    (SELECT SUM(extended_amount)
+       FROM ra_customer_trx_lines_all lines
+      WHERE lines.customer_trx_id = trx.customer_trx_id
+    AND lines.line_type           ='TAX'
+    ) ),to_number(0)),fnd_currency.get_format_mask(trx.invoice_currency_code, 40 ) ) tax_amount,
+    TO_CHAR(NVL( DECODE(types.accounting_affect_flag, 'Y', ps.freight_original, 'N',
+    (SELECT SUM(extended_amount)
+       FROM ra_customer_trx_lines_all lines
+      WHERE lines.customer_trx_id = trx.customer_trx_id
+    AND lines.line_type           ='FREIGHT'
+    ) ),to_number(0)),fnd_currency.get_format_mask(trx.invoice_currency_code, 40 ) ) freight_amount,
+    TO_CHAR(NVL( DECODE(types.accounting_affect_flag, 'Y', ps.amount_due_original, 'N',
+    (SELECT SUM(extended_amount)
+       FROM ra_customer_trx_lines_all lines
+      WHERE lines.customer_trx_id = trx.customer_trx_id
+    ) ),to_number(0)),fnd_currency.get_format_mask(trx.invoice_currency_code, 40 ) ) total_amount                                                                                                                                                                                                                                                                ,
+    TO_CHAR(NVL(ps.receivables_charges_charged,to_number(0)),fnd_currency.get_format_mask(trx.invoice_currency_code, 40)) finance_charges                                                                                                                                                                                                                        ,
+    AR_BPA_UTILS_PKG.fn_get_contact_name(trx.bill_to_contact_id) customer_contact_name                                                                                                                                                                                                                                                                           ,
+    AR_BPA_UTILS_PKG.fn_get_phone(trx.bill_to_contact_id) customer_phone                                                                                                                                                                                                                                                                                         ,
+    AR_BPA_UTILS_PKG.fn_get_fax(trx.bill_to_contact_id) customer_fax                                                                                                                                                                                                                                                                                             ,
+    AR_BPA_UTILS_PKG.fn_get_header_level_so(trx.customer_trx_id) sales_order                                                                                                                                                                                                                                                                                     ,
+    AR_BPA_UTILS_PKG.fn_trx_has_groups(trx.customer_trx_id) trx_has_groups                                                                                                                                                                                                                                                                                       ,
+    AR_BPA_UTILS_PKG.fn_get_billing_line_level(trx.customer_trx_id) billing_line_level                                                                                                                                                                                                                                                                           ,
+    HZ_FORMAT_PUB.format_address(a_bill_loc.location_id,null,null,'^') formatted_bill_to_address                                                                                                                                                                                                                                                                               ,
+    HZ_FORMAT_PUB.format_address(a_ship_loc.location_id,null,null,'^') formatted_ship_to_address                                                                                                                                                                                                                                                                               ,
+    HZ_FORMAT_PUB.format_address(a_remit_loc.location_id,null,null,'^') formatted_remit_to_address                                                                                                                                                                                                                                                                             ,
+    TRUNC(sysdate) CURRENT_DATE                                                                                                                                                                                                                                                                                                                                  ,
+    AR_BPA_UTILS_PKG.fn_get_header_level_co(trx.customer_trx_id) contract_number                                                                                                                                                                                                                                                                                 ,
+    AR_BPA_UTILS_PKG.fn_get_profile_class_name(trx.customer_trx_id) profile_class_name                                                                                                                                                                                                                                                                           ,
+    trx.interface_header_context                                                                                                                                                                                                                                                                                                                                 ,
+    AR_BPA_UTILS_PKG.fn_get_tax_printing_option(trx.bill_to_site_use_id, trx.bill_to_customer_id) tax_printing_option                                                                                                                                                                                                                                            ,
+    trx.interface_header_attribute1                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute2                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute3                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute4                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute5                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute6                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute7                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute8                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute9                                                                                                                                                                                                                                                                                                                              ,
+    trx.interface_header_attribute10                                                                                                                                                                                                                                                                                                                             ,
+    trx.interface_header_attribute11                                                                                                                                                                                                                                                                                                                             ,
+    trx.interface_header_attribute12                                                                                                                                                                                                                                                                                                                             ,
+    trx.interface_header_attribute13                                                                                                                                                                                                                                                                                                                             ,
+    trx.interface_header_attribute14                                                                                                                                                                                                                                                                                                                             ,
+    trx.interface_header_attribute15                                                                                                                                                                                                                                                                                                                             ,
+    u_ship.location ship_to_location                                                                                                                                                                                                                                                                                                                             ,
+    t_count.number_of_terms number_of_terms                                                                                                                                                                                                                                                                                                                      ,
+    ps.terms_sequence_number terms_sequence_number                                                                                                                                                                                                                                                                                                               ,
+    trx.org_id                                                                                                                                                                                                                                                                                                                                                   ,
+    TRUNC(trx.creation_date) creation_date                                                                                                                                                                                                                                                                                                                       ,
+    trx.internal_notes                                                                                                                                                                                                                                                                                                                                           ,
+    TO_CHAR(NVL(ps.amount_due_original,to_number(0)) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) amount_due_original                                                                                                                                                                                                                           ,
+    TO_CHAR(NVL(ps.amount_applied,to_number(0)) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) amount_applied                                                                                                                                                                                                                                     ,
+    NVL(ps.amount_due_remaining,to_number(0)) outstanding_balance                                                                                                                                                                                                                                                                                                ,
+    TO_CHAR(NVL(ps.amount_due_remaining,to_number(0)) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) amount_due_remaining                                                                                                                                                                                                                         ,
+    TO_CHAR(NVL(ps.amount_applied,to_number(0)) - NVL(ps.amount_credited,to_number(0)) + NVL(ps.discount_taken_earned,to_number(0)) + NVL(ps.discount_taken_unearned,to_number(0)) - (NVL(ps.amount_adjusted,to_number(0)) - NVL(ps.receivables_charges_charged,to_number(0))) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) payments_and_credits,
+    TO_CHAR(NVL(ps.receivables_charges_charged,to_number(0)) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) amount_charges                                                                                                                                                                                                                        ,
+    TO_CHAR(NVL(ps.amount_adjusted,to_number(0)) , fnd_currency.get_format_mask(trx.invoice_currency_code,40)) amount_adjusted                                                                                                                                                                                                                                   ,
+    ps.amount_due_original total_amounts                                                                                                                                                                                                                                                                                                                         ,
+    ps.class trx_type                                                                                                                                                                                                                                                                                                                                            ,
+    t.term_id                                                                                                                                                                                                                                                                                                                                                    ,
+    trx.comments                                                                                                                                                                                                                                                                                                                                                 ,
+    trx.START_DATE_COMMITMENT                                                                                                                                                                                                                                                                                                                                    ,
+    trx.END_DATE_COMMITMENT                                                                                                                                                                                                                                                                                                                                      ,
+    reason_lookup.meaning Credit_memo_reason                                                                                                                                                                                                                                                                                                                     ,
+    trx.previous_customer_trx_id                                                                                                                                                                                                                                                                                                                                 ,
+    (SELECT applied_trx.trx_number
+       FROM ra_customer_trx applied_trx
+      WHERE applied_trx.customer_trx_id = trx.previous_customer_trx_id
+    ) AS previous_trx_number                                 ,
+    FND_ACCESS_CONTROL_UTIL.Get_Org_Name(trx.org_id) org_name,
+    trx.legal_entity_id                                      ,
+    (SELECT xle.name
+       FROM XLE_ENTITY_PROFILES xle
+      WHERE xle.legal_entity_id = trx.legal_entity_id
+    ) AS legal_entity_name                         ,
+    trx.ct_reference                               ,
+    trx.cust_trx_type_id                           ,
+    types.name cust_trx_type_name                  ,
+    trx.batch_source_id                            ,
+    batch.name batch_source_name                   ,
+    trx.attribute1                                 ,
+    trx.attribute2                                 ,
+    trx.attribute3                                 ,
+    trx.attribute4                                 ,
+    trx.attribute5                                 ,
+    trx.attribute6                                 ,
+    trx.attribute7                                 ,
+    trx.attribute8                                 ,
+    trx.attribute9                                 ,
+    trx.attribute10                                ,
+    trx.attribute11                                ,
+    trx.attribute12                                ,
+    trx.attribute13                                ,
+    trx.attribute14                                ,
+    trx.attribute15                                ,
+    trx.SET_OF_BOOKS_ID                            ,
+    trx.REASON_CODE                                ,
+    trx.PURCHASE_ORDER_REVISION                    ,
+    trx.CUSTOMER_REFERENCE                         ,
+    trx.CUSTOMER_REFERENCE_DATE                    ,
+    trx.EXCHANGE_RATE_TYPE                         ,
+    trx.EXCHANGE_DATE                              ,
+    trx.EXCHANGE_RATE                              ,
+    trx.ATTRIBUTE_CATEGORY                         ,
+    trx.ORIG_SYSTEM_BATCH_NAME                     ,
+    trx.FINANCE_CHARGES AS Finance_Charge_Indicator,
+    trx.CREDIT_METHOD_FOR_RULES                    ,
+    trx.CREDIT_METHOD_FOR_INSTALLMENTS             ,
+    trx.FOB_POINT                                  ,
+    trx.DEFAULT_USSGL_TRX_CODE_CONTEXT             ,
+    trx.DEFAULT_USSGL_TRANSACTION_CODE             ,
+    trx.RECURRED_FROM_TRX_NUMBER                   ,
+    trx.STATUS_TRX                                 ,
+    trx.DOC_SEQUENCE_VALUE                         ,
+    trx.GLOBAL_ATTRIBUTE1                          ,
+    trx.GLOBAL_ATTRIBUTE2                          ,
+    trx.GLOBAL_ATTRIBUTE3                          ,
+    trx.GLOBAL_ATTRIBUTE4                          ,
+    trx.GLOBAL_ATTRIBUTE5                          ,
+    trx.GLOBAL_ATTRIBUTE6                          ,
+    trx.GLOBAL_ATTRIBUTE7                          ,
+    trx.GLOBAL_ATTRIBUTE8                          ,
+    trx.GLOBAL_ATTRIBUTE9                          ,
+    trx.GLOBAL_ATTRIBUTE10                         ,
+    trx.GLOBAL_ATTRIBUTE11                         ,
+    trx.GLOBAL_ATTRIBUTE12                         ,
+    trx.GLOBAL_ATTRIBUTE13                         ,
+    trx.GLOBAL_ATTRIBUTE14                         ,
+    trx.GLOBAL_ATTRIBUTE15                         ,
+    trx.GLOBAL_ATTRIBUTE16                         ,
+    trx.GLOBAL_ATTRIBUTE17                         ,
+    trx.GLOBAL_ATTRIBUTE18                         ,
+    trx.GLOBAL_ATTRIBUTE19                         ,
+    trx.GLOBAL_ATTRIBUTE20                         ,
+    trx.GLOBAL_ATTRIBUTE_CATEGORY                  ,
+    trx.EDI_PROCESSED_FLAG                         ,
+    trx.EDI_PROCESSED_STATUS                       ,
+    trx.MRC_EXCHANGE_RATE_TYPE                     ,
+    trx.MRC_EXCHANGE_DATE                          ,
+    trx.MRC_EXCHANGE_RATE                          ,
+    trx.PAYMENT_SERVER_ORDER_NUM                   ,
+    trx.APPROVAL_CODE                              ,
+    trx.ADDRESS_VERIFICATION_CODE                  ,
+    ps.NUMBER_OF_DUE_DATES                         ,
+    ps.STATUS                                      ,
+    ps.GL_DATE_CLOSED                              ,
+    ps.ACTUAL_DATE_CLOSED                          ,
+    ps.AMOUNT_LINE_ITEMS_REMAINING                 ,
+    ps.AMOUNT_IN_DISPUTE                           ,
+    ps.AMOUNT_CREDITED                             ,
+    ps.RECEIVABLES_CHARGES_REMAINING               ,
+    ps.FREIGHT_REMAINING                           ,
+    ps.TAX_REMAINING                               ,
+    ps.DISCOUNT_TAKEN_EARNED                       ,
+    ps.DISCOUNT_TAKEN_UNEARNED                     ,
+    ps.ACCTD_AMOUNT_DUE_REMAINING                  ,
+    trx.SPECIAL_INSTRUCTIONS                       ,
+    a_bill_loc.county bill_to_county               ,
+    a_ship_loc.county ship_to_county               ,
+    a_remit_loc.county remit_to_county             ,
+    (SELECT territory_short_name
+       FROM fnd_territories_vl
+      WHERE territory_code=a_bill_loc.country
+    ) AS bill_to_country_name,
+    (SELECT territory_short_name
+       FROM fnd_territories_vl
+      WHERE territory_code=a_ship_loc.country
+    ) AS ship_to_country_name               ,
+    rep_registration_number cust_tax_regn_no,
+    (
+    CASE
+      WHEN EXISTS
+        (SELECT 1
+           FROM ra_customer_trx_lines_all lines,
+          ZX_RATES_B rates                     ,
+          ZX_REPORTING_TYPES_B reporting_types ,
+          ZX_REPORT_CODES_ASSOC assoc
+          WHERE customer_trx_id                 =trx.customer_trx_id
+        AND lines.vat_tax_id                    =rates.tax_rate_id
+        AND reporting_types.tax_regime_code     = rates.tax_regime_code
+        AND assoc.entity_id                     = rates.tax_rate_id
+        AND assoc.entity_code                   = 'ZX_RATES'
+        AND reporting_types.reporting_type_code = 'REVERSE_CHARGE_VAT'
+        AND assoc.reporting_type_id             = reporting_types.reporting_type_id
+        )
+      THEN 'Y'
+      ELSE 'N'
+    END ) reverse_charge_vat_invoice,
+ZX_EXTRACT_PKG.get_legal_message (trx.customer_trx_id,null,'^') hdr_legal_msg_text,
+(select tax_invoice_date from ZX_LINES_DET_FACTORS zldf
+        where zldf.application_id = 222
+                  AND zldf.entity_code = 'TRANSACTIONS'
+                  AND zldf.event_class_code IN
+('INVOICE','DEBIT_MEMO','CREDIT_MEMO')
+                  AND zldf.trx_id = trx.customer_trx_id
+                  AND zldf.trx_level_type = 'LINE'
+                  AND rownum = 1)  tax_date
+     FROM ar_invoice_count_terms_v t_count,
+    ar_payment_schedules_all ps           ,
+    ra_terms_lines tl                     ,
+    ra_terms t                            ,
+    ra_salesreps_all sales                ,
+    jtf_rs_resource_extns_vl jtf_res      ,
+    ra_cust_trx_types_all types           ,
+    ra_batch_sources_all batch            ,
+    ra_customer_trx trx                   ,
+    hz_cust_accounts_all b_bill           ,
+    hz_parties b_bill_party               ,
+    hz_cust_acct_sites_all a_bill         ,
+    hz_party_sites a_bill_ps              ,
+    hz_locations a_bill_loc               ,
+    hz_cust_accounts_all b_ship           ,
+    hz_parties b_ship_party               ,
+    hz_cust_acct_sites_all a_ship         ,
+    hz_party_sites a_ship_ps              ,
+    hz_locations a_ship_loc               ,
+    hz_cust_acct_sites_all a_remit        ,
+    hz_party_sites a_remit_ps             ,
+    hz_locations a_remit_loc              ,
+    hz_cust_site_uses_all u_bill          ,
+    hz_cust_site_uses_all u_ship          ,
+    ar_lookups reason_lookup              ,
+    zx_party_tax_profilE tax
+    WHERE 
+    trx.customer_trx_id                               = :1
+  AND (ps.terms_sequence_number                             = :2
+  OR ps.terms_sequence_number                              IS NULL)
+  AND 
+  trx.cust_trx_type_id                                  = types.cust_trx_type_id
+  AND trx.org_id                                            = types.org_id
+  AND trx.batch_source_id                                   = batch.batch_source_id
+  AND trx.org_id                                            = batch.org_id
+  AND trx.term_id                                           = tl.term_id(+)
+  AND trx.term_id                                           = t.term_id(+)
+  AND trx.customer_trx_id                                   = ps.customer_trx_id(+)
+  AND trx.org_id                                            = ps.org_id(+)
+  AND trx.primary_salesrep_id                               = sales.salesrep_id(+)
+  AND trx.org_id                                            = sales.org_id(+)
+  AND sales.resource_id                                     = jtf_res.resource_id (+)
+  AND NVL(ps.terms_sequence_number, NVL(tl.sequence_num,0)) = NVL(tl.sequence_num, NVL(ps.terms_sequence_number,0))
+  AND reason_lookup.lookup_type(+)                          = 'CREDIT_MEMO_REASON'
+  AND reason_lookup.lookup_code(+)                          = trx.reason_code
+  AND NVL(trx.term_id, -1)                                  = t_count.term_id
+  AND trx.bill_to_customer_id                               = b_bill.cust_account_id
+  AND b_bill.party_id                                       = b_bill_party.party_id
+  AND trx.ship_to_customer_id                               = b_ship.cust_account_id(+)
+  AND b_ship.party_id                                       = b_ship_party.party_id(+)
+  AND trx.bill_to_site_use_id                               = u_bill.site_use_id
+  AND trx.org_id                                            = u_bill.org_id
+  AND trx.ship_to_site_use_id                               = u_ship.site_use_id(+)
+  AND trx.org_id                                            = u_ship.org_id(+)
+  AND u_bill.cust_acct_site_id                              = a_bill.cust_acct_site_id(+)
+  AND u_bill.org_id                                         = a_bill.org_id(+)
+  AND a_bill.party_site_id                                  = a_bill_ps.party_site_id(+)
+  AND a_bill_loc.location_id(+)                             = a_bill_ps.location_id
+  AND u_ship.cust_acct_site_id                              = a_ship.cust_acct_site_id(+)
+  AND u_ship.org_id                                         = a_ship.org_id(+)
+  AND a_ship.party_site_id                                  = a_ship_ps.party_site_id(+)
+  AND a_ship_loc.location_id(+)                             = a_ship_ps.location_id
+  AND trx.remit_to_address_id                               = a_remit.cust_acct_site_id(+)
+  AND trx.org_id                                            = a_remit.org_id(+)
+  AND a_remit.party_site_id                                 = a_remit_ps.party_site_id(+)
+  AND a_remit_loc.location_id(+)                            = a_remit_ps.location_id
+  AND tax.party_id(+)                                       = b_bill_party.party_id
+  AND tax.party_type_code(+)                                = 'THIRD_PARTY'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_TRX_ID"
+      Expression="CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermSequenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TERM_SEQUENCE_NUMBER"
+      Expression="TERM_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY_CODE"
+      Expression="INVOICE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERM_NAME"
+      Expression="TERM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WaybillNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WAYBILL_NUMBER"
+      Expression="WAYBILL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipVia"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_VIA"
+      Expression="SHIP_VIA"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipDateActual"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_DATE_ACTUAL"
+      Expression="SHIP_DATE_ACTUAL"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrderNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURCHASE_ORDER_NUMBER"
+      Expression="PURCHASE_ORDER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrderDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="PURCHASE_ORDER_DATE"
+      Expression="PURCHASE_ORDER_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermDueDateFromPs"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="TERM_DUE_DATE_FROM_PS"
+      Expression="TERM_DUE_DATE_FROM_PS"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustomerNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_CUSTOMER_NUMBER"
+      Expression="BILL_TO_CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustomerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_CUSTOMER_NAME"
+      Expression="BILL_TO_CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToAddress1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_ADDRESS1"
+      Expression="BILL_TO_ADDRESS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToAddress2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_ADDRESS2"
+      Expression="BILL_TO_ADDRESS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToAddress3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_ADDRESS3"
+      Expression="BILL_TO_ADDRESS3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToAddress4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_ADDRESS4"
+      Expression="BILL_TO_ADDRESS4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_CITY"
+      Expression="BILL_TO_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_STATE"
+      Expression="BILL_TO_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToProvince"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_PROVINCE"
+      Expression="BILL_TO_PROVINCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToPostalCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_POSTAL_CODE"
+      Expression="BILL_TO_POSTAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCountry"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_COUNTRY"
+      Expression="BILL_TO_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCustomerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_CUSTOMER_NAME"
+      Expression="SHIP_TO_CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToAddress1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_ADDRESS1"
+      Expression="SHIP_TO_ADDRESS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToAddress2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_ADDRESS2"
+      Expression="SHIP_TO_ADDRESS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToAddress3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_ADDRESS3"
+      Expression="SHIP_TO_ADDRESS3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToAddress4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_ADDRESS4"
+      Expression="SHIP_TO_ADDRESS4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_CITY"
+      Expression="SHIP_TO_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToPostalCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_POSTAL_CODE"
+      Expression="SHIP_TO_POSTAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCountry"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_COUNTRY"
+      Expression="SHIP_TO_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_STATE"
+      Expression="SHIP_TO_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToProvince"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_PROVINCE"
+      Expression="SHIP_TO_PROVINCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToAddress1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_ADDRESS1"
+      Expression="REMIT_TO_ADDRESS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToAddress2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_ADDRESS2"
+      Expression="REMIT_TO_ADDRESS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToAddress3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_ADDRESS3"
+      Expression="REMIT_TO_ADDRESS3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToAddress4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_ADDRESS4"
+      Expression="REMIT_TO_ADDRESS4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_CITY"
+      Expression="REMIT_TO_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_STATE"
+      Expression="REMIT_TO_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToPostalCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_POSTAL_CODE"
+      Expression="REMIT_TO_POSTAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToCountry"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_COUNTRY"
+      Expression="REMIT_TO_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_LOCATION"
+      Expression="BILL_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimarySalesrepName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_SALESREP_NAME"
+      Expression="PRIMARY_SALESREP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_AMOUNT"
+      Expression="LINE_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TAX_AMOUNT"
+      Expression="TAX_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FREIGHT_AMOUNT"
+      Expression="FREIGHT_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_AMOUNT"
+      Expression="TOTAL_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinanceCharges"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FINANCE_CHARGES"
+      Expression="FINANCE_CHARGES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerContactName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="91"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_CONTACT_NAME"
+      Expression="CUSTOMER_CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="91" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerPhone"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_PHONE"
+      Expression="CUSTOMER_PHONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerFax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_FAX"
+      Expression="CUSTOMER_FAX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalesOrder"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SALES_ORDER"
+      Expression="SALES_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxHasGroups"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_HAS_GROUPS"
+      Expression="TRX_HAS_GROUPS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillingLineLevel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLING_LINE_LEVEL"
+      Expression="BILLING_LINE_LEVEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedBillToAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FORMATTED_BILL_TO_ADDRESS"
+      Expression="FORMATTED_BILL_TO_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedShipToAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FORMATTED_SHIP_TO_ADDRESS"
+      Expression="FORMATTED_SHIP_TO_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedRemitToAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FORMATTED_REMIT_TO_ADDRESS"
+      Expression="FORMATTED_REMIT_TO_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_DATE"
+      Expression="CURRENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProfileClassName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROFILE_CLASS_NAME"
+      Expression="PROFILE_CLASS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderContext"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_CONTEXT"
+      Expression="INTERFACE_HEADER_CONTEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxPrintingOption"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TAX_PRINTING_OPTION"
+      Expression="TAX_PRINTING_OPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE1"
+      Expression="INTERFACE_HEADER_ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE2"
+      Expression="INTERFACE_HEADER_ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE3"
+      Expression="INTERFACE_HEADER_ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE4"
+      Expression="INTERFACE_HEADER_ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE5"
+      Expression="INTERFACE_HEADER_ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE6"
+      Expression="INTERFACE_HEADER_ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE7"
+      Expression="INTERFACE_HEADER_ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE8"
+      Expression="INTERFACE_HEADER_ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE9"
+      Expression="INTERFACE_HEADER_ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE10"
+      Expression="INTERFACE_HEADER_ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE11"
+      Expression="INTERFACE_HEADER_ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE12"
+      Expression="INTERFACE_HEADER_ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE13"
+      Expression="INTERFACE_HEADER_ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE14"
+      Expression="INTERFACE_HEADER_ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_ATTRIBUTE15"
+      Expression="INTERFACE_HEADER_ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfTerms"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NUMBER_OF_TERMS"
+      Expression="NUMBER_OF_TERMS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermsSequenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TERMS_SEQUENCE_NUMBER"
+      Expression="TERMS_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CREATION_DATE"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InternalNotes"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERNAL_NOTES"
+      Expression="INTERNAL_NOTES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueOriginal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_DUE_ORIGINAL"
+      Expression="AMOUNT_DUE_ORIGINAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountApplied"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_APPLIED"
+      Expression="AMOUNT_APPLIED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutstandingBalance"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OUTSTANDING_BALANCE"
+      Expression="OUTSTANDING_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueRemaining"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_DUE_REMAINING"
+      Expression="AMOUNT_DUE_REMAINING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentsAndCredits"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENTS_AND_CREDITS"
+      Expression="PAYMENTS_AND_CREDITS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountCharges"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_CHARGES"
+      Expression="AMOUNT_CHARGES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountAdjusted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_ADJUSTED"
+      Expression="AMOUNT_ADJUSTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmounts"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_AMOUNTS"
+      Expression="TOTAL_AMOUNTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxType"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_TYPE"
+      Expression="TRX_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TERM_ID"
+      Expression="TERM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsPersistent="false"
+      Precision="1760"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1760" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDateCommitment"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE_COMMITMENT"
+      Expression="START_DATE_COMMITMENT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateCommitment"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE_COMMITMENT"
+      Expression="END_DATE_COMMITMENT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditMemoReason"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREDIT_MEMO_REASON"
+      Expression="CREDIT_MEMO_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreviousCustomerTrxId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PREVIOUS_CUSTOMER_TRX_ID"
+      Expression="PREVIOUS_CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreviousTrxNumber"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREVIOUS_TRX_NUMBER"
+      Expression="PREVIOUS_TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LegalEntityId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LEGAL_ENTITY_ID"
+      Expression="LEGAL_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LegalEntityName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LEGAL_ENTITY_NAME"
+      Expression="LEGAL_ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtReference"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CT_REFERENCE"
+      Expression="CT_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustTrxTypeId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_TRX_TYPE_ID"
+      Expression="CUST_TRX_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustTrxTypeName"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_TRX_TYPE_NAME"
+      Expression="CUST_TRX_TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchSourceId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_SOURCE_ID"
+      Expression="BATCH_SOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchSourceName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_SOURCE_NAME"
+      Expression="BATCH_SOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE1"
+      Expression="ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE2"
+      Expression="ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE3"
+      Expression="ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE4"
+      Expression="ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE5"
+      Expression="ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE6"
+      Expression="ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE7"
+      Expression="ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE8"
+      Expression="ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE9"
+      Expression="ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE10"
+      Expression="ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE11"
+      Expression="ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE12"
+      Expression="ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE13"
+      Expression="ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE14"
+      Expression="ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE15"
+      Expression="ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetOfBooksId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SET_OF_BOOKS_ID"
+      Expression="SET_OF_BOOKS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReasonCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASON_CODE"
+      Expression="REASON_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrderRevision"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURCHASE_ORDER_REVISION"
+      Expression="PURCHASE_ORDER_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerReference"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_REFERENCE"
+      Expression="CUSTOMER_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerReferenceDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CUSTOMER_REFERENCE_DATE"
+      Expression="CUSTOMER_REFERENCE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRateType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_RATE_TYPE"
+      Expression="EXCHANGE_RATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EXCHANGE_DATE"
+      Expression="EXCHANGE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EXCHANGE_RATE"
+      Expression="EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE_CATEGORY"
+      Expression="ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemBatchName"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_SYSTEM_BATCH_NAME"
+      Expression="ORIG_SYSTEM_BATCH_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinanceChargeIndicator"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FINANCE_CHARGE_INDICATOR"
+      Expression="FINANCE_CHARGE_INDICATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditMethodForRules"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREDIT_METHOD_FOR_RULES"
+      Expression="CREDIT_METHOD_FOR_RULES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditMethodForInstallments"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREDIT_METHOD_FOR_INSTALLMENTS"
+      Expression="CREDIT_METHOD_FOR_INSTALLMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FobPoint"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FOB_POINT"
+      Expression="FOB_POINT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultUssglTrxCodeContext"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEFAULT_USSGL_TRX_CODE_CONTEXT"
+      Expression="DEFAULT_USSGL_TRX_CODE_CONTEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultUssglTransactionCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEFAULT_USSGL_TRANSACTION_CODE"
+      Expression="DEFAULT_USSGL_TRANSACTION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecurredFromTrxNumber"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECURRED_FROM_TRX_NUMBER"
+      Expression="RECURRED_FROM_TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusTrx"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_TRX"
+      Expression="STATUS_TRX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocSequenceValue"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DOC_SEQUENCE_VALUE"
+      Expression="DOC_SEQUENCE_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE1"
+      Expression="GLOBAL_ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE2"
+      Expression="GLOBAL_ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE3"
+      Expression="GLOBAL_ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute4"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE4"
+      Expression="GLOBAL_ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute5"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE5"
+      Expression="GLOBAL_ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute6"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE6"
+      Expression="GLOBAL_ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute7"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE7"
+      Expression="GLOBAL_ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute8"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE8"
+      Expression="GLOBAL_ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute9"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE9"
+      Expression="GLOBAL_ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute10"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE10"
+      Expression="GLOBAL_ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute11"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE11"
+      Expression="GLOBAL_ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute12"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE12"
+      Expression="GLOBAL_ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute13"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE13"
+      Expression="GLOBAL_ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute14"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE14"
+      Expression="GLOBAL_ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute15"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE15"
+      Expression="GLOBAL_ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute16"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE16"
+      Expression="GLOBAL_ATTRIBUTE16"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute17"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE17"
+      Expression="GLOBAL_ATTRIBUTE17"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute18"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE18"
+      Expression="GLOBAL_ATTRIBUTE18"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute19"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE19"
+      Expression="GLOBAL_ATTRIBUTE19"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttribute20"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE20"
+      Expression="GLOBAL_ATTRIBUTE20"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalAttributeCategory"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GLOBAL_ATTRIBUTE_CATEGORY"
+      Expression="GLOBAL_ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EdiProcessedFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EDI_PROCESSED_FLAG"
+      Expression="EDI_PROCESSED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EdiProcessedStatus"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EDI_PROCESSED_STATUS"
+      Expression="EDI_PROCESSED_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MrcExchangeRateType"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MRC_EXCHANGE_RATE_TYPE"
+      Expression="MRC_EXCHANGE_RATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MrcExchangeDate"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MRC_EXCHANGE_DATE"
+      Expression="MRC_EXCHANGE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MrcExchangeRate"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MRC_EXCHANGE_RATE"
+      Expression="MRC_EXCHANGE_RATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentServerOrderNum"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_SERVER_ORDER_NUM"
+      Expression="PAYMENT_SERVER_ORDER_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalCode"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVAL_CODE"
+      Expression="APPROVAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddressVerificationCode"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDRESS_VERIFICATION_CODE"
+      Expression="ADDRESS_VERIFICATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfDueDates"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUMBER_OF_DUE_DATES"
+      Expression="NUMBER_OF_DUE_DATES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlDateClosed"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="GL_DATE_CLOSED"
+      Expression="GL_DATE_CLOSED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualDateClosed"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ACTUAL_DATE_CLOSED"
+      Expression="ACTUAL_DATE_CLOSED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountLineItemsRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_LINE_ITEMS_REMAINING"
+      Expression="AMOUNT_LINE_ITEMS_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountInDispute"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_IN_DISPUTE"
+      Expression="AMOUNT_IN_DISPUTE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountCredited"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_CREDITED"
+      Expression="AMOUNT_CREDITED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceivablesChargesRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RECEIVABLES_CHARGES_REMAINING"
+      Expression="RECEIVABLES_CHARGES_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FREIGHT_REMAINING"
+      Expression="FREIGHT_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX_REMAINING"
+      Expression="TAX_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountTakenEarned"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISCOUNT_TAKEN_EARNED"
+      Expression="DISCOUNT_TAKEN_EARNED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountTakenUnearned"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISCOUNT_TAKEN_UNEARNED"
+      Expression="DISCOUNT_TAKEN_UNEARNED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcctdAmountDueRemaining"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACCTD_AMOUNT_DUE_REMAINING"
+      Expression="ACCTD_AMOUNT_DUE_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SpecialInstructions"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SPECIAL_INSTRUCTIONS"
+      Expression="SPECIAL_INSTRUCTIONS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCounty"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_COUNTY"
+      Expression="BILL_TO_COUNTY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCounty"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_COUNTY"
+      Expression="SHIP_TO_COUNTY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemitToCounty"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMIT_TO_COUNTY"
+      Expression="REMIT_TO_COUNTY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCountryName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_COUNTRY_NAME"
+      Expression="BILL_TO_COUNTRY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCountryName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_COUNTRY_NAME"
+      Expression="SHIP_TO_COUNTRY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustTaxRegnNo"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_TAX_REGN_NO"
+      Expression="CUST_TAX_REGN_NO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReverseChargeVatInvoice"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="REVERSE_CHARGE_VAT_INVOICE"
+      Expression="REVERSE_CHARGE_VAT_INVOICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HdrLegalMsgText"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HDR_LEGAL_MSG_TEXT"
+      Expression="HDR_LEGAL_MSG_TEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TAX_DATE"
+      Expression="TAX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

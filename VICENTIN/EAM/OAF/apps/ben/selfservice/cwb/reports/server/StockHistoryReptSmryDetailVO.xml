@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: StockHistoryReptSmryDetailVO.xml 120.8 2007/07/03 07:14:40 sgnanama noship $ -->
+
+<ViewObject
+   Name="StockHistoryReptSmryDetailVO"
+   OrderBy="SUMMARY_CRITERIA"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.reports.server.StockHistoryReptSmryDetailVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.reports.server.StockHistoryReptSmryDetailVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   MAX (crit_val) summary_criteria,
+         MAX (crit_val_id) summary_criteria_id,
+         SUM (grant_shares) grant_shares,
+         SUM (vested_shares) vested_shares,
+         SUM (unvested_shares) unvested_shares,
+         SUM (walk_away) total_walk_away,
+         to_number(NULL) total_employees,
+         to_number(NULL) average_walk_away,
+         'OraTipText' css_class
+    FROM (SELECT people.person_display_name crit_val,
+                 people.person_id person_id,
+                 DECODE (temp.smry_grp,
+                         'CNTY', people.legislation_code,
+                         'JOB', people.job_id,
+                         'POS', people.position_id,
+                         'GRD', people.grade_id,
+                         'GQ',  people.grd_quartile,
+                         'LOS', TRUNC (people.years_employed / temp.los_range)
+                          * temp.los_range,
+                         'COM', TRUNC (people.grd_comparatio / temp.com_range)
+                          * temp.com_range,
+                         'PFR', people.performance_rating,
+                         'NPFR',txn.attribute3,
+                         'JF1', jobdef.segment1,
+                         'JF2', jobdef.segment2,
+                         'JF3', jobdef.segment3,
+                         'JF4', jobdef.segment4,
+                         'JF5', jobdef.segment5,
+                         'EOF1', people.cpi_attribute1,
+                         'EOF2', people.cpi_attribute2,
+                         'EOF3', people.cpi_attribute3,
+                         'EOF4', people.cpi_attribute4,
+                         'EOF5', people.cpi_attribute5,
+                         'EOF6', people.cpi_attribute6,
+                         'CS1', people.custom_segment1,
+                         'CS2', people.custom_segment2,
+                         'CS3', people.custom_segment3,
+                         'CS4', people.custom_segment4,
+                         'CS5', people.custom_segment5,
+                         'CS6', people.custom_segment6,
+                         'CS7', people.custom_segment7,
+                         'CS8', people.custom_segment8,
+                         'CS9', people.custom_segment9,
+                         'CS10', people.custom_segment10,
+                         'CS11', people.custom_segment11,
+                         'CS12', people.custom_segment12,
+                         'CS13', people.custom_segment13,
+                         'CS14', people.custom_segment14,
+                         'CS15', people.custom_segment15,
+                         'DIRREP', people.mgr_person_id,
+                         'LOC', loc.location_code,
+                         'ORG', people.organization_id
+                        ) crit_val_id,
+                 stock.grant_shares grant_shares,
+                 stock.vested_shares vested_shares,
+                 stock.unvested_shares unvested_shares,
+                 CASE
+                    WHEN :1 < stock.current_share_price
+                       THEN 0
+                    ELSE stock.unvested_shares * (:2 - stock.current_share_price)
+                 END walk_away
+            FROM (SELECT mgr_pil.per_in_ler_id,
+                         mgr_pil.group_pl_id,
+                         mgr_pil.lf_evt_ocrd_dt,
+                         dsgn.perf_revw_strt_dt,
+                         dsgn.emp_interview_typ_cd,
+                            DECODE (NAME.PROFILE,
+                                    'BN', info.brief_name,
+                                    'CN', info.custom_name,
+                                    info.full_name
+                                   )
+                         || ' - '
+                         || info.employee_number person_display_name,
+                         info.person_id,
+                         info.job_id,
+                         info.assignment_id,
+                         info.position_id,
+                         info.performance_rating,
+                         info.location_id,
+                         info.years_employed,
+                         info.grd_comparatio,
+                         info.legislation_code,
+                         info.grade_id,
+                         info.grd_quartile,
+                         info.cpi_attribute1,
+                         info.cpi_attribute2,
+                         info.cpi_attribute3,
+                         info.cpi_attribute4,
+                         info.cpi_attribute5,
+                         info.cpi_attribute6,
+                         info.custom_segment1,
+                         info.custom_segment2,
+                         info.custom_segment3,
+                         info.custom_segment4,
+                         info.custom_segment5,
+                         info.custom_segment6,
+                         info.custom_segment7,
+                         info.custom_segment8,
+                         info.custom_segment9,
+                         info.custom_segment10,
+                         info.custom_segment11,
+                         info.custom_segment12,
+                         info.custom_segment13,
+                         info.custom_segment14,
+                         info.custom_segment15,
+                         mgr_hrchy.lvl_num,
+                         dir_mgr_info.person_id mgr_person_id,
+                         DECODE (NAME.PROFILE,
+                                 'BN', dir_mgr_info.brief_name,
+                                 'CN', dir_mgr_info.custom_name,
+                                 dir_mgr_info.full_name 
+                                ) mgr_name,
+                         (SELECT MAX (to_date(attribute1,'yyyy/mm/dd'))
+                             FROM ben_transaction
+                            WHERE transaction_id = info.assignment_id
+                              AND transaction_type LIKE 'CWBPERF%') max_perf_revw_date,
+                         info.organization_id          
+                    FROM ben_per_in_ler mgr_pil,
+                         ben_cwb_person_info info,
+                         ben_cwb_person_info dir_mgr_info,
+                         ben_cwb_group_hrchy mgr_hrchy,
+                         ben_cwb_group_hrchy dir_mgr_hrchy,
+                         ben_cwb_pl_dsgn dsgn,
+                         (SELECT ben_cwb_utils.get_profile
+                                                  ('BEN_DISPLAY_EMPLOYEE_NAME')
+                                                                      PROFILE
+                            FROM DUAL) NAME
+                   WHERE mgr_pil.group_pl_id = :3
+                     AND mgr_pil.lf_evt_ocrd_dt = :4
+                     AND mgr_pil.per_in_ler_stat_cd <> 'BCKDT'
+                     AND mgr_pil.person_id = :5
+                     AND mgr_hrchy.mgr_per_in_ler_id = mgr_pil.per_in_ler_id
+                     AND mgr_hrchy.lvl_num <> 0
+                     AND info.group_per_in_ler_id =
+                                                   mgr_hrchy.emp_per_in_ler_id
+                    AND dir_mgr_hrchy.emp_per_in_ler_id = 
+                        info.group_per_in_ler_id
+                    AND dir_mgr_hrchy.lvl_num = 1   
+                    AND dir_mgr_info.group_per_in_ler_id =
+                        dir_mgr_hrchy.mgr_per_in_ler_id
+                    
+                     AND dsgn.group_pl_id = mgr_pil.group_pl_id
+                     AND dsgn.lf_evt_ocrd_dt = mgr_pil.lf_evt_ocrd_dt
+                     AND dsgn.pl_id = dsgn.group_pl_id
+                     AND dsgn.oipl_id = -1) people,
+                 (SELECT :6 smry_grp,
+                         :7 los_range,
+                         :8 com_range
+                    FROM DUAL) temp,
+                 ben_cwb_stock_optn_dtls stock,
+                 ben_transaction txn,
+                 per_jobs job,                 
+                 per_job_definitions jobdef,
+                 hr_locations_all loc
+           WHERE stock.person_id = people.person_id
+            AND job.job_id(+) = people.job_id
+             AND jobdef.job_definition_id(+) = job.job_definition_id
+             AND txn.transaction_id(+) = people.assignment_id
+             AND txn.transaction_type(+) LIKE 'CWBPERF%'
+             AND to_date(txn.attribute1(+),'yyyy/mm/dd') = people.max_perf_revw_date
+              AND loc.location_id(+) = people.location_id)
+   WHERE crit_val_id IS NOT NULL
+GROUP BY person_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SummaryCriteria"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      AliasName="SUMMARY_CRITERIA"
+      ColumnType="VARCHAR2"
+      Expression="SUMMARY_CRITERIA"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SummaryCriteriaId"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="SUMMARY_CRITERIA_ID"
+      ColumnType="VARCHAR2"
+      Expression="SUMMARY_CRITERIA_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrantShares"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRANT_SHARES"
+      ColumnType="NUMBER"
+      Expression="GRANT_SHARES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VestedShares"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VESTED_SHARES"
+      ColumnType="NUMBER"
+      Expression="VESTED_SHARES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnvestedShares"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNVESTED_SHARES"
+      ColumnType="NUMBER"
+      Expression="UNVESTED_SHARES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalWalkAway"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_WALK_AWAY"
+      ColumnType="NUMBER"
+      Expression="TOTAL_WALK_AWAY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalEmployees"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_EMPLOYEES"
+      ColumnType="NUMBER"
+      Expression="TOTAL_EMPLOYEES"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AverageWalkAway"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVERAGE_WALK_AWAY"
+      ColumnType="NUMBER"
+      Expression="AVERAGE_WALK_AWAY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CssClass"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="CSS_CLASS"
+      ColumnType="VARCHAR2"
+      Expression="CSS_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="StockHistoryReptSmryMasterVO"
+      ViewLink="oracle.apps.ben.selfservice.cwb.reports.server.StockHistoryReptSmryDetailVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

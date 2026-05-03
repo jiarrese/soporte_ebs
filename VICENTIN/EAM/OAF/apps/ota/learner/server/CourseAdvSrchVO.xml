@@ -1,0 +1,418 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CourseAdvSrchVO.xml 120.3.12010000.3 2009/05/19 12:15:43 pekasi ship $ -->
+
+<ViewObject
+   Name="CourseAdvSrchVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ota.learner.server.CourseAdvSrchVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select /*+ leading(OCU) */ 
+      OAV.Activity_Version_Id                             Activity_Version_Id, 
+      OAV.Version_Code                                    Activity_Version_Code,
+      OAV.Version_Name                                    Activity_Version_Name, 
+      OAV.Start_Date                                      Activity_Start_Date,       
+      decode(OAV.End_Date,to_date('4712/12/31','YYYY/MM/DD'),null,OAV.End_Date) Activity_End_Date,
+      OAV.Description                                     Activity_Description,
+      OFR.Offering_Id                                     Offering_Id,
+      OFR.Name                                   Offering_Name,   
+      OFR.Start_Date                                      Offering_Start_Date,       
+      decode(OFR.End_Date,to_date('4712/12/31','YYYY/MM/DD'),null,OFR.End_Date) Offering_End_Date,
+      --OFR.Language_Id                                     Language_Id,
+     OFR.Language_Code                                     Language_Code,
+      OFR.Delivery_Mode_Id                                Delivery_Mode_Id,      
+      OEV.Event_Id                                        Event_Id,
+      OEV.Title                                           Event_Title,   
+--      OEV.Course_Start_Date                               Event_Start_Date,       
+--      decode(OEV.Course_End_Date,to_date('4712/12/31','YYYY/MM/DD'),null,OEV.Course_End_Date) Event_End_Date,
+--      OEV.Course_Start_Time                               Event_Start_Time,
+--      OEV.Course_End_Time                                 Event_End_Time,
+      OEV.Training_Center_Id                              Training_Center_Id,
+      OAV.Keywords                                        Activity_Keywords,
+      OAV.Objectives Activity_Objectives, 
+ota_timezone_util.get_DateDT(OEV.course_start_date, OEV.course_start_time, OCU.online_flag, OEV.timezone) Event_Start_Date,
+ota_timezone_util.get_DateDT(OEV.course_end_date, nvl(OEV.course_end_time,'23:59'), OCU.online_flag, OEV.timezone) Event_End_Date,
+ota_timezone_util.get_DateDT_time(OEV.course_start_date, OEV.course_start_time, OCU.online_flag, OEV.timezone) Event_Start_Time,
+ota_timezone_util.get_DateDT_time(OEV.course_end_date, nvl(OEV.course_end_time,'23:59'), OCU.online_flag, OEV.timezone) Event_End_time,
+
+to_date(to_char(nvl(oev.course_start_date,to_date('4712/12/31', 'YYYY/MM/DD')),'YYYY/MM/DD') || ' ' || nvl(oev.course_start_time,'00:00'), 'YYYY MM/DD HH24:MI') Event_Start_Date_Time, 
+to_date(to_char(nvl(oev.course_end_date,trunc(sysdate)),'YYYY/MM/DD') || ' ' || nvl(oev.course_end_time,'23:59'), 'YYYY MM/DD HH24:MI') Event_End_Date_Time, 
+oev.timezone Event_Timezone, 
+ota_timezone_util.convert_date(trunc(sysdate), to_char(sysdate,'HH24:MI'), ota_timezone_util.get_server_timezone_code, oev.timezone) Event_Timezone_Sysdate, 
+ota_timezone_util.convert_date(trunc(sysdate), to_char(sysdate,'HH24:MI'), ota_timezone_util.get_server_timezone_code, fnd_timezones.get_client_timezone_code) User_Timezone_Sysdate
+
+From     
+      ota_activity_versions_vl OAV,
+      ota_events_vl OEV,
+      ota_offerings_vl OFR,
+      ota_category_usages OCU
+Where
+              OFR.activity_version_id = OAV.activity_version_id      
+      And     OEV.parent_offering_id = OFR.offering_id
+      And     OEV.business_group_id = ota_general.get_business_group_id
+      And     OFR.delivery_mode_id = OCU.category_usage_id
+      And     OCU.type ='DM'      
+      And     trunc(sysdate) between nvl(trunc(OAV.start_date),trunc(sysdate)) and 
+              nvl(trunc(OAV.end_date),trunc(sysdate))
+--      And     trunc(sysdate) between nvl(trunc(OEV.enrolment_start_date),trunc(sysdate)) and 
+--              nvl(trunc(OEV.enrolment_end_date),trunc(sysdate))
+      AND ota_timezone_util.convert_date(sysdate, to_char(sysdate,'HH24:MI'), ota_timezone_util.get_server_timezone_code, oev.timezone)
+        BETWEEN to_date(to_char(oev.enrolment_start_date,'YYYY/MM/DD') || ' ' || '00:00' , 'YYYY/MM/DD HH24:MI')
+         AND to_date(to_char(nvl(oev.enrolment_end_date,to_date('4712/12/31','YYYY/MM/DD')),'YYYY/MM/DD') || ' ' || '23:59', 'YYYY/MM/DD HH24:MI') 
+--      And     nvl(trunc(OEV.course_end_date), trunc(sysdate)) >= trunc(sysdate)
+      And     OEV.event_type IN ('SCHEDULED','SELFPACED')
+      And     OEV.book_independent_flag = 'N' 
+      And     OEV.Event_status in('N','P','F')
+      And     nvl(OEV.event_availability, 'ALL') = 'ALL'
+      And     ota_learner_access_util.learner_can_enroll(:1, :2, OEV.EVENT_ID, OEV.PUBLIC_EVENT_FLAG, OEV.MAXIMUM_INTERNAL_ATTENDEES, OEV.course_start_date) = 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ActivityVersionId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_VERSION_ID"
+      Expression="ACTIVITY_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityVersionCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_VERSION_CODE"
+      Expression="ACTIVITY_VERSION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityVersionName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_VERSION_NAME"
+      Expression="ACTIVITY_VERSION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_START_DATE"
+      Expression="ACTIVITY_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityEndDate"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_END_DATE"
+      Expression="ACTIVITY_END_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityDescription"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_DESCRIPTION"
+      Expression="ACTIVITY_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferingId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OFFERING_ID"
+      Expression="OFFERING_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferingName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OFFERING_NAME"
+      Expression="OFFERING_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferingStartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OFFERING_START_DATE"
+      Expression="OFFERING_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferingEndDate"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OFFERING_END_DATE"
+      Expression="OFFERING_END_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LanguageCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LANGUAGE_CODE"
+      Expression="LANGUAGE_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryModeId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY_MODE_ID"
+      Expression="DELIVERY_MODE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_ID"
+      Expression="EVENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventTitle"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_TITLE"
+      Expression="EVENT_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrainingCenterId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRAINING_CENTER_ID"
+      Expression="TRAINING_CENTER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityKeywords"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_KEYWORDS"
+      Expression="ACTIVITY_KEYWORDS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityObjectives"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_OBJECTIVES"
+      Expression="ACTIVITY_OBJECTIVES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_START_DATE"
+      Expression="EVENT_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventEndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_END_DATE"
+      Expression="EVENT_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventStartTime"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_START_TIME"
+      Expression="EVENT_START_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventEndTime"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_END_TIME"
+      Expression="EVENT_END_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventStartDateTime"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_START_DATE_TIME"
+      Expression="EVENT_START_DATE_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventEndDateTime"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_END_DATE_TIME"
+      Expression="EVENT_END_DATE_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventTimezone"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_TIMEZONE"
+      Expression="EVENT_TIMEZONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventTimezoneSysdate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_TIMEZONE_SYSDATE"
+      Expression="EVENT_TIMEZONE_SYSDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserTimezoneSysdate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="USER_TIMEZONE_SYSDATE"
+      Expression="USER_TIMEZONE_SYSDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

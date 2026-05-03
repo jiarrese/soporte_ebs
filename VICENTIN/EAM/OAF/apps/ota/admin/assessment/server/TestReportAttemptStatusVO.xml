@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TestReportAttemptStatusVO.xml 120.4 2006/03/01 01:37 dbatra noship $ -->
+
+<ViewObject
+   Name="TestReportAttemptStatusVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ota.admin.assessment.server.TestReportAttemptStatusVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+ rownum attempt_num,
+ attempt_id,
+ attempt_date,
+ raw_score,
+ score,
+ time,
+ num_ques,
+ num_correct,
+ num_skipped,
+ num_not_correct,
+ pct_correct,
+ pct_not_correct,
+ pct_skipped
+ from (
+ select 
+ a.attempt_id,
+ a.creation_date attempt_date,
+ decode(raw_score,-1000, 0, raw_score) || decode(grade_flag, 'P','%') raw_score,
+ decode(score,-1000, 0, score) || decode(grade_flag, 'P','%') score, 
+ round(time/60,2) time,
+ num_ques,
+ num_correct,
+ num_skipped,
+ num_not_correct,
+ pct_correct || '%' pct_correct ,
+ pct_not_correct || '%' pct_not_correct,
+ pct_skipped || '%' pct_skipped
+ from
+ ota_attempts a,
+ (
+ select 
+ attempt_id,
+ num_ques,
+ num_correct,
+ num_not_correct,
+ num_skipped,
+ round((num_correct/decode(num_ques, 0, 1, num_ques))*100, 2) pct_correct,   
+ round((num_ques - (num_skipped + num_correct))*100/decode(num_ques,0, 1,num_ques), 2) pct_not_correct,
+ round((num_skipped/decode(num_ques, 0, 1, num_ques))*100, 2) pct_skipped  
+ from (		
+     select q_cnt.attempt_id,
+         q_cnt.num_ques num_ques,
+         decode(c_cnt.num_correct, null, 0,  c_cnt.num_correct) num_correct,
+         q_cnt.num_ques - (q_cnt.num_skipped +    decode(c_cnt.num_correct, null, 0,c_cnt.num_correct)) num_not_correct,
+         q_cnt.num_skipped num_skipped 
+     from (
+        select a.attempt_id, 
+ 	    count(utq.user_test_question_id) num_ques,
+    	    decode(sum(decode(utq.skipped_flag, 'Y', 1, 0)), null, 0,sum(decode(utq.skipped_flag, 'Y', 1, 0)))  num_skipped
+         from ota_attempts a, ota_utest_questions utq
+         where a.attempt_id=utq.attempt_id and
+            utq.object_type_flag='Q' and
+            a.test_id =:1 and
+ 		   a.user_id =:2 and
+ 		   a.user_type =:3 and 
+            a.time > 0 and
+           (a.score >= 0 OR a.score=-1000) 
+ 	    group by a.attempt_id 	  
+        ) q_cnt,
+       (select a.attempt_id, 
+          count(*) num_correct
+          from ota_attempts a, ota_utest_questions utq
+          where a.attempt_id=utq.attempt_id and
+              a.test_id =:4 and 
+     		 a.user_id =:5 and
+     		 a.user_type = :6 and 
+              utq.object_type_flag='Q' and
+              a.time > 0 and
+              (a.score >= 0 OR a.score=-1000) and
+    		     utq.points_awarded is not null and 
+               exists 
+                (select 'x' from ota_utest_responses utr
+                  where utr.user_test_question_id = utq.user_test_question_id
+      	        )
+    		    group by a.attempt_id 
+       ) c_cnt
+      where
+      q_cnt.attempt_id =  c_cnt.attempt_id(+)
+     ) recal_attempt
+ )attempt_question_stat
+  where
+   a.attempt_id = attempt_question_stat.attempt_id 
+   and a.test_id =:7
+   and a.user_id =:8
+   and a.user_type = :9
+   and a.time > 0
+   and (a.score >= 0 or a.score = -1000) 
+ order by a.creation_date asc
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AttemptNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ATTEMPT_NUM"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ATTEMPT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ATTEMPT_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RawScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="RAW_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="RAW_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Score"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Score"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Time"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TIME"
+      ColumnType="VARCHAR2"
+      Expression="Time"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumQues"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMQUES"
+      ColumnType="VARCHAR2"
+      Expression="NumQues"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumCorrect"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMCORRECT"
+      ColumnType="VARCHAR2"
+      Expression="NumCorrect"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumSkipped"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMSKIPPED"
+      ColumnType="VARCHAR2"
+      Expression="NumSkipped"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumNotCorrect"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMNOTCORRECT"
+      ColumnType="VARCHAR2"
+      Expression="NumNotCorrect"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctCorrect"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PctCorrect"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctNotCorrect"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PctNotCorrect"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctSkipped"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PctSkipped"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

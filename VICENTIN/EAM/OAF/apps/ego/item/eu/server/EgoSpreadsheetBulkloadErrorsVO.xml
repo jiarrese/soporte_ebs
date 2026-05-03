@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoSpreadsheetBulkloadErrorsVO.xml 120.10.12010000.1 2008/07/24 11:17:18 appldev ship $ -->
+
+<ViewObject
+   Name="EgoSpreadsheetBulkloadErrorsVO"
+   OrderBy="ITEM_NUMBER, ORGANIZATION_CODE, REVISION_CODE"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT MIERR.REQUEST_ID REQUEST_ID,
+         EBI.C_INTF_ATTR240 ITEM_NUMBER,
+         EBI.C_INTF_ATTR241 ORGANIZATION_CODE,
+         EBI.C_INTF_ATTR242 REVISION_CODE,
+         MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR, EGO_BULKLOAD_INTF EBI
+ WHERE MIERR.TRANSACTION_ID = EBI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'EGO_BULKLOAD_INTF'
+ UNION ALL
+   SELECT MIERR.REQUEST_ID REQUEST_ID,
+          EIPI.ITEM_NUMBER ITEM_NUMBER,
+          EIPI.ORGANIZATION_CODE ORGANIZATION_CODE,
+          NULL AS REVISION_CODE,
+          MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,EGO_ITEM_PEOPLE_INTF EIPI
+ WHERE MIERR.TRANSACTION_ID=EIPI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'EGO_ITEM_PEOPLE_INTF'
+ UNION ALL
+ SELECT MIERR.REQUEST_ID REQUEST_ID,
+        MIRI.ITEM_NUMBER ITEM_NUMBER,
+        MIRI.ORGANIZATION_CODE ORGANIZATION_CODE,
+        MIRI.REVISION REVISION_CODE,
+        MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,MTL_ITEM_REVISIONS_INTERFACE MIRI
+ WHERE MIERR.TRANSACTION_ID=MIRI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'MTL_ITEM_REVISIONS_INTERFACE'
+ UNION ALL
+ SELECT MIERR.REQUEST_ID REQUEST_ID,
+        MICI.ITEM_NUMBER ITEM_NUMBER,
+        MICI.ORGANIZATION_CODE ORGANIZATION_CODE,
+        NULL AS REVISION_CODE,
+        MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,MTL_ITEM_CATEGORIES_INTERFACE MICI
+ WHERE MIERR.TRANSACTION_ID=MICI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'MTL_ITEM_CATEGORIES_INTERFACE'
+ UNION ALL
+ SELECT MIERR.REQUEST_ID REQUEST_ID,
+        EAI.ITEM_NUMBER ITEM_NUMBER,
+        EAI.ORGANIZATION_CODE ORGANIZATION_CODE,
+        NULL AS REVISION_CODE,
+        MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,EGO_AML_INTF EAI
+ WHERE MIERR.TRANSACTION_ID=EAI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'EGO_AML_INTF'
+ UNION ALL
+SELECT DISTINCT MIERR.REQUEST_ID REQUEST_ID,
+        EIUAI.ITEM_NUMBER ITEM_NUMBER,
+        EIUAI.ORGANIZATION_CODE ORGANIZATION_CODE,
+        EIUAI.REVISION REVISION_CODE,
+        MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,EGO_ITM_USR_ATTR_INTRFC EIUAI
+ WHERE MIERR.TRANSACTION_ID=EIUAI.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'EGO_ITM_USR_ATTR_INTRFC'
+        UNION ALL
+ SELECT MIERR.REQUEST_ID REQUEST_ID,
+        MSII.ITEM_NUMBER ITEM_NUMBER,
+        MSII.ORGANIZATION_CODE ORGANIZATION_CODE,
+        MSII.REVISION REVISION_CODE,
+        MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR,MTL_SYSTEM_ITEMS_INTERFACE MSII
+ WHERE MIERR.TRANSACTION_ID=MSII.TRANSACTION_ID
+ AND MIERR.TABLE_NAME = 'MTL_SYSTEM_ITEMS_INTERFACE'
+         UNION ALL
+ SELECT MIERR.REQUEST_ID REQUEST_ID,
+      	SUBSTR(MIERR.ERROR_MESSAGE,0,INSTR(ERROR_MESSAGE,'  -  ',1,1)-1) ITEM_NUMBER,
+	SUBSTR(MIERR.error_message,   instr(MIERR.error_message,   '  -  ',   1,   1) + 4,  (instr(MIERR.error_message,   '  - ',   1,   2) -instr(MIERR.error_message,   '  - ',   1,   1) - 3)) organization_code,
+	'' REVISION_CODE,
+	MIERR.ERROR_MESSAGE EM
+ FROM MTL_INTERFACE_ERRORS MIERR
+ WHERE MIERR.TABLE_NAME = 'RULES_FROM_IMPORT'
+        UNION ALL
+ SELECT MIERR.REQUEST_ID,
+         EIAI.ITEM_NUMBER,
+         CASE
+          WHEN EIAI.ORGANIZATION_CODE IS NOT NULL
+           THEN EIAI.ORGANIZATION_CODE
+          ELSE
+              (
+                SELECT ORGANIZATION_CODE
+                  FROM MTL_PARAMETERS MP
+                 WHERE MP.ORGANIZATION_ID = EIAI.ORGANIZATION_ID
+              )
+          END AS ORGANIZATION_CODE,
+         MIERR.ERROR_MESSAGE,
+         NULL REVISION_CODE
+   FROM ego_item_associations_intf eiai, mtl_interface_errors mierr
+   WHERE mierr.table_name = 'EGO_ITEM_ASSOCIATIONS_INTF'
+     AND mierr.transaction_id = eiai.transaction_id
+UNION ALL 
+ SELECT MTE.REQUEST_ID,
+        (SELECT MSIKV.CONCATENATED_SEGMENTS
+           FROM MTL_SYSTEM_ITEMS_B_KFV MSIKV
+          WHERE MSIKV.INVENTORY_ITEM_ID = MTE.UNIQUE_ID
+            AND ROWNUM < 2 ) AS ITEM_NUMBER,
+        (SELECT ORGANIZATION_CODE
+           FROM MTL_PARAMETERS MP
+ WHERE MP.ORGANIZATION_ID = MTE.ORGANIZATION_ID
+        ) AS ORGANIZATION_CODE,
+        MTE.COLUMN_NAME REVISION_CODE,
+        MTE.ERROR_MESSAGE ERROR_MESSAGE
+   FROM MTL_INTERFACE_ERRORS MTE
+  WHERE MTE.BO_IDENTIFIER = 'BOM_COPY' 
+UNION ALL
+SELECT 
+  mierr.REQUEST_ID REQUEST_ID, 
+  NULL ITEM_NUMBER, 
+  NULL ORGANIZATION_CODE,
+  NULL REVISION_CODE, 
+  mierr.ERROR_MESSAGE EM
+FROM MTL_INTERFACE_ERRORS mierr
+WHERE mierr.TRANSACTION_ID IS NULL
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RequestId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REQUEST_ID"
+      ColumnType="VARCHAR2"
+      Expression="REQUEST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1000"
+      Type="java.lang.String"
+      AliasName="ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1000"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1000"
+      Type="java.lang.String"
+      AliasName="REVISION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="REVISION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ErrorMessage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="ERROR_MESSAGE"
+      ColumnType="VARCHAR2"
+      Expression="ERROR_MESSAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

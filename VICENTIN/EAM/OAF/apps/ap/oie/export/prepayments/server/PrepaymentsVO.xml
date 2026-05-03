@@ -1,0 +1,230 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PrepaymentsVO.xml 120.3 2006/11/08 23:08:18 rlangi noship $ -->
+
+<ViewObject
+   Name="PrepaymentsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  DISTINCT XH.request_id, cr.request_date,
+        org.name AS organization_name,
+                XH.invoice_num AS invoice_number,
+                P.invoice_num AS prepayment_number,
+                V.vendor_name AS vendor_name,
+                V.segment1 AS vendor_number,
+                XH.week_end_date AS invoice_date,
+                XH.default_currency_code AS invoice_currency,
+TO_CHAR(AI.invoice_amount, FND_CURRENCY_CACHE.GET_FORMAT_MASK(XH.default_currency_code, 30)) || ' ' || XH.default_currency_code AS invoice_total,                
+TO_CHAR(nvl(ap_invoices_utility_pkg.get_amt_applied_per_prepay(XH.vouchno, P.invoice_id), 0), FND_CURRENCY_CACHE.GET_FORMAT_MASK(XH.default_currency_code, 30)) || ' ' || XH.default_currency_code AS prepayment_applied,
+TO_CHAR(AI.invoice_amount - nvl(ap_invoices_utility_pkg.get_amt_applied_per_prepay(XH.vouchno, P.invoice_id), 0), FND_CURRENCY_CACHE.GET_FORMAT_MASK(XH.default_currency_code, 30)) || ' ' || XH.default_currency_code AS invoice_total_remaining,                
+TO_CHAR(nvl(ap_invoices_utility_pkg.get_prepay_amount_remaining(P.invoice_id), 0), FND_CURRENCY_CACHE.GET_FORMAT_MASK(XH.default_currency_code, 30)) || ' ' || XH.default_currency_code AS prepayment_remaining
+        FROM  ap_expense_report_headers XH,
+              ap_invoices AI,
+              ap_invoices P,
+              per_all_people_f emps,
+              per_all_assignments_f A,
+              ap_suppliers V,
+              fnd_concurrent_requests cr,
+              hr_organization_units org,
+              ap_invoice_distributions AID,
+              ap_invoice_distributions APD
+        WHERE XH.vouchno <> 0
+        AND   AI.invoice_id = XH.vouchno
+        AND   XH.employee_id = V.employee_id(+)
+        AND   XH.employee_id = emps.person_id(+)
+        AND   ( trunc(sysdate) between
+                      emps.effective_start_date(+)
+                AND   emps.effective_end_date(+) )
+        AND   ( ( emps.business_group_id IS NULL) OR
+                ( emps.business_group_id
+                  = ( SELECT nvl(max(FSP.business_group_id),0)
+                      FROM   financials_system_parameters FSP
+                      WHERE  FSP.org_id = XH.org_id)) )
+        AND   emps.person_id = A.person_id(+)
+        AND   ( trunc(sysdate) between
+                      A.effective_start_date(+)
+                AND   A.effective_end_date(+) )
+        AND   (A.assignment_type = 'E' OR A.assignment_type = 'C' OR XH.employee_id IS NULL)
+        AND   A.primary_flag(+) = 'Y' 
+        AND   XH.source in ('CREDIT CARD','SelfService','Both Pay','SelfService','XpenseXpress')
+        AND   NVL(XH.expense_status_code, 'NO ERROR') not in 
+                ('ERROR', 'PEND_HOLDS_CLEARANCE', 'HOLD_PENDING_RECEIPTS')
+        AND   XH.reject_code is null
+        AND   XH.hold_lookup_code is null
+        AND   EXISTS (SELECT 'Y' FROM AP_EXPENSE_REPORT_LINES XL
+                              WHERE XH.REPORT_HEADER_ID = XL.REPORT_HEADER_ID)
+        AND   P.invoice_id = apd.invoice_id
+                 AND  AID.invoice_id = XH.vouchno
+                 AND    AID.prepay_distribution_id = APD.invoice_distribution_id
+                 AND    AID.line_type_lookup_code = 'PREPAY'
+        AND   cr.request_id(+) = XH.request_id
+        AND   XH.org_id = org.organization_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.54" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RequestId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REQUEST_ID"
+      Expression="REQUEST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="REQUEST_DATE"
+      Expression="REQUEST_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_NAME"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_NUMBER"
+      Expression="INVOICE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepaymentNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREPAYMENT_NUMBER"
+      Expression="PREPAYMENT_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NAME"
+      Expression="VENDOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NUMBER"
+      Expression="VENDOR_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_DATE"
+      Expression="INVOICE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrency"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY"
+      Expression="INVOICE_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceTotal"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_TOTAL"
+      Expression="INVOICE_TOTAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepaymentApplied"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREPAYMENT_APPLIED"
+      Expression="PREPAYMENT_APPLIED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceTotalRemaining"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_TOTAL_REMAINING"
+      Expression="INVOICE_TOTAL_REMAINING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepaymentRemaining"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREPAYMENT_REMAINING"
+      Expression="PREPAYMENT_REMAINING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

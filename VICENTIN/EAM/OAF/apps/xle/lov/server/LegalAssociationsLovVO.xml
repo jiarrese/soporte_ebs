@@ -1,0 +1,234 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LegalAssociationsLovVO.xml 120.6 2007/02/07 18:59:44 jmary ship $ -->
+
+<ViewObject
+   Name="LegalAssociationsLovVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.xle.lov.server.LegalAssociationsLovVORowImpl"
+   ComponentClass="oracle.apps.xle.lov.server.LegalAssociationsLovVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select Entity_type,
+       Organization_Name,
+       Description,
+       Location,
+       inventory_organization,
+       country,
+       address,
+       Organization_id       
+from (SELECT
+       'OPERATING_UNIT' Entity_type
+       , OTL.NAME    Organization_Name
+       ,LOC.DESCRIPTION Description
+       ,loc.location_code Location
+       ,'' inventory_organization
+       , (SELECT territory_short_name from fnd_territories_vl where territory_code=loc.country) country
+	,loc.address_line_1||' '|| loc.town_or_city||' '|| loc.region_1||' '||loc.postal_code address
+        , O.ORGANIZATION_ID Organization_ID
+FROM HR_ALL_ORGANIZATION_UNITS O         
+      , HR_ALL_ORGANIZATION_UNITS_TL OTL
+      , HR_ORGANIZATION_INFORMATION O2
+      , HR_ORGANIZATION_INFORMATION O3
+      , HR_LOCATIONS LOC
+WHERE O.ORGANIZATION_ID = O2.ORGANIZATION_ID
+   AND O.ORGANIZATION_ID = O3.ORGANIZATION_ID
+   AND O2.ORG_INFORMATION_CONTEXT||'' = 'CLASS'
+   AND O3.ORG_INFORMATION_CONTEXT = 'Operating Unit Information'
+   AND O2.ORG_INFORMATION1 = 'OPERATING_UNIT'
+   AND O2.ORG_INFORMATION2 = 'Y'
+   AND O.ORGANIZATION_ID = OTL.ORGANIZATION_ID 
+   AND O.LOCATION_ID = LOC.LOCATION_ID
+   AND OTL.LANGUAGE = userenv('LANG')
+union
+SELECT  
+  'SHIP_TO_LOCATION' Entity_type
+  ,loc.location_code  Organization_Name
+  ,loc.description Description
+  ,loc.location_code Location
+  ,'' inventory_organization
+, f.territory_short_name country
+ ,loc.address_line_1||' '|| loc.town_or_city||' '|| loc.region_1||' '||loc.postal_code address
+  ,location_id Organization_id
+FROM   hr_locations loc, fnd_territories_vl f
+WHERE   loc.ship_to_site_flag = 'Y'
+AND f.territory_code = loc.country
+AND    sysdate < nvl(inactive_date, sysdate + 1)
+union
+SELECT  
+  'BILL_TO_LOCATION' Entity_type
+  ,loc.location_code  Organization_Name
+  ,loc.description Description
+  ,loc.location_code Location
+  ,'' inventory_organization
+, f.territory_short_name country
+ ,loc.address_line_1||' '|| loc.town_or_city||' '|| loc.region_1||' '||loc.postal_code address
+  ,location_id Organization_id
+FROM   hr_locations loc, fnd_territories_vl f
+WHERE   loc.bill_to_site_flag = 'Y'
+AND f.territory_code = loc.country
+AND    sysdate < nvl(inactive_date, sysdate + 1)
+union
+SELECT 
+       'INVENTORY_ORGANIZATION'    Entity_type,
+        OOD.ORGANIZATION_NAME       Organization_Name,
+        L.description Description,
+        L.location_code location,
+        '' inventory_organization,
+       (select territory_short_name from fnd_territories_vl where territory_code = l.country) COUNTRY,
+       l.address_line_1||' '|| l.town_or_city||' '|| l.region_1||' '||l.postal_code  "ADDRESS",
+       OOD.ORGANIZATION_ID         Organization_ID 
+FROM 
+    	ORG_ORGANIZATION_DEFINITIONS OOD,
+    	HR_ORGANIZATION_UNITS ORG,
+    	HR_ORGANIZATION_INFORMATION ORI,
+    	HR_LOCATIONS L
+WHERE 
+   OOD.ORGANIZATION_ID = ORG.organization_id
+   AND ORG.organization_id = ORI.organization_id
+   AND ORG.location_id = L.location_id
+   AND ORI.org_information_context = 'CLASS'
+   AND ORI.org_information1 = 'INV'
+   AND ORI.org_information2 = 'Y'
+UNION
+ SELECT 'INVENTORY_LOCATION'    Entity_type,
+        L.LOCATION_CODE       Organization_Name,
+        L.description Description,
+        L.location_code location,
+        OOD.ORGANIZATION_NAME inventory_organization,
+       (select territory_short_name from fnd_territories_vl where territory_code = l.country) COUNTRY,
+       l.address_line_1||' '|| l.town_or_city||' '|| l.region_1||' '||l.postal_code  "ADDRESS",
+       L.LOCATION_ID         Organization_ID 
+FROM 
+     HR_LOCATIONS L,
+     ORG_ORGANIZATION_DEFINITIONS OOD
+WHERE  
+    L.INVENTORY_ORGANIZATION_ID = OOD.ORGANIZATION_ID
+    AND sysdate < nvl(inactive_date, sysdate + 1)
+    ) XLE_ASSOC_BUS_ENTITIES 
+where XLE_ASSOC_BUS_ENTITIES.Entity_type = :1
+AND NOT EXISTS
+  (SELECT 1
+   FROM xle_assoc_object_types assoc_obj,
+     xle_assoc_object_types assoc_subj,
+     xle_association_types assoc_types,
+     xle_associations assoc
+   WHERE assoc_obj.object_type_id = assoc_types.object_type_id
+   AND assoc_subj.object_type_id = assoc_types.subject_type_id
+   AND assoc_types.association_type_id = assoc.association_type_id 
+   and assoc.SUBJECT_ID = :2 
+   and assoc_types.CONTEXT = :3 
+   and assoc_subj.NAME = :4 
+  AND assoc.object_id = xle_assoc_bus_entities.organization_id 
+  and xle_assoc_bus_entities.entity_type = assoc_obj.NAME
+  AND assoc.effective_to IS NULL)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EntityType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENTITY_TYPE"
+      Expression="ENTITY_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_NAME"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="Description"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION"
+      Expression="Location"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryOrganization"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ORGANIZATION"
+      Expression="INVENTORY_ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Country"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COUNTRY"
+      Expression="COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Address"
+      IsPersistent="false"
+      Precision="390"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDRESS"
+      Expression="ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="390" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

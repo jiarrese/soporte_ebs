@@ -1,0 +1,112 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AuditActionsVO.xml 120.7.12010000.2 2010/05/29 10:17:09 dsadipir ship $ -->
+
+<ViewObject
+   Name="AuditActionsVO"
+   OrderBy="LOOKUP_CODE"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select lu.lookup_code,
+       lu.displayed_field meaning,
+       lu.description
+from ap_lookup_codes lu, 
+     ap_lookup_codes lu2, 
+     ap_expense_report_headers_all aerh
+where lu.lookup_type = 'OIE_AUDIT_ACTIONS'
+and aerh.report_header_id = :1
+and NVL(lu.enabled_flag,'Y') = 'Y'
+and lu2.lookup_type = 'EXPENSE REPORT STATUS'
+and lu2.lookup_code = AP_WEB_AUDIT_UTILS.get_report_status_code(aerh.report_header_id) 
+and (   (    lu.lookup_code = 'COMPLETE_AUDIT' 
+         and lu2.lookup_code in ('EMPAPPR','PENDMGR','MGRAPPR','RESOLUTN','SUBMITTED')
+         and (    aerh.workflow_approved_flag IS NULL
+              OR aerh.workflow_approved_flag = 'M'
+             )
+         and (aerh.audit_code is null OR aerh.audit_code <> 'AUTO_APPROVE') 
+         and (aerh.workflow_approved_flag is null OR aerh.workflow_approved_flag <> 'A')
+        )
+     OR (    lu.lookup_code = 'WAIVE_RECEIPTS' 
+         and (aerh.receipts_status in ('REQUIRED','MISSING','OVERDUE','RESOLUTN', :2)
+				or aerh.image_receipts_status in ('REQUIRED','MISSING','OVERDUE','RESOLUTN','RECEIVED'))
+         and lu2.lookup_code not in ('SAVED', 'ERROR')
+         and aerh.source <> 'Both Pay'
+         and decode(AERH.WORKFLOW_APPROVED_FLAG,'Y','Y','A','Y', 'P','Y',DECODE(aerh.AUDIT_CODE,'AUTO_APPROVE', 'Y','N')) = 'Y'
+        )
+     OR (    lu.lookup_code = 'WAIVE_COMPLETE' 
+         and (aerh.receipts_status in ('REQUIRED','MISSING','OVERDUE','RESOLUTN', :3)
+				or aerh.image_receipts_status in ('REQUIRED','MISSING','OVERDUE','RESOLUTN','RECEIVED'))
+         and lu2.lookup_code not in ('SAVED', 'ERROR')
+         and decode(AERH.WORKFLOW_APPROVED_FLAG,'Y','Y','A','Y', 'P','Y',DECODE(aerh.AUDIT_CODE,'AUTO_APPROVE', 'Y','N')) = 'N'
+        )
+     OR (    lu.lookup_code = 'RELEASE_HOLD' 
+         and aerh.holding_report_header_id is not null
+         and lu2.lookup_code not in ('SAVED', 'ERROR')
+        )
+     -- the following are available only for WF versions of greater than or equal 2
+     OR (    lu.lookup_code in ('REJECT','REQUEST_INFO') 
+         and lu2.lookup_code in ('EMPAPPR','PENDMGR','MGRAPPR','RESOLUTN','SUBMITTED')
+         and (    aerh.workflow_approved_flag IS NULL
+              OR aerh.workflow_approved_flag = 'M'
+             )
+         and :4 >= 2
+         and (aerh.audit_code is null OR aerh.audit_code <> 'AUTO_APPROVE') 
+         and (aerh.workflow_approved_flag is null OR aerh.workflow_approved_flag <> 'A')
+        ) 
+    )
+AND TRUNC(SYSDATE)    
+      BETWEEN TRUNC(NVL(lu.START_DATE_ACTIVE,SYSDATE))
+      AND     TRUNC(NVL(lu.INACTIVE_DATE,SYSDATE))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LookupCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP_CODE"
+      Expression="LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

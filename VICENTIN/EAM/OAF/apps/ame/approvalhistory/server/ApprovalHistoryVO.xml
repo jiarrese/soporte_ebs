@@ -1,0 +1,295 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: ApprovalHistoryVO.xml 120.0.12010000.3 2009/08/03 14:15:23 prasashe noship $ -->
+<ViewObject
+   Name="ApprovalHistoryVO"
+   OrderBy="seq"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ame.approvalhistory.server.ApprovalHistoryVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select ol.order_number seq
+      ,ol.transaction_id
+      ,ol.application_id
+      ,AME_APPROVER_TYPE_PKG.getApproverDisplayName4(ol.name) as name
+      ,ol.order_number
+      ,ol.APPROVAL_STATUS  
+      ,lookup.meaning      as history_status    
+      ,h.ROW_TIMESTAMP as history_date
+      ,h.user_comments  as comments
+      ,apg.user_approval_group_name grpame
+      ,lookup2.meaning approver_category
+      ,lookup3.meaning apr_type
+ from ame_temp_old_approver_lists ol
+     ,ame_trans_approval_history h
+     ,fnd_lookups lookup
+     ,fnd_lookups lookup2
+     ,fnd_lookups lookup3
+     ,ame_approval_groups_vl apg
+where ol.transaction_id = h.transaction_id
+  and ol.application_id = h.application_id
+  and ol.name = h.name
+  and ol.item_class     = h.item_class
+  and ol.item_id        = h.item_id
+  and ol.api_insertion  = h.api_insertion
+  and ol.action_type_id = h.action_type_id
+  and ol.authority      = h.authority
+  and ol.occurrence     = h.occurrence
+  and lookup.lookup_type(+) = 'AME_APPROVAL_STATUS'
+  and lookup.lookup_code(+) = h.status
+  and apg.approval_group_id(+) = ol.group_or_chain_id
+   and ( h.status is null or h.status  = 'APPROVE AND FORWARD'
+       or h.status = 'APPROVE' or h.status  = 'BEAT BY FIRST RESPONDER'
+       or h.status = 'FORWARD'  or h.status  = 'NO RESPONSE'
+       or h.status = 'NOTIFIED' or h.status  = 'REJECT')
+   and ( ol.approval_status is null or ol.approval_status  = 'APPROVE AND FORWARD'
+       or ol.approval_status = 'APPROVE' or ol.approval_status  = 'BEAT BY FIRST RESPONDER'
+       or ol.approval_status = 'FORWARD'  or ol.approval_status  = 'NO RESPONSE'
+       or ol.approval_status = 'NOTIFIED' or ol.approval_status  = 'REJECT')
+  and h.DATE_CLEARED is null
+  and lookup2.lookup_type = 'AME_APPROVER_CATEGORY'
+  and ol.approver_category = lookup2.lookup_code
+  and h.transaction_id = :1
+  and h.application_id =
+      (select application_id
+       from ame_calling_apps
+       where sysdate between start_date and nvl(end_date,sysdate)
+         and fnd_application_id = :2
+         and transaction_type_id = :3)
+  and lookup3.lookup_type(+) = 'FND_WF_ORIG_SYSTEMS'
+  and lookup3.lookup_code(+) = ame_approver_type_pkg.getApproverOrigSystem3(ol.name)
+  and h.trans_history_id =
+     (select max(b.trans_history_id)
+       from ame_trans_approval_history b
+      where h.transaction_id = b.transaction_id
+       and h.application_id = b.application_id 
+       and h.name = b.name
+       and h.approver_category = b.approver_category
+       and h.item_class = b.item_class
+       and h.item_id = b.item_id
+       and h.action_type_id = b.action_type_id
+       and h.authority = b.authority
+       and h.group_or_chain_id = b.group_or_chain_id
+       and h.occurrence = b.occurrence
+       and b.date_cleared is null )
+union  
+select ol.order_number seq
+      ,ol.transaction_id
+      ,ol.application_id
+      ,AME_APPROVER_TYPE_PKG.getApproverDisplayName4(ol.name) as name
+      ,ol.order_number
+      ,ol.APPROVAL_STATUS
+      ,lookup.meaning            as history_status
+      ,null as history_date
+      ,null as comments
+      ,apg.user_approval_group_name grpame
+      ,lookup2.meaning approver_category
+      ,lookup3.meaning apr_type
+ from ame_temp_old_approver_lists ol
+      ,fnd_lookups lookup
+      ,fnd_lookups lookup2
+      ,fnd_lookups lookup3
+      ,ame_approval_groups_vl apg
+where not exists ( select x.transaction_id, x.application_id 
+                     from ame_trans_approval_history x 
+                    where ol.transaction_id = x.transaction_id
+                      and ol.name = x.name
+                      and ol.application_id = x.application_id
+                      and ol.item_class     = x.item_class
+                      and ol.item_id        = x.item_id
+                      and ol.api_insertion  = x.api_insertion
+                      and ol.action_type_id = x.action_type_id
+                      and ol.authority      = x.authority
+                      and ol.occurrence     = x.occurrence
+                 )
+  and ol.transaction_id = :4
+  and ol.application_id =
+      (select application_id
+       from ame_calling_apps
+       where sysdate between start_date and nvl(end_date,sysdate)
+         and fnd_application_id = :5
+         and transaction_type_id = :6)
+  and lookup.lookup_type(+) = 'AME_APPROVAL_STATUS'
+  and lookup.lookup_code(+) = ol.approval_status
+  and lookup2.lookup_type = 'AME_APPROVER_CATEGORY'
+  and ol.approver_category = lookup2.lookup_code
+  and apg.approval_group_id(+) = ol.group_or_chain_id
+  and lookup3.lookup_type(+) = 'FND_WF_ORIG_SYSTEMS'
+  and lookup3.lookup_code(+) = ame_approver_type_pkg.getApproverOrigSystem3(ol.name)
+  and ( ol.approval_status is null or ol.approval_status  = 'APPROVE AND FORWARD'
+       or ol.approval_status = 'APPROVE' or ol.approval_status  = 'BEAT BY FIRST RESPONDER'
+       or ol.approval_status = 'FORWARD'  or ol.approval_status  = 'NO RESPONSE'
+       or ol.approval_status = 'NOTIFIED' or ol.approval_status  = 'REJECT')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Seq"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SEQ"
+      Expression="SEQ"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPLICATION_ID"
+      Expression="APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORDER_NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVAL_STATUS"
+      Expression="APPROVAL_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HistoryStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HISTORY_STATUS"
+      Expression="HISTORY_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HistoryDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="HISTORY_DATE"
+      Expression="HISTORY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grpame"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRPAME"
+      Expression="GRPAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApproverCategory"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVER_CATEGORY"
+      Expression="APPROVER_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AprType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APR_TYPE"
+      Expression="APR_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

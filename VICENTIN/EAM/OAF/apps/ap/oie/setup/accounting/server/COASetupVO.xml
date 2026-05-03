@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: COASetupVO.xml 120.1 2005/06/29 11:51:36 sasaxena noship $ -->
+
+<ViewObject
+   Name="COASetupVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="15"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT -- Query for COA which are not yet setup 
+  coa.id_flex_structure_name chart_of_accounts,
+  coa.description description,
+  id_flex_num chart_of_accounts_id,
+  TO_DATE(null) last_update_date,
+  TO_CHAR(null) last_updated_by
+FROM
+  fnd_id_flex_structures_vl coa
+WHERE
+  coa.application_id=101
+  AND coa.id_flex_code='GL#'
+  AND freeze_flex_definition_flag='Y'
+  AND enabled_flag='Y'
+  AND NOT EXISTS (SELECT 1 
+                  FROM ap_web_accflex_segments setup
+                  WHERE coa.id_flex_num = setup.id_flex_num)
+  AND EXISTS (SELECT 1 -- this subquery has FTS - Bug 3818882
+              FROM gl_sets_of_books gl
+              WHERE gl.chart_of_accounts_id = coa.id_flex_num
+                          AND rownum=1)
+UNION ALL
+SELECT DISTINCT-- Query for COA which are already setup 
+  coa.id_flex_structure_name chart_of_accounts,
+  coa.description description,
+  coa.id_flex_num chart_of_accounts_id,
+  setup.last_update_date,
+  nvl(hr.full_name, nvl(users.description,users.user_name)) last_updated_by
+FROM
+  fnd_id_flex_structures_vl coa,
+  ap_web_accflex_segments setup,
+  fnd_user users,
+  per_people_x hr
+WHERE
+  coa.application_id=101
+  AND coa.id_flex_code='GL#'
+  AND freeze_flex_definition_flag='Y'
+  AND coa.enabled_flag='Y'
+  AND coa.id_flex_num = setup.id_flex_num
+  AND setup.last_updated_by = users.user_id (+)
+  AND hr.person_id (+)= users.employee_id
+  AND setup.last_update_date = (SELECT max(last_update_date)
+                                FROM ap_web_accflex_segments
+                                WHERE id_flex_num = coa.id_flex_num)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChartOfAccounts"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="chart_of_accounts"
+      ColumnType="VARCHAR2"
+      Expression="chart_of_accounts"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="description"
+      ColumnType="VARCHAR2"
+      Expression="description"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChartOfAccountsId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="chart_of_accounts_id"
+      ColumnType="NUMBER"
+      Expression="chart_of_accounts_id"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="last_update_date"
+      ColumnType="DATE"
+      Expression="last_update_date"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="last_updated_by"
+      ColumnType="VARCHAR2"
+      Expression="last_updated_by"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ChartOfAccountsId" />
+   </AttrArray>
+</ViewObject>

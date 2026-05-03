@@ -1,0 +1,499 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TXDetailsLeaseAppVO.xml 120.10 2007/11/07 01:26:03 rravikir noship $ -->
+
+<ViewObject
+   Name="TXDetailsLeaseAppVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.tax.server.TXDetailsLeaseAppVORowImpl"
+   ComponentClass="oracle.apps.okl.tax.server.TXDetailsLeaseAppVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    LAP.REFERENCE_NUMBER OBJECT_NUMBER,
+    OKL_ACCOUNTING_UTIL.GET_LOOKUP_MEANING('OKL_LEASE_APP_STATUS', LAP.APPLICATION_STATUS) STATUS,
+    PDT.NAME PRODUCT,
+    DECODE(TAXS.BILL_TO_CUST_ACCT_ID, null, HZ.ACCOUNT_NAME, HZ.ACCOUNT_NAME ||'; '||HZ.ACCOUNT_NUMBER) BILL_TO_CUSTOMER,
+    LAP.CURRENCY_CODE,
+    DECODE(TAXS.LINE_NAME, NULL, LAP.REFERENCE_NUMBER, TAXS.LINE_NAME)   LINE_NAME,
+    TAXS.TRX_DATE TAX_DATE,
+    TAXS.TRX_BUSINESS_CATEGORY,
+    TAXS.PRODUCT_CATEGORY,
+    TAXS.USER_DEFINED_FISC_CLASS,
+    TAXS.LINE_INTENDED_USE,
+    DECODE(TAXS.LINE_NAME, NULL, NULL, OKL_ACCOUNTING_UTIL.GET_LOOKUP_MEANING('OKL_QUOTE_LINE_TYPES', 'ASSET')) LINE_TYPE,
+    OKL_ACCOUNTING_UTIL.GET_LOOKUP_MEANING('OKL_FRONTEND_OBJECTS', 'LAP') TRANSACTION_TYPE,
+    STRTL.NAME STREAM_TYPE,
+    NULL LINE_NUMBER, 
+    decode(
+        INSTALL.ADDRESS1,
+    	NULL,
+    	NULL,
+        SUBSTR(ARP_ADDR_LABEL_PKG.FORMAT_ADDRESS
+        (
+         NULL
+        ,INSTALL.ADDRESS1
+        ,INSTALL.ADDRESS2
+        ,INSTALL.ADDRESS3
+        ,INSTALL.ADDRESS4
+        ,INSTALL.CITY
+        ,INSTALL.COUNTY
+        ,INSTALL.STATE
+        ,INSTALL.PROVINCE
+        ,INSTALL.POSTAL_CODE
+        ,NULL
+        ,INSTALL.COUNTRY
+        ,NULL
+        ,NULL
+        ,NULL
+        ,NULL
+        ,NULL
+        ,NULL
+        ,NULL
+        ,'N'
+        ,'N'    
+        ,80
+        ,1  
+        ,1  
+    ),1,80)) ASSET_LOCATION,
+    TAXS.ENTITY_CODE,
+    TAXS.EVENT_CLASS_CODE,
+    TAXS.APPLICATION_ID,
+    TAXS.TRX_LEVEL_TYPE,
+    TAXS.DEFAULT_TAXATION_COUNTRY,
+    TAXS.TRX_ID,
+    TAXS.TRX_LINE_ID,
+    LAP.VALID_FROM START_DATE,
+    TBC.CONCAT_CLASSIF_NAME TRX_BUSINESS_CATEGORY_NAME,
+    UFCT.CLASSIFICATION_NAME USER_DEFINED_FISC_CLASS_NAME,
+    PC.CONCAT_CLASSIF_NAME PRODUCT_CATEGORY_NAME,
+    IUT.CLASSIFICATION_NAME LINE_INTENDED_USE_NAME
+FROM
+    OKL_LEASE_QUOTES_B LSQ,
+    OKL_LEASE_APPLICATIONS_B LAP,
+    OKL_ASSETS_B ASST,
+    OKL_TAX_SOURCES TAXS,
+    OKL_PRODUCTS PDT,
+    OKL_TRX_TYPES_V TRXT,
+    OKL_STRM_TYPE_B STRMT,
+    HZ_CUST_ACCOUNTS HZ,
+    HZ_LOCATIONS INSTALL,
+    HZ_PARTY_SITES HZP,
+    HZ_PARTY_SITE_USES HSU,
+    ZX_FC_CODES_DENORM_B TBC,
+    ZX_FC_CODES_TL UFCT, 
+    ZX_FC_CODES_B UFCB,
+    ZX_FC_CODES_DENORM_B PC,
+    ZX_FC_CODES_TL IUT, 
+    ZX_FC_CODES_B IUB,
+    OKL_STRM_TYPE_TL STRTL
+WHERE
+    TAXS.TRX_ID = LSQ.ID
+AND LSQ.PARENT_OBJECT_ID = LAP.ID
+AND LSQ.PARENT_OBJECT_CODE = 'LEASEAPP'
+AND LSQ.PRIMARY_QUOTE = 'Y'
+AND ASST.PARENT_OBJECT_ID = LSQ.ID
+AND ASST.PARENT_OBJECT_CODE = 'LEASEQUOTE'
+AND LSQ.PRODUCT_ID = PDT.ID
+AND TAXS.TRY_ID = TRXT.ID
+AND TAXS.STY_ID = STRMT.ID (+)
+AND HZ.CUST_ACCOUNT_ID (+) = TAXS.BILL_TO_CUST_ACCT_ID
+AND TAXS.TAX_LINE_STATUS_CODE = 'ACTIVE'
+AND TAXS.TAX_CALL_TYPE_CODE = 'UPFRONT_TAX'
+AND TAXS.TRX_ID = :1
+AND TAXS.TRX_LINE_ID = :2
+AND TAXS.ENTITY_CODE = :3
+AND TAXS.EVENT_CLASS_CODE =:4
+AND TAXS.APPLICATION_ID = :5
+AND  HSU.PARTY_SITE_USE_ID = ASST.INSTALL_SITE_ID 
+AND  HSU.PARTY_SITE_ID = HZP.PARTY_SITE_ID
+AND  HZP.LOCATION_ID = INSTALL.LOCATION_ID
+AND TAXS.TRX_BUSINESS_CATEGORY = TBC.CONCAT_CLASSIF_CODE(+) 
+AND TBC.CLASSIFICATION_TYPE_CODE(+) = 'TRX_BUSINESS_CATEGORY' 
+AND TBC.LANGUAGE (+) = USERENV('LANG') 
+AND TBC.ENABLED_FLAG (+) = 'Y'
+AND UFCB.CLASSIFICATION_ID = UFCT.CLASSIFICATION_ID (+)
+AND UFCT.LANGUAGE (+) = USERENV('LANG')
+AND TAXS.USER_DEFINED_FISC_CLASS = UFCB.CLASSIFICATION_CODE (+)
+AND UFCB.CLASSIFICATION_TYPE_CODE (+) = 'USER_DEFINED'
+AND TAXS.PRODUCT_CATEGORY = PC.CONCAT_CLASSIF_CODE(+) 
+AND PC.CLASSIFICATION_TYPE_CODE (+) = 'PRODUCT_CATEGORY' 
+AND PC.LANGUAGE (+) = USERENV('LANG') 
+AND PC.ENABLED_FLAG (+) = 'Y'
+AND IUB.CLASSIFICATION_ID = IUT.CLASSIFICATION_ID (+)
+AND IUT.LANGUAGE (+) = USERENV('LANG')
+AND TAXS.LINE_INTENDED_USE = IUB.CLASSIFICATION_CODE (+)
+AND IUB.CLASSIFICATION_TYPE_CODE (+) = 'INTENDED_USE'
+AND STRMT.ID = STRTL.ID (+)
+AND STRTL.LANGUAGE (+) = USERENV('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ObjectNumber"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OBJECT_NUMBER"
+      Expression="OBJECT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Product"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT"
+      Expression="PRODUCT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustomer"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_CUSTOMER"
+      Expression="BILL_TO_CUSTOMER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineName"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NAME"
+      Expression="LINE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TAX_DATE"
+      Expression="TAX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxBusinessCategory"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_BUSINESS_CATEGORY"
+      Expression="TRX_BUSINESS_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCategory"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT_CATEGORY"
+      Expression="PRODUCT_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserDefinedFiscClass"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_DEFINED_FISC_CLASS"
+      Expression="USER_DEFINED_FISC_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineIntendedUse"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_INTENDED_USE"
+      Expression="LINE_INTENDED_USE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_TYPE"
+      Expression="LINE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_TYPE"
+      Expression="TRANSACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StreamType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STREAM_TYPE"
+      Expression="STREAM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NUMBER"
+      Expression="LINE_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetLocation"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_LOCATION"
+      Expression="ASSET_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENTITY_CODE"
+      Expression="ENTITY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventClassCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_CLASS_CODE"
+      Expression="EVENT_CLASS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPLICATION_ID"
+      Expression="APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxLevelType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_LEVEL_TYPE"
+      Expression="TRX_LEVEL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultTaxationCountry"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEFAULT_TAXATION_COUNTRY"
+      Expression="DEFAULT_TAXATION_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRX_ID"
+      Expression="TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxLineId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRX_LINE_ID"
+      Expression="TRX_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxBusinessCategoryName"
+      IsPersistent="false"
+      Precision="1996"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_BUSINESS_CATEGORY_NAME"
+      Expression="TRX_BUSINESS_CATEGORY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1996" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserDefinedFiscClassName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_DEFINED_FISC_CLASS_NAME"
+      Expression="USER_DEFINED_FISC_CLASS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCategoryName"
+      IsPersistent="false"
+      Precision="1996"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT_CATEGORY_NAME"
+      Expression="PRODUCT_CATEGORY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1996" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineIntendedUseName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_INTENDED_USE_NAME"
+      Expression="LINE_INTENDED_USE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="TXLeaseAppTaxLinesVO"
+      ViewLink="oracle.apps.okl.tax.server.TXLinesLeaseAppTransVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

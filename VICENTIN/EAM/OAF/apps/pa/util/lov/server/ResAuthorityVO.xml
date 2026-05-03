@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ResAuthorityVO.xml 120.4 2007/02/06 10:04:09 dthakker ship $ -->
+
+<ViewObject
+   Name="ResAuthorityVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.util.server.PAViewRowImpl"
+   ComponentClass="oracle.apps.pa.util.server.PAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+  resource_id,
+  approver_id,
+  approver_name,
+  DECODE (approver_role_code, 'STAFFING_MANAGER', staff_ri.meaning,
+          'RESOURCE_MANAGER', res_ri.meaning,
+          'ORG_PRIMARY_CONTACT', prm_cont.meaning, null) approver_role,
+  approver_role_code,
+  resource_effective_start_date,
+  resource_effective_end_date
+from 
+  pa_lookups staff_ri,
+  pa_lookups res_ri,
+  pa_lookups prm_cont,
+  (
+   SELECT 
+          res_denorm.resource_id                   resource_id,
+          res_denorm.resource_name                 resource_name,
+          res_denorm.resource_effective_start_date resource_effective_start_date,
+          res_denorm.resource_effective_end_date   resource_effective_end_date,  
+    pa_resource_utils.get_hr_manager_id(res_denorm.resource_id,to_date(:1,:2))                 approver_id,
+ pa_resource_utils.get_hr_manager_name(res_denorm.resource_id,to_date(:3,:4))                approver_name, 
+          decode(res_denorm.manager_name, null, null, 'RESOURCE_MANAGER') approver_role_code
+   from pa_resources_denorm res_denorm
+   WHERE to_date(:5, :6) between resource_effective_start_date 
+         and resource_effective_end_date
+   START WITH resource_id = :7
+   CONNECT BY  
+          prior pa_resource_utils.get_hr_manager_id(res_denorm.resource_id,to_date(:8,:9)) = person_id
+          and pa_resource_utils.get_hr_manager_id(res_denorm.resource_id,to_date(:10,:11)) <> prior person_id
+          and to_date(:12, :13) between prior resource_effective_start_date 
+              and prior resource_effective_end_date
+          and to_date(:14, :15) between resource_effective_start_date 
+              and resource_effective_end_date
+   union
+   select 
+          res_denorm.resource_id                   resource_id,
+          res_denorm.resource_name                 resource_name,
+          res_denorm.resource_effective_start_date resource_effective_start_date,
+          res_denorm.resource_effective_end_date   resource_effective_end_date,
+          per.person_id                            approver_id,
+          per.full_name                            approver_name,
+          decode(per.full_name, null, null, 'ORG_PRIMARY_CONTACT') approver_role_code 
+   from pa_resources_denorm res_denorm,
+        fnd_grants       fg,
+        fnd_objects      fob,
+        per_all_people_f per,
+        wf_roles wfr,
+        (select pa_security_pvt.get_menu_id('PA_PRM_RES_PRMRY_CONTACT') menu_id 
+        from dual) prmry_contact_menu  
+   where   fob.obj_name              = 'ORGANIZATION'
+   and     res_denorm.resource_id    = :16
+   and     to_date(:17, :18) between res_denorm.resource_effective_start_date 
+           and res_denorm.resource_effective_end_date
+   and     fg.instance_pk1_value     = to_char(res_denorm.resource_organization_id)
+   and     fg.instance_type          = 'INSTANCE'
+   and     fg.object_id              = fob.object_id
+   and     fg.grantee_type           = 'USER'
+AND   fg.grantee_key    = wfr.name
+AND   wfr.orig_system    = 'HZ_PARTY'
+AND   per.party_id      = wfr.orig_system_id
+and   sysdate between per.effective_start_date and per.effective_end_date
+and (per.employee_number IS NOT NULL OR per.npw_number IS NOT NULL)
+and  (per.current_employee_flag = 'Y' OR per.current_npw_flag = 'Y')
+   and     fg.menu_id                = prmry_contact_menu.menu_id 
+   and     trunc(SYSDATE) between trunc(fg.start_date)
+                          and     trunc(NVL(fg.end_date, SYSDATE+1))
+   union
+   select 
+          res_denorm.resource_id                   resource_id,
+          res_denorm.resource_name                 resource_name,
+          res_denorm.resource_effective_start_date resource_effective_start_date,
+          res_denorm.resource_effective_end_date   resource_effective_end_date,
+          per.person_id                            approver_id,
+          per.full_name                            approver_name,
+          decode(per.full_name, null, null, 'STAFFING_MANAGER') approver_role_code
+   from pa_resources_denorm res_denorm,
+        fnd_grants          fg,
+        fnd_objects         fob,
+        wf_roles            wfr,
+        per_people_f        per,
+        (select pa_security_pvt.get_menu_id('PA_PRM_RES_AUTH') menu_id 
+      from dual) res_auth_menu 
+   where   fob.obj_name              = 'ORGANIZATION'
+   and     res_denorm.resource_id    = :19
+   and     fg.instance_pk1_value     = to_char(res_denorm.resource_organization_id)
+   and     to_date(:20, :21) between res_denorm.resource_effective_start_date 
+           and res_denorm.resource_effective_end_date
+   and     fg.instance_type          = 'INSTANCE'
+   and     fg.object_id              = fob.object_id
+   and     fg.grantee_type           = 'USER'
+   and     fg.menu_id = res_auth_menu.menu_id
+   and     trunc(SYSDATE) between trunc(fg.start_date)
+                          and     trunc(NVL(fg.end_date, SYSDATE+1))
+AND   fg.grantee_key    = wfr.name
+AND   wfr.orig_system    = 'HZ_PARTY'
+AND   per.party_id      = wfr.orig_system_id
+and   sysdate between per.effective_start_date and per.effective_end_date
+and (per.employee_number IS NOT NULL OR per.npw_number IS NOT NULL)
+and  (per.current_employee_flag = 'Y' OR per.current_npw_flag = 'Y')
+   and     per.person_id <> res_denorm.manager_id 
+   and     per.person_id not in 
+          (
+             select per2.person_Id
+             from 
+                fnd_grants       fg2,
+                fnd_objects      fob2,
+		wf_roles         wfr2,
+                (select pa_security_pvt.get_menu_id('PA_PRM_RES_PRMRY_CONTACT') menu_id 
+                from dual) prmry_contact_menu, 
+                per_people_f     per2
+             where   fob.obj_name               = 'ORGANIZATION'
+             and     fg2.instance_pk1_value     = to_char(res_denorm.resource_organization_id)
+             and     fg2.instance_type          = 'INSTANCE'
+             and     fg2.object_id              = fob2.object_id
+             and     fg2.grantee_type           = 'USER'
+             and     fg2.menu_id = prmry_contact_menu.menu_id 
+             and     trunc(SYSDATE) between trunc(fg2.start_date)
+                                    and     trunc(NVL(fg2.end_date, SYSDATE+1))
+             AND   fg2.grantee_key    = wfr2.name
+             AND   wfr2.orig_system    = 'HZ_PARTY'
+             AND   per2.party_id      = wfr2.orig_system_id
+             and   sysdate between per2.effective_start_date 
+                               and per2.effective_end_date
+	     and (per2.employee_number IS NOT NULL OR per2.npw_number IS NOT NULL)
+	     and  (per2.current_employee_flag = 'Y' OR per2.current_npw_flag = 'Y')
+          ) 
+   ) apr
+where 
+  staff_ri.lookup_type = 'PA_SUBMIT_ASMT_APR_PAGE'
+  and staff_ri.lookup_code = 'STAFFINGMANAGER'
+  and res_ri.lookup_type = 'PA_SUBMIT_ASMT_APR_PAGE'
+  and res_ri.lookup_code = 'RESOURCEMANAGER'
+  and prm_cont.lookup_type = 'PA_SUBMIT_ASMT_APR_PAGE'
+  and prm_cont.lookup_code = 'PRIMARYCONTACT'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.pa.util.server.PAViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.pa.util.server.PAViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResourceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ID"
+      ColumnType="NUMBER"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApproverId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="oracle.jbo.domain.Number"
+      AliasName="APPROVER_ID"
+      ColumnType="VARCHAR2"
+      Expression="APPROVER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApproverName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="APPROVER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="APPROVER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApproverRole"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="APPROVER_ROLE"
+      ColumnType="VARCHAR2"
+      Expression="APPROVER_ROLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApproverRoleCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="130"
+      Type="java.lang.String"
+      AliasName="APPROVER_ROLE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="APPROVER_ROLE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="130" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceEffectiveStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="oracle.jbo.domain.Date"
+      AliasName="RESOURCE_EFFECTIVE_START_DATE"
+      ColumnType="DATE"
+      Expression="RESOURCE_EFFECTIVE_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceEffectiveEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="oracle.jbo.domain.Date"
+      AliasName="RESOURCE_EFFECTIVE_END_DATE"
+      ColumnType="DATE"
+      Expression="RESOURCE_EFFECTIVE_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

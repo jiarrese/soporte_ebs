@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmpTaskVO.xml 120.9.12010000.4 2009/07/30 11:33:06 schowdhu ship $ -->
+
+<ViewObject
+   Name="EmpTaskVO"
+   OrderBy="TASK_CODE"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.wpm.common.server.EmpTaskVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   ppmp.plan_id,
+         ppmp.plan_name,
+         hr1.meaning AS plan_task,
+         hr2.meaning AS process,
+         DECODE (hr1.lookup_code, '5_TRK', ppmp.start_date, ppmp.obj_setting_start_date)
+                                                                                      AS start_date,
+         DECODE (hr1.lookup_code, '5_TRK', ppmp.end_date, ppmp.obj_setting_deadline) AS end_date,
+         DECODE (   DECODE (ppmp.hierarchy_type_code,
+                            'SUP', DECODE (psa.person_id, ppmp.supervisor_id, 1, 0),
+                            'SUP_ASG', DECODE (psa.assignment_id,
+                                               ppmp.supervisor_assignment_id, 1,
+                                               0
+                                              ),
+                            'POS', DECODE (psa.position_id, ppmp.top_position_id, 1, 0),
+                            'ORG', DECODE (psa.organization_id, ppmp.top_organization_id, 1, 0)
+                           )
+                 || hr1.lookup_code,
+                 '13_SHA', 'Y',
+                 DECODE (hr1.lookup_code,
+                         '5_TRK', DECODE (psa.status_code,
+                                          'PUBLISHED', DECODE
+                                                    (hr_wpm_util.is_appraisal_started (ppmp.plan_id),
+                                                     'Y', 'D',
+                                                     DECODE (SIGN (TRUNC (SYSDATE) - ppmp.end_date),
+                                                             1, 'D',
+                                                             'Y'
+                                                            )
+                                                    ),
+                                          'D'
+                                         ),
+                         DECODE (psa.status_code,
+                                 'WKR', DECODE
+                                         (hr_wpm_util.is_appraisal_started (ppmp.plan_id),
+                                          'Y', 'N',
+                                          DECODE (SIGN (TRUNC (SYSDATE)
+                                                        - ppmp.obj_setting_start_date),
+                                                  -1, 'N',
+                                                  DECODE (SIGN (  TRUNC (SYSDATE)
+                                                                - ppmp.obj_setting_deadline
+                                                               ),
+                                                          1, DECODE
+                                                                  (ppmp.obj_set_outside_period_flag,
+                                                                   'Y', 'Y',
+                                                                   'N'
+                                                                  ),
+                                                          'Y'
+                                                         )
+                                                 )
+                                         ),
+                                 'NOT_STARTED_WITH_WKR', DECODE
+                                         (hr_wpm_util.is_appraisal_started (ppmp.plan_id),
+                                          'Y', 'N',
+                                          DECODE (SIGN (TRUNC (SYSDATE)
+                                                        - ppmp.obj_setting_start_date),
+                                                  -1, 'N',
+                                                  DECODE (SIGN (  TRUNC (SYSDATE)
+                                                                - ppmp.obj_setting_deadline
+                                                               ),
+                                                          1, DECODE
+                                                                  (ppmp.obj_set_outside_period_flag,
+                                                                   'Y', 'Y',
+                                                                   'N'
+                                                                  ),
+                                                          'Y'
+                                                         )
+                                                 )
+                                         ),
+                                 'N'
+                                )
+                        )
+                ) AS task_enabled,
+         hr1.lookup_code AS task_code,
+         psa.scorecard_id,
+         tr.transaction_id,
+         ppmp.sharing_alignment_task_flag AS sharing_alignment_flag,
+         DECODE (ppmp.hierarchy_type_code,
+                 'SUP', DECODE (psa.person_id, ppmp.supervisor_id, 1, 0),
+                 'SUP_ASG', DECODE (psa.assignment_id, ppmp.supervisor_assignment_id, 1, 0),
+                 'POS', DECODE (psa.position_id, ppmp.top_position_id, 1, 0),
+                 'ORG', DECODE (psa.organization_id, ppmp.top_organization_id, 1, 0)
+                ) AS is_top_level_id,
+         NULL appraisal_template_id
+    FROM (SELECT ps.plan_id,
+                 ps.scorecard_id,
+                 ps.status_code,
+                 paa.person_id,
+                 paa.position_id,
+                 paa.assignment_id,
+                 paa.organization_id
+            FROM per_personal_scorecards ps, per_all_assignments_f paa
+           WHERE ps.assignment_id = paa.assignment_id
+             AND TRUNC (SYSDATE) BETWEEN paa.effective_start_date AND paa.effective_end_date) psa,
+         hr_api_transactions tr,
+         per_perf_mgmt_plans ppmp,
+         hr_lookups hr1,
+         hr_lookups hr2
+   WHERE psa.plan_id = ppmp.plan_id
+     AND tr.transaction_identifier(+) = 'WPM'
+     AND tr.transaction_group(+) = 'TALENT_MGMT'
+     AND tr.transaction_ref_id(+) = psa.scorecard_id
+     AND tr.creator_person_id(+) = psa.person_id
+     AND tr.selected_person_id(+) = psa.person_id
+     AND ppmp.include_obj_setting_flag = 'Y'
+     AND hr1.lookup_type(+) = 'HR_WPM_WORKER_TASKS'
+     AND hr1.lookup_code(+) <> '6_APR'
+     AND hr1.lookup_code(+) <> DECODE (ppmp.sharing_alignment_task_flag, 'N', '2_ALI', '-1')
+     AND hr1.lookup_code(+) <> DECODE (ppmp.sharing_alignment_task_flag, 'N', '3_SHA', '-1')
+     AND hr1.enabled_flag(+) = 'Y'
+     AND TRUNC (SYSDATE) BETWEEN TRUNC (NVL (hr1.start_date_active(+), SYSDATE)) AND TRUNC
+                                                                                       (NVL (hr1.end_date_active(+),
+                                                                                             SYSDATE
+                                                                                            )
+                                                                                       )
+     AND hr2.lookup_type(+) = 'HR_WPM_PROCESS'
+     AND hr2.lookup_code(+) = DECODE (hr1.lookup_code, '5_TRK', 'TRK', 'SET')
+     AND hr2.enabled_flag(+) = 'Y'
+     AND TRUNC (SYSDATE) BETWEEN TRUNC (NVL (hr2.start_date_active(+), SYSDATE)) AND TRUNC
+                                                                                       (NVL (hr2.end_date_active(+),
+                                                                                             SYSDATE
+                                                                                            )
+                                                                                       )
+UNION ALL
+SELECT   ppmp.plan_id,
+         ppmp.plan_name,
+         hr1.meaning || ' ' || templ.NAME AS plan_task,
+         hr2.meaning AS process,
+         ap.task_start_date AS start_date,
+         ap.task_end_date AS end_date,
+         DECODE (DECODE (SIGN (TRUNC (SYSDATE) - ap.task_start_date), -1, 'N', 'Y'),
+                 'Y', DECODE (SIGN (TRUNC (SYSDATE) - ap.task_end_date), 1, 'N', 'Y'),
+                 'N'
+                ) AS task_enabled,
+         hr1.lookup_code AS task_code,
+         psa.scorecard_id,
+         tr.transaction_id,
+         ppmp.sharing_alignment_task_flag AS sharing_alignment_flag,
+         DECODE (ppmp.hierarchy_type_code,
+                 'SUP', DECODE (psa.person_id, ppmp.supervisor_id, 1, 0),
+                 'SUP_ASG', DECODE (psa.assignment_id, ppmp.supervisor_assignment_id, 1, 0),
+                 'POS', DECODE (psa.position_id, ppmp.top_position_id, 1, 0),
+                 'ORG', DECODE (psa.organization_id, ppmp.top_organization_id, 1, 0)
+                ) AS is_top_level_id,
+         templ.appraisal_template_id AS appraisal_template_id
+    FROM (SELECT ps.plan_id,
+                 ps.scorecard_id,
+                 paa.person_id,
+                 paa.position_id,
+                 paa.assignment_id,
+                 paa.organization_id
+            FROM per_personal_scorecards ps, per_all_assignments_f paa
+           WHERE ps.assignment_id = paa.assignment_id
+             AND TRUNC (SYSDATE) BETWEEN paa.effective_start_date AND paa.effective_end_date) psa,
+         hr_api_transactions tr,
+         per_perf_mgmt_plans ppmp,
+         per_appraisal_periods ap,
+         per_appraisal_templates templ,
+         hr_lookups hr1,
+         hr_lookups hr2
+   WHERE psa.person_id = fnd_global.employee_id
+     AND psa.plan_id = ppmp.plan_id
+     AND tr.transaction_identifier(+) = 'WPM'
+     AND tr.transaction_group(+) = 'TALENT_MGMT'
+     AND tr.transaction_ref_id(+) = psa.scorecard_id
+     AND tr.creator_person_id(+) = psa.person_id
+     AND tr.selected_person_id(+) = psa.person_id
+     AND ppmp.include_appraisals_flag = 'Y'
+     AND ap.plan_id = ppmp.plan_id
+     AND ap.appraisal_template_id = templ.appraisal_template_id
+     AND hr1.lookup_type(+) = 'HR_WPM_WORKER_TASKS'
+     AND hr1.lookup_code(+) = '6_APR'
+     AND hr1.enabled_flag(+) = 'Y'
+     AND TRUNC (SYSDATE) BETWEEN TRUNC (NVL (hr1.start_date_active(+), SYSDATE)) AND TRUNC
+                                                                                       (NVL (hr1.end_date_active(+),
+                                                                                             SYSDATE
+                                                                                            )
+                                                                                       )
+     AND hr2.lookup_type(+) = 'HR_WPM_PROCESS'
+     AND hr2.lookup_code(+) = 'APR'
+     AND hr2.enabled_flag(+) = 'Y'
+     AND TRUNC (SYSDATE) BETWEEN TRUNC (NVL (hr2.start_date_active(+), SYSDATE)) AND TRUNC
+                                                                                       (NVL (hr2.end_date_active(+),
+                                                                                             SYSDATE
+                                                                                            )
+                                                                                       )
+ORDER BY start_date ASC
+
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PlanId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PLAN_ID"
+      Expression="PLAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanName"
+      IsPersistent="false"
+      Precision="400"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLAN_NAME"
+      Expression="PLAN_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="400" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanTask"
+      IsPersistent="false"
+      Precision="400"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLAN_TASK"
+      Expression="PLAN_TASK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="162" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Process"
+      IsPersistent="false"
+      Precision="400"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESS"
+      Expression="PROCESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_ENABLED"
+      Expression="TASK_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_CODE"
+      Expression="TASK_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScorecardId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SCORECARD_ID"
+      Expression="SCORECARD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SharingAlignmentFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHARING_ALIGNMENT_FLAG"
+      Expression="SHARING_ALIGNMENT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsTopLevelId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="IS_TOP_LEVEL_ID"
+      Expression="IS_TOP_LEVEL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalTemplateId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPRAISAL_TEMPLATE_ID"
+      Expression="APPRAISAL_TEMPLATE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

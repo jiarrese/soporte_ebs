@@ -1,0 +1,511 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SummaryVO.xml 120.2 2005/06/11 14:48:25 appldev noship $:-->
+
+<ViewObject
+   Name="SummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.worksheet.server.SummaryVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.worksheet.server.SummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select budget_qry.budget_amount             bdgt_in_pl_uom
+      ,decode(wsabr.nnmntry_uom,
+         null, to_number(:1 ,'99999999.99999999'),1)*
+                   budget_qry.budget_amount bdgt_in_pfd_uom
+      ,main_qry.elig_salary                 elig_sals_in_pl_uom
+      ,to_number(:2 ,'99999999.99999999')*
+                       main_qry.elig_salary elig_sals_in_pfd_uom
+      ,main_qry.used_amount                 used_in_pl_uom
+      ,decode(wsabr.nnmntry_uom,
+         null, to_number(:3 ,'99999999.99999999'),1)*
+                       main_qry.used_amount used_in_pfd_uom
+      ,main_qry.emp_count                   elig_emps
+      ,main_qry.pl_id                       pl_id
+      ,main_qry.oipl_id                     oipl_id
+      ,opt.name                             opt_name
+      ,pl.name                              pl_name
+      ,nvl(opt.name, pl.name)               comp_name
+      ,budget_qry.budget_amount
+       - main_qry.used_amount               available_in_pl_uom
+      ,decode(wsabr.nnmntry_uom,
+         null, to_number(:4 ,'99999999.99999999'),1)*
+      (budget_qry.budget_amount-main_qry.used_amount)available_in_pfd_uom
+      ,wsabr.rndg_cd                        rndg_cd
+      ,nvl(uom_lkp.meaning,pl.nip_pl_uom)   pl_uom
+      ,nvl(uom_lkp.meaning, :5 )            pfd_uom
+      ,to_number(null)                      rsrv_in_pl_uom
+      ,to_number(null)                      rsrv_in_pfd_uom
+      ,round(decode(main_qry.elig_salary,
+               null, null,
+               0,    null,
+             budget_qry.budget_amount*100
+             /main_qry.elig_salary),4)      pct_of_elig_sals
+      ,main_qry.parent_id                   comp_id
+      ,to_number(null)                      wizard_used
+      ,to_number(null)                      wizard_available
+      ,null                                 option_select
+      ,wsabr.nnmntry_uom                    nnmntry_uom
+      ,'RoRsrv'                             rsrv_present
+from  ben_pl_f pl
+     ,ben_oipl_f oipl
+     ,ben_opt_f opt
+     ,ben_acty_base_rt_f wsabr
+     ,hr_lookups uom_lkp
+     ,((select nvl(sum(q1.budget_amount),0) budget_amount
+              ,q1.parent_id               parent_id
+        from (select (sum(elig_sal.val) * min(budget.iss_val)/100) budget_amount
+                    ,decode(budget_epe.oipl_id,
+                             null, 'Plan' || budget_epe.pl_id,
+                             'Oipl'||budget_epe.oipl_id) parent_id
+              from    ben_cwb_hrchy budget_level
+                     ,ben_cwb_hrchy salary_level
+                     ,ben_enrt_rt       budget
+                     ,ben_enrt_rt       elig_sal
+                     ,ben_elig_per_elctbl_chc sal_epe
+                     ,ben_elig_per_elctbl_chc budget_epe
+              where budget_level.mgr_pil_elctbl_chc_popl_id = :6
+              and    budget_level.lvl_num < :7
+              and    budget_level.lvl_num >= :8  -- 0 if valid query, 9999 if invalid
+              and    budget_level.emp_pil_elctbl_chc_popl_id = budget_epe.pil_elctbl_chc_popl_id
+              and    budget_epe.elig_per_elctbl_chc_id = budget.elig_per_elctbl_chc_id
+              and    budget.acty_typ_cd = 'CWBWB'
+              and    budget.iss_val is not null
+              and    salary_level.mgr_pil_elctbl_chc_popl_id = budget_level.emp_pil_elctbl_chc_popl_id
+              and    salary_level.lvl_num = 1
+              and    salary_level.emp_pil_elctbl_chc_popl_id = sal_epe.pil_elctbl_chc_popl_id
+              and    nvl(sal_epe.oipl_id, -9999) = nvl(budget_epe.oipl_id, -9999)
+              and    sal_epe.elig_flag = 'Y'
+              and    sal_epe.elig_per_elctbl_chc_id = elig_sal.elig_per_elctbl_chc_id
+              and    elig_sal.acty_typ_cd = 'CWBES'
+              and    elig_sal.val is not null
+              group by budget_epe.elig_per_elctbl_chc_id, budget_epe.oipl_id, budget_epe.pl_id) q1
+        group by q1.parent_id)
+       UNION
+       (select nvl(sum(budget.iss_val),0)  budget_amount
+              ,decode(budget_epe.oipl_id,
+                       null, 'Plan' || budget_epe.pl_id,
+                       'Oipl'||budget_epe.oipl_id) parent_id
+        from   ben_enrt_rt budget
+              ,ben_elig_per_elctbl_chc budget_epe
+              ,ben_cwb_hrchy    hrchy
+        where hrchy.mgr_pil_elctbl_chc_popl_id = :9
+        and   hrchy.emp_pil_elctbl_chc_popl_id = budget_epe.pil_elctbl_chc_popl_id
+        and   budget_epe.elig_per_elctbl_chc_id = budget.elig_per_elctbl_chc_id
+        and   hrchy.lvl_num < :10
+        and   hrchy.lvl_num >= :11   -- 0 if valid, 9999 if invalid
+        and   budget.acty_typ_cd = 'CWBWB'
+        group by budget_epe.oipl_id, budget_epe.pl_id)) budget_qry
+     ,(select sum(elig_sal.val) elig_salary
+             ,count(epe.elig_per_elctbl_chc_id) emp_count
+             ,nvl(sum(ws.val),0) used_amount
+             ,min(ws.acty_base_rt_id) ws_acty_base_rt_id
+             ,epe.pl_id pl_id
+             ,epe.oipl_id oipl_id
+             ,decode(epe.oipl_id,
+                       null, 'Plan' || epe.pl_id,
+                       'Oipl'||epe.oipl_id) parent_id
+       from   ben_cwb_hrchy hrchy
+             ,ben_elig_per_elctbl_chc epe
+             ,ben_enrt_rt elig_sal
+             ,ben_enrt_rt ws
+       where hrchy.mgr_pil_elctbl_chc_popl_id = :12
+       and   (hrchy.lvl_num -1) < :13
+       and   hrchy.lvl_num > 0
+       and   hrchy.emp_pil_elctbl_chc_popl_id = epe.pil_elctbl_chc_popl_id
+       and   epe.elig_flag = 'Y'
+       and   epe.elig_per_elctbl_chc_id = elig_sal.elig_per_elctbl_chc_id (+)
+       and   elig_sal.acty_typ_cd (+) = 'CWBES'
+       and   epe.elig_per_elctbl_chc_id = ws.elig_per_elctbl_chc_id
+       and   ws.acty_typ_cd = 'CWBWS'
+       group by epe.pl_id, epe.oipl_id) main_qry
+where main_qry.parent_id = budget_qry.parent_id (+)
+and   main_qry.pl_id = pl.pl_id
+and   main_qry.oipl_id = oipl.oipl_id (+)
+and   oipl.opt_id = opt.opt_id (+)
+and   nvl(oipl.hidden_flag, 'N') = 'N'
+and   main_qry.ws_acty_base_rt_id = wsabr.acty_base_rt_id
+and   wsabr.nnmntry_uom = uom_lkp.lookup_code (+)
+and   uom_lkp.lookup_type (+) = 'BEN_NNMNTRY_UOM'
+and   uom_lkp.enabled_flag (+) = 'Y'
+and   to_date(:14 , 'yyyy/mm/dd') between
+      pl.effective_start_date and pl.effective_end_date
+and   to_date(:15 , 'yyyy/mm/dd') between
+      oipl.effective_start_date (+) and oipl.effective_end_date (+)
+and   to_date(:16 , 'yyyy/mm/dd') between
+      opt.effective_start_date (+) and opt.effective_end_date (+)
+and   to_date(:17 , 'yyyy/mm/dd') between
+      wsabr.effective_start_date and wsabr.effective_end_date
+and   to_date(:18 , 'yyyy/mm/dd') between
+      nvl(uom_lkp.start_date_active(+), to_date(:19 , 'yyyy/mm/dd')) and
+      nvl(uom_lkp.end_date_active(+), to_date(:20 , 'yyyy/mm/dd'))
+order by oipl.ordr_num, opt.name
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BdgtInPlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BDGT_IN_PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="BDGT_IN_PL_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BdgtInPfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BDGT_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="BDGT_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSalsInPlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_SALS_IN_PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_SALS_IN_PL_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSalsInPfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_SALS_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_SALS_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USED_IN_PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="USED_IN_PL_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USED_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="USED_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligEmps"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_EMPS"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_EMPS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PL_ID"
+      ColumnType="VARCHAR2"
+      Expression="PL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OiplId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OIPL_ID"
+      ColumnType="VARCHAR2"
+      Expression="OIPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OptName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OPT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="OPT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="COMP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="COMP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVAILABLE_IN_PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="AVAILABLE_IN_PL_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVAILABLE_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="AVAILABLE_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RndgCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RNDG_CD"
+      ColumnType="VARCHAR2"
+      Expression="RNDG_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="PL_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="PFD_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RsrvInPlUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RSRV_IN_PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="RSRV_IN_PL_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RsrvInPfdUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RSRV_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="RSRV_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctOfEligSals"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PCT_OF_ELIG_SALS"
+      ColumnType="VARCHAR2"
+      Expression="PCT_OF_ELIG_SALS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      AliasName="COMP_ID"
+      ColumnType="VARCHAR2"
+      Expression="COMP_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="44" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WizardUsed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WIZARD_USED"
+      ColumnType="VARCHAR2"
+      Expression="WIZARD_USED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WizardAvailable"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WIZARD_AVAILABLE"
+      ColumnType="VARCHAR2"
+      Expression="WIZARD_AVAILABLE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OptionSelect"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="OPTION_SELECT"
+      ColumnType="VARCHAR2"
+      Expression="OPTION_SELECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NnmntryUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="NNMNTRY_UOM"
+      ColumnType="VARCHAR2"
+      Expression="NNMNTRY_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RsrvPresent"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      AliasName="RsrvPresent"
+      ColumnType="VARCHAR2"
+      Expression="RsrvPresent"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>
+

@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: OrgProcessVO.xml 120.0 2005/06/23 19:43:29 appldev noship $ -->
+<ViewObject
+   Name="OrgProcessVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.report.engagement.server.OrgProcessVORowImpl"
+   ComponentClass="oracle.apps.amw.report.engagement.server.OrgProcessVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct aes.entity_id, aes.organization_id,
+(select amw_utility_pvt.get_organization_name(aes.ORGANIZATION_ID) from dual) ORGANIZATION_NAME,
+aes.process_id, apv.display_name, 
+nvl(apv.significant_process_flag,'N') significant_process_flag,
+opn.AUDIT_RESULT            EVAL_RESULT,
+opn.AUTHOR                  EVAL_BY,
+(select count(process_id) from amw_execution_scope 
+ where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and parent_process_id <> -1 
+ and process_id in (select process_id from amw_process_vl ,AMW_OPINIONS_V where nvl(significant_process_flag,'N') = :1
+                    AND object_name = 'AMW_ORG_PROCESS' AND opinion_type_code = 'EVALUATION' AND object_opinion_type_id = 2
+                    AND pk1_value = process_id AND pk2_value = entity_id AND pk3_value = ORGANIZATION_ID and audit_result_code <> 'EFFECTIVE'))
+ ineffective_process,
+(select count(process_id) from amw_execution_scope 
+ where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and parent_process_id <> -1 
+ and process_id in (select process_id from amw_process_vl ,AMW_OPINIONS_V where nvl(significant_process_flag,'N') = :2
+                    AND object_name = 'AMW_ORG_PROCESS' AND opinion_type_code = 'EVALUATION' AND object_opinion_type_id = 2
+                    AND pk1_value = process_id AND pk2_value = entity_id AND pk3_value = ORGANIZATION_ID and audit_result_code = 'EFFECTIVE'))
+ effective_process,
+(select count(process_id) from amw_execution_scope 
+ where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and parent_process_id <> -1 
+ and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :3))
+ total_process,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in 
+ (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :4)
+ and risk_id in (select risk_id from amw_risks_all_vl ,AMW_OPINIONS_V where nvl(material,'N') = :5
+                    AND object_name = 'AMW_ORG_PROCESS_RISK' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = risk_id AND pk2_value = pk1 AND pk3_value = pk2 
+                    and pk4_value = pk3 and pk5_value is null
+                    and audit_result_code <> 'EFFECTIVE')))
+ unmitigated_risks,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in 
+ (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :6)
+ and risk_id in (select risk_id from amw_risks_all_vl ,AMW_OPINIONS_V where nvl(material,'N') = :7
+                    AND object_name = 'AMW_ORG_PROCESS_RISK' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = risk_id AND pk2_value = pk1 AND pk3_value = pk2 
+                    and pk4_value = pk3 and pk5_value is null
+                    and audit_result_code = 'EFFECTIVE')))
+ mitigated_risks,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :8)
+ and risk_id in (select risk_id from amw_risks_all_vl where nvl(material,'N') = :9
+ and curr_approved_flag = 'Y')))
+ total_risks,
+(select count(control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :10))
+ and control_id in (select control_id from amw_controls_all_vl ,AMW_OPINIONS_V where nvl(key_mitigating,'N') = :11
+                    AND object_name = 'AMW_ORG_CONTROL' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = control_id AND pk2_value = pk1 AND pk3_value = pk2
+                    and audit_result_code <> 'EFFECTIVE')
+ and pk4 in (select risk_id from amw_risk_associations
+             where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+             and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+             and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+             and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :12)
+             and risk_id in (select risk_id from amw_risks_all_vl where nvl(material,'N') = :13)))) ineffective_controls,
+             (select count(control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :14))
+ and control_id in (select control_id from amw_controls_all_vl ,AMW_OPINIONS_V where nvl(key_mitigating,'N') = :15
+                    AND object_name = 'AMW_ORG_CONTROL' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = control_id AND pk2_value = pk1 AND pk3_value = pk2
+                    and audit_result_code = 'EFFECTIVE')
+ and pk4 in (select risk_id from amw_risk_associations
+             where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+             and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+             and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+             and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :16)
+             and risk_id in (select risk_id from amw_risks_all_vl where nvl(material,'N') = :17)))) effective_controls,
+             (select count(control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+ and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+ and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :18))
+ and control_id in (select control_id from amw_controls_all_vl where nvl(key_mitigating,'N') = :19)
+ and pk4 in (select risk_id from amw_risk_associations
+             where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+             and pk3 in (select process_id from amw_execution_scope where top_process_id = aes.process_id 
+             and entity_type = 'PROJECT' and entity_id = aes.entity_id and organization_id = aes.organization_id
+             and process_id in (select process_id from amw_process_vl where nvl(significant_process_flag,'N') = :20)
+             and risk_id in (select risk_id from amw_risks_all_vl where nvl(material,'N') = :21)))) total_controls
+ 
+from AMW_EXECUTION_SCOPE aes,
+amw_process_vl apv,
+AMW_OPINIONS_V opn
+where aes.entity_type = 'PROJECT'
+and aes.parent_process_id = -1
+and apv.process_id = aes.process_id
+AND opn.object_name(+) = 'AMW_ORG_PROCESS'
+AND opn.opinion_type_code(+) = 'EVALUATION'
+AND opn.object_opinion_type_id(+) = 2
+AND opn.pk1_value(+) = aes.process_id
+AND opn.pk2_value(+) = aes.entity_id
+AND opn.pk3_value(+) = aes.ORGANIZATION_ID  
+and significant_process_flag = :22
+order by entity_id,organization_id,process_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENTITY_ID"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROCESS_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROCESS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="DISPLAY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SignificantProcessFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SIGNIFICANT_PROCESS_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SIGNIFICANT_PROCESS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResult"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_RESULT"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_BY"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveProcess"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INEFFECTIVE_PROCESS"
+      ColumnType="VARCHAR2"
+      Expression="INEFFECTIVE_PROCESS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveProcess"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EFFECTIVE_PROCESS"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVE_PROCESS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalProcess"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_PROCESS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_PROCESS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisks"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNMITIGATED_RISKS"
+      ColumnType="VARCHAR2"
+      Expression="UNMITIGATED_RISKS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MitigatedRisks"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MITIGATED_RISKS"
+      ColumnType="VARCHAR2"
+      Expression="MITIGATED_RISKS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalRisks"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_RISKS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_RISKS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControls"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INEFFECTIVE_CONTROLS"
+      ColumnType="VARCHAR2"
+      Expression="INEFFECTIVE_CONTROLS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveControls"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EFFECTIVE_CONTROLS"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVE_CONTROLS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalControls"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_CONTROLS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_CONTROLS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="UnmitigatedRisksVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessUnmitigatedRisksVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="RisksNotEvaluatedVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessRisksNotEvaluatedVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="RiskControlsVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessRisksVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="IneffectiveControlsVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessIneffectiveControlsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ControlsNotEvaluatedVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessControlsnotEvaluatedVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ControlsAuditProcedureVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.ProcessControlsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="IneffectiveProcessesVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.OrgIneffectiveProcessVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="AmwFindingsVO"
+      ViewLink="oracle.apps.amw.report.engagement.server.OrgProcessFindingsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

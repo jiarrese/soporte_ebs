@@ -1,0 +1,544 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ResourceUsagePeopleTAVO.xml 120.4 2006/04/25 04:41:41 amksingh noship $ -->
+
+<ViewObject
+   Name="ResourceUsagePeopleTAVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pa.structure.assignment.server.ResourceUsagePeopleTAVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT distinct
+   ra.resource_assignment_id,
+   pa.assignment_id assignment_id,
+   ra.wbs_element_version_id,
+   pe.proj_element_id,
+   pe.name Task_Name,
+   pe.element_number Task_Number,
+   pev.parent_structure_version_id,
+  (pe.name||' ('||pe.element_number||')')  Planning_Resource_Name,
+  ra.resource_list_member_id,
+  rlm.person_id,
+  rlm.resource_id,
+  null person_full_name,
+  ra.project_id,
+  ra.project_role_id,
+  ro.meaning project_role,
+  pa.assignment_name Team_Role,
+  ra.budget_version_id,
+  ra.schedule_start_date Task_assignment_sched_start,
+  ra.schedule_end_date Task_assignment_sched_finish,
+  --act.actual_effort Actual_Quantity,
+  -- Bug 4994885 : Commented and added new below decode(re2.resource_class_code, 'PEOPLE', ppr.PPL_ACT_EFFORT_TO_DATE, 'EQUIPMENT', ppr.EQPMT_ACT_EFFORT_TO_DATE ,ppr.oth_quantity_to_date) - nvl(pa_progress_utils.get_act_effort_this_period (ppr.as_of_date,ppr.project_id,ppr.object_id,ppr.object_version_id ,ppr.proj_element_id),0) Actual_Quantity,
+  decode(re2.resource_class_code, 'PEOPLE', ppr.PPL_ACT_EFFORT_TO_DATE, 'EQUIPMENT', ppr.EQPMT_ACT_EFFORT_TO_DATE ,ppr.oth_quantity_to_date)  Actual_Quantity,
+  ra.total_plan_quantity Planned_Quantity,
+  pa.start_date Team_Role_Start,
+  pa.end_date Team_Role_End,
+  to_number(NULL) Project_Capacity, --Bug 3710148 removing project cap/team role info from PeopleTAVO
+  NULL Capacity_Over_Under,
+ra.resource_class_code,
+uom.meaning UOM,
+to_char('N') selector,
+to_char('Y') Disabled,
+decode(sign(pa.start_date - ra.schedule_start_date ), 1, 'warnStart', -1, decode(sign(ra.schedule_start_date-pa.end_date), 1, 'warnStart', -1, 'nowarnStart', 'nowarnStart'), 'nowarnStart') warnStart,
+decode(sign(pa.end_date - ra.schedule_end_date ), -1, 'warnFinish', 1, decode(sign(ra.schedule_end_date-pa.start_date), -1, 'warnFinish', 1, 'nowarnFinish', 'nowarnFinish'), 'nowarnFinish') warnFinish
+, DECODE(pa.assignment_type, 'OPEN_ASSIGNMENT', 'OpenAsmt','STAFFED_ADMIN_ASSIGNMENT', 'AdminAsmt', 'ProjStaffedAsmt') asgmt_type
+,'N' multi_asgmt_req_flag
+FROM 
+  pa_resource_assignments ra,
+  pa_resource_list_members rlm,
+  pa_proj_roles_v ro,
+  pa_proj_element_versions pev,
+  pa_proj_elements pe,
+  pa_proj_elem_ver_structure pevs,
+  pa_lookups uom
+  ,pa_project_assignments pa
+  ,pa_project_statuses  stat 
+  --,apps.pa_assgn_cost_effort_v act
+  ,pa_progress_rollup ppr
+  ,pa_resource_assignments re2
+WHERE 
+  ppr.project_id (+) = re2.project_id and 
+  ppr.proj_element_id (+) = re2.task_id and 
+  ppr.object_version_id (+) = re2.wbs_element_version_id and 
+  ppr.OBJECT_ID (+) = re2.resource_list_member_id and 
+  ppr.object_type (+) = 'PA_ASSIGNMENTS' and 
+-- Bug 4994885 : Commented 2 conditions below and added 3 followed by them
+--  ppr.structure_version_id (+) is NOT NULL and 
+--  ppr.current_flag (+) = 'Y' and 
+ ppr.structure_type(+) = 'WORKPLAN' and
+ ppr.current_flag(+) <> 'W' and 
+ nvl(ppr.as_of_date, trunc(sysdate)) = (select nvl(max(ppr2.as_of_date),trunc(sysdate))
+                                           from pa_progress_rollup ppr2
+                                           where
+                                           ppr2.object_id = re2.resource_list_member_id
+                                           and ppr2.proj_element_id = re2.task_id
+                                           and ppr2.object_version_id = re2.wbs_element_version_id
+                                           and ppr2.project_id = re2.project_id
+                                           and ppr2.object_type = 'PA_ASSIGNMENTS'
+                                           and ppr2.structure_type = 'WORKPLAN'
+                                           and ppr2.current_flag <> 'W') and
+  uom.lookup_type = 'UNIT' and
+  uom.lookup_code = ra.unit_of_measure and
+  ra.resource_list_member_id = rlm.resource_list_member_id and
+  ra.project_role_id = ro.project_role_id (+) and
+  ra.resource_class_code = 'PEOPLE' and
+  ra.wbs_element_version_id = pev.element_version_id and
+  pev.proj_element_id = pe.proj_element_id and
+  ra.ta_display_flag = 'Y' and
+  pev.parent_structure_version_id = pevs.element_version_id and
+  pev.project_id = pevs.project_id  
+  and ra.project_assignment_id  = pa.assignment_id  (+) and
+  pa.STATUS_CODE = stat.PROJECT_STATUS_CODE (+) and
+  nvl(stat.PROJECT_SYSTEM_STATUS_CODE, '-1') not in ('OPEN_ASGMT_CANCEL','STAFFED_ASGMT_CANCEL', 'OPEN_ASGMT_FILLED')
+  and ra.resource_assignment_id = re2.resource_assignment_id (+)
+  and ra.resource_list_member_id = re2.resource_list_member_id (+)
+  and ra.project_id = re2.project_id (+)
+  and ra.budget_version_id = re2.budget_version_id (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResourceAssignmentId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WbsElementVersionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WBS_ELEMENT_VERSION_ID"
+      ColumnType="VARCHAR2"
+      Expression="WBS_ELEMENT_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjElementId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_ELEMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_ELEMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="TASK_NAME"
+      ColumnType="VARCHAR2"
+      Expression="TASK_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskNumber"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="TASK_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="TASK_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentStructureVersionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_STRUCTURE_VERSION_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_STRUCTURE_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanningResourceName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="PLANNING_RESOURCE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PLANNING_RESOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceListMemberId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_LIST_MEMBER_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_LIST_MEMBER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSON_ID"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonFullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PERSON_FULL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectRoleId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_ROLE_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_ROLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectRole"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PROJECT_ROLE"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_ROLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TeamRole"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TEAM_ROLE"
+      ColumnType="VARCHAR2"
+      Expression="TEAM_ROLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetVersionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_VERSION_ID"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskAssignmentSchedStart"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TASK_ASSIGNMENT_SCHED_START"
+      ColumnType="VARCHAR2"
+      Expression="TASK_ASSIGNMENT_SCHED_START"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskAssignmentSchedFinish"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TASK_ASSIGNMENT_SCHED_FINISH"
+      ColumnType="VARCHAR2"
+      Expression="TASK_ASSIGNMENT_SCHED_FINISH"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="ACTUAL_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlannedQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLANNED_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="PLANNED_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TeamRoleStart"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TEAM_ROLE_START"
+      ColumnType="VARCHAR2"
+      Expression="TEAM_ROLE_START"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TeamRoleEnd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TEAM_ROLE_END"
+      ColumnType="VARCHAR2"
+      Expression="TEAM_ROLE_END"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectCapacity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_CAPACITY"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_CAPACITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CapacityOverUnder"
+      IsPersistent="false"
+      Precision="42"
+      Type="java.lang.String"
+      AliasName="CAPACITY_OVER_UNDER"
+      ColumnType="VARCHAR2"
+      Expression="CAPACITY_OVER_UNDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="42" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceClassCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RESOURCE_CLASS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_CLASS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="UOM"
+      ColumnType="VARCHAR2"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selector"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SELECTOR"
+      ColumnType="VARCHAR2"
+      Expression="SELECTOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DISABLED"
+      ColumnType="VARCHAR2"
+      Expression="DISABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Warnstart"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="WARNSTART"
+      ColumnType="VARCHAR2"
+      Expression="WARNSTART"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Warnfinish"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      AliasName="WARNFINISH"
+      ColumnType="VARCHAR2"
+      Expression="WARNFINISH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AsgmtType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ASGMT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ASGMT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MultiAsgmtReqFlag"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="MULTI_ASGMT_REQ_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="MULTI_ASGMT_REQ_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ResourceUsagePeopleVO"
+      ViewLink="oracle.apps.pa.structure.assignment.server.ResourceUsagePeopleTAVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,412 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AcqCostPoHeadersVO.xml 120.5.12010000.2 2009/08/27 18:09:39 vpilan ship $ -->
+
+<ViewObject
+   Name="AcqCostPoHeadersVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.po.document.server.AcqCostPoHeadersVORowImpl"
+   ComponentClass="oracle.apps.po.document.server.AcqCostPoHeadersVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+  header.po_header_id
+  , header.org_id
+  , header.vendor_id
+  , header.vendor_site_id
+  , header.agent_id
+  , header.comments
+  , header.currency_code
+  , header.segment1
+  , line.total_amount
+  , dist.nonrecoverable_tax
+  , dist.amount_billed
+  , invoice.actual_nrec_tax
+  , charge.estimated_amount estimated_charge_amount
+  , charge.actual_amount actual_charge_amount
+  , charge.estimated_tax estimated_charge_tax
+  , charge.actual_tax actual_charge_tax
+  , pdsl.display_name style_display_name
+FROM 
+  po_headers_all header
+  , po_doc_style_lines_vl pdsl
+  -- The inner query return the total amount
+  -- for the header
+  , (SELECT 
+       SUM(unit_price * quantity) total_amount
+       , po_header_id
+     FROM
+       po_lines_all
+     WHERE
+       po_header_id = :1
+     GROUP BY 
+       po_header_id
+    ) line
+  -- The inner query return the total non-recoverable
+  -- tax for the header
+  , (SELECT
+       SUM(nonrecoverable_tax) nonrecoverable_tax
+       , SUM(amount_billed) amount_billed
+       , po_header_id
+     FROM
+       po_distributions_all
+     WHERE
+       po_header_id = :2
+     GROUP BY
+       po_header_id
+    ) dist
+  -- The inner query return the actual total 
+  -- nonrecoverable tax each line
+  , (SELECT
+       SUM(ail.total_nrec_tax_amt_funcl_curr)
+       actual_nrec_tax
+       , ail.po_header_id
+     FROM
+       ap_invoice_lines_all ail
+       , po_line_locations_all pll
+     WHERE
+       pll.po_header_id = :3
+       AND ail.po_line_location_id = 
+           pll.line_location_id
+     GROUP BY 
+       ail.po_header_id
+    ) invoice
+  -- The inner query return the total estimated/actual
+  -- delivery cost for each line
+  , (SELECT 
+       SUM(prca.estimated_amount) estimated_amount
+       , SUM(prca.actual_amount) actual_amount
+       , SUM(prca.est_non_recoverable_tax) 
+         estimated_tax
+       , SUM(prca.act_non_recoverable_tax) actual_tax
+       , rsl.po_header_id
+     FROM
+       rcv_shipment_lines rsl
+       , inl_po_charge_allocations_v /*po_rcv_charge_allocations*/  prca
+     WHERE 
+       rsl.shipment_line_id = prca.shipment_line_id
+       AND rsl.po_header_id = :4
+     GROUP BY 
+       rsl.po_header_id
+    ) charge
+WHERE 
+  pdsl.style_id = header.style_id
+  AND pdsl.document_subtype = 'STANDARD'
+  AND header.po_header_id = line.po_header_id (+)
+  AND header.po_header_id = dist.po_header_id (+)
+  AND header.po_header_id = invoice.po_header_id (+)
+  AND header.po_header_id = charge.po_header_id  (+)
+  AND header.po_header_id = :5
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_HEADER_ID"
+      Expression="PO_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_ID"
+      Expression="VENDOR_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgentId"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AGENT_ID"
+      Expression="AGENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierSite"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Buyer"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsLineDetailRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsScheduleDetailRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsOrderDetailRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalDeliveryCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAcqCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalBilledAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Segment1"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Segment_1"
+      Expression="SEGMENT_1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="Total_Amount"
+      Expression="Total_Amount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonrecoverableTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="Nonrecoverable_Tax"
+      Expression="Nonrecoverable_Tax"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsItemNumRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountBilled"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AmountBilled"
+      Expression="AmountBilled"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualNrecTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ActualNrecTax"
+      Expression="ActualNrecTax"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedChargeAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EstimatedChargeAmount"
+      Expression="EstimatedChargeAmount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualChargeAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ActualChargeAmount"
+      Expression="ActualChargeAmount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedChargeTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EstimatedChargeTax"
+      Expression="EstimatedChargeTax"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualChargeTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ActualChargeTax"
+      Expression="ActualChargeTax"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StyleDisplayName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="StyleDisplayName"
+      Expression="StyleDisplayName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

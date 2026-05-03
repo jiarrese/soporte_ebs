@@ -1,0 +1,568 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: GcsDataSubSearchVO.xml 120.17 2007/10/04 11:17:17 prpatel noship $-->
+
+<ViewObject
+   Name="GcsDataSubSearchVO"
+   OrderBy="entity_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.datasub.server.GcsDataSubSearchVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT gdsd.load_id,
+       fet.entity_name,
+       gdsd.load_name,
+       fct.name currency_name,
+       fcpt.cal_period_name,
+       gdtl.data_type_name balance_type,
+       gdsd.start_time,
+       gdsd.end_time,
+       gdsd.status_code,
+       decode(gdsd.status_code,
+              'IMPACTED',
+              'okind_even_active.gif',
+              'IN_PROGRESS',
+              'inprogressind_active.gif',
+              'WARNING',
+              'warningind_active.gif',
+              'COMPLETED',
+              'okind_active.gif',
+              'ERROR',
+              'criticalind_active.gif',
+              'UNDONE',
+              'cancelind_active.gif') status_image,
+       decode(gdsd.locked_flag,
+              'Y',
+              'takeaction_disabled.gif',
+              decode(gdsd.most_recent_flag,
+                     'N',
+                     'takeaction_disabled.gif',
+                     'takeaction_enabled.gif')) submit_image,
+       decode(gdsd.most_recent_flag,
+              'N',
+              'spreadsheet_disabled.gif',
+              decode(gdsd.status_code,
+                     'COMPLETED',
+                     'spreadsheet_enabled.gif',
+                     'IMPACTED',
+                     'spreadsheet_enabled.gif',
+                     'WARNING',
+                     'spreadsheet_enabled.gif',
+                     'spreadsheet_disabled.gif')) view_image_xls,
+       decode(gea_sys.source_system_code,
+              '10',
+              'unlocktolock_disabled.gif',
+              decode(gdsd.most_recent_flag,
+                     'N',
+                     'unlocktolock_disabled.gif',
+                     decode(gdsd.locked_flag,
+                            'Y',
+                            'locktounlock_enabled.gif',
+                            decode(gdsd.status_code,
+                                   'COMPLETED',
+                                   'unlocktolock_enabled.gif',
+                                   'unlocktolock_disabled.gif')))) lock_image,
+       gdsd.most_recent_flag,
+       gdsd.locked_flag,
+       to_char(gdsd.entity_id),
+       to_char(gdsd.cal_period_id),
+       gdsd.currency_code,
+       gdsd.amount_type_code,
+       gdsd.currency_type_code,
+       amt.meaning amount_type_name,
+       curr.meaning curr_type_name,
+       decode(nvl(fu.employee_id, -1), -1, fu.user_name, he.full_name) submitted_by,
+       gdsd.currency_code curr_code,
+       imageattr.entity_image,
+       decode(imageattr.entity_image, '', 'N', 'Y') entity_image_displayed,
+       decode(gdsd.most_recent_flag,
+              'N',
+              'pdf_disabled.gif',
+              decode(gdsd.status_code,
+                     'COMPLETED',
+                     'pdf_enabled.gif',
+                     'IMPACTED',
+                     'pdf_enabled.gif',
+                     'WARNING',
+                     'pdf_enabled.gif',
+                     'pdf_disabled.gif')) view_image_pdf,
+       gea_sys.source_system_code,
+       decode(gdsd.status_code,
+              'COMPLETED',
+              'ViewButtonEnabled',
+              'IMPACTED',
+              'ViewButtonEnabled',
+              'WARNING',
+              'ViewButtonEnabled',
+              'ViewButtonDisabled') view_image_switcher,
+gdsd.balance_type_code
+  FROM gcs_data_sub_dtls gdsd,
+       fem_entities_tl fet,
+       fnd_currencies_tl fct,
+       fem_cal_periods_tl fcpt,
+       gcs_data_type_codes_b  gdb,
+       gcs_data_type_codes_tl gdtl,
+       fnd_lookup_values amt,
+       fnd_lookup_values curr,
+       fnd_user fu,
+       hr_employees he,
+       fem_entities_attr fea_secure,
+       gcs_entities_attr gea_sys,
+       (SELECT imageea.entity_id,
+               imageea.varchar_assign_value AS entity_image
+          FROM FEM_ENTITIES_ATTR       imageea,
+               FEM_DIM_ATTRIBUTES_B    imageda,
+               FEM_DIM_ATTR_VERSIONS_B imagedav
+         WHERE imageda.attribute_varchar_label = 'IMAGE_NAME'
+           AND imageda.attribute_id = imageea.attribute_id
+           AND imagedav.attribute_id = imageda.attribute_id
+           AND imagedav.default_version_flag = 'Y'
+           AND imageea.version_id = imagedav.version_id) imageattr,
+       fem_cal_periods_attr  fcpa_end_date
+ WHERE gdsd.entity_id = fet.entity_id
+   AND fet.language = USERENV('LANG')
+   AND gdsd.currency_code = fct.currency_code(+)
+   AND fct.language(+) = USERENV('LANG')
+   AND gdsd.cal_period_id = fcpt.cal_period_id
+   AND fcpt.language = USERENV('LANG')
+   AND gdsd.balance_type_code = gdb.data_type_code
+   AND gdb.data_type_id = gdtl.data_type_id
+   AND gdtl.language = USERENV('LANG')
+   AND gdsd.amount_type_code = amt.lookup_code
+   AND amt.lookup_type = 'GCS_AMOUNT_TYPE_CODES'
+   AND amt.LANGUAGE = USERENV('LANG')
+   AND amt.view_application_id = 266
+   AND gdsd.currency_type_code = curr.lookup_code
+   AND curr.lookup_type = 'GCS_CURRENCY_TYPES'
+   AND curr.LANGUAGE = USERENV('LANG')
+   AND curr.view_application_id = 266
+   AND fu.user_id = gdsd.created_by
+   and fu.employee_id = he.employee_id(+)
+   AND fet.entity_id = fea_secure.entity_id
+   AND imageattr.entity_id(+) = fet.entity_id
+   AND fea_secure.attribute_id = :1
+   AND fea_secure.version_id = :2
+   AND fet.entity_id = gea_sys.entity_id
+   AND gea_sys.data_type_code = gdsd.balance_type_code
+   AND fcpa_end_date.cal_period_id = gdsd.cal_period_id
+   AND fcpa_end_date.attribute_id = :3
+   AND fcpa_end_date.version_id = :4
+   AND fcpa_end_date.date_assign_value between gea_sys.effective_start_date and nvl(gea_sys.effective_end_date,  fcpa_end_date.date_assign_value)
+   AND (fea_secure.dim_attribute_varchar_member = 'N' OR EXISTS
+        (SELECT 'X'
+           FROM wf_local_user_roles wlur, gcs_role_entity_relns grer
+          WHERE grer.entity_id = fet.entity_id
+            AND wlur.user_name = :5
+            AND wlur.role_name = grer.role_name
+            AND wlur.role_orig_system = grer.orig_system
+            AND wlur.role_orig_system_id = grer.orig_system_id
+            AND wlur.partition_id = grer.partition_id
+	    AND (sysdate BETWEEN wlur.START_DATE AND nvl(wlur.EXPIRATION_DATE,sysdate))))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LoadId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOAD_ID"
+      ColumnType="VARCHAR2"
+      Expression="LOAD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Entity_Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Load_Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="LOAD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="LOAD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency_Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CURRENCY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cal_Period_Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CAL_PERIOD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CAL_PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Balance_Type"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="BALANCE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="BALANCE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartTime"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_TIME"
+      ColumnType="VARCHAR2"
+      Expression="START_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndTime"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_TIME"
+      ColumnType="VARCHAR2"
+      Expression="END_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status_Code"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusImage"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      AliasName="STATUS_IMAGE"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="24" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubmitImage"
+      IsPersistent="false"
+      Precision="23"
+      Type="java.lang.String"
+      AliasName="SUBMIT_IMAGE"
+      ColumnType="VARCHAR2"
+      Expression="SUBMIT_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="23" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewImageXls"
+      IsPersistent="false"
+      Precision="32"
+      Type="java.lang.String"
+      AliasName="VIEW_IMAGE_XLS"
+      ColumnType="VARCHAR2"
+      Expression="VIEW_IMAGE_XLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="32" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockImage"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="LOCK_IMAGE"
+      ColumnType="VARCHAR2"
+      Expression="LOCK_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MostRecentFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="MOST_RECENT_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="MOST_RECENT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="LOCKED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="LOCKED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="EntityId"
+      ColumnType="VARCHAR2"
+      Expression="EntityId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalPeriodId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CalPeriodId"
+      ColumnType="VARCHAR2"
+      Expression="CalPeriodId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CurrencyCode"
+      ColumnType="VARCHAR2"
+      Expression="CurrencyCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="AmountTypeCode"
+      ColumnType="VARCHAR2"
+      Expression="AmountTypeCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CurrencyTypeCode"
+      ColumnType="VARCHAR2"
+      Expression="CurrencyTypeCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountTypeName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="AmountTypeName"
+      ColumnType="VARCHAR2"
+      Expression="AmountTypeName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrTypeName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CurrTypeName"
+      ColumnType="VARCHAR2"
+      Expression="CurrTypeName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubmittedBy"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="SubmittedBy"
+      ColumnType="VARCHAR2"
+      Expression="SubmittedBy"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Curr_Code"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="Curr_Code"
+      ColumnType="VARCHAR2"
+      Expression="Curr_Code"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityImage"
+      IsPersistent="false"
+      Precision="1000"
+      Type="java.lang.String"
+      AliasName="EntityImage"
+      ColumnType="VARCHAR2"
+      Expression="EntityImage"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityImageDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="EntityImageDisplayed"
+      ColumnType="VARCHAR2"
+      Expression="EntityImageDisplayed"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewImagePdf"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      AliasName="ViewImagePdf"
+      ColumnType="VARCHAR2"
+      Expression="ViewImagePdf"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemCode"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SourceSystemCode"
+      ColumnType="VARCHAR2"
+      Expression="SourceSystemCode"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewImageSwitcher"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="ViewImageSwitcher"
+      ColumnType="VARCHAR2"
+      Expression="ViewImageSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubmitClickable"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockClickable"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewClickable"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BalanceTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="BalanceTypeCode"
+      ColumnType="VARCHAR2"
+      Expression="BalanceTypeCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="LoadId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="GcsBalInterfaceVO"
+      ViewLink="oracle.apps.gcs.datasub.server.DataSubBalInterfaceVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="TBLinesVO"
+      ViewLink="oracle.apps.gcs.datasub.server.DataSubTBVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

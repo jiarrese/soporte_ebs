@@ -1,0 +1,505 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: AwardHistVO.xml 120.0 2005/09/09 17:08:52 appldev noship $ -->
+<ViewObject
+   Name="AwardHistVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.igf.awards.server.AwardHistVORowImpl"
+   ComponentClass="oracle.apps.igf.awards.server.AwardHistVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+FA.BASE_ID,
+FA.PERSON_ID,
+FA.PERSON_NUMBER,
+FA.CI_ALTERNATE_CODE,
+CAINST.DESCRIPTION CAL_NAME,
+FA.FULL_NAME,
+FA.SSN,
+FA.PAYMENT_ISIR_ID,
+FA.ACTIVE_ISIR,
+IGS_PE_GEN_001.GET_PERSON_ENCUMB(FA.PERSON_ID) PERSON_STATUS,
+IGS_PE_GEN_001.GET_PRIVACY_LVL_FORMAT_STR(FA.PERSON_ID) PRIVACY_LEVEL,
+FA.START_DT,
+FA.END_DT,
+FMAST.DESCRIPTION,
+IGF_AW_GEN.LOOKUP_DESC('IGF_AWARD_STATUS',AWD.AWARD_STATUS) AWARD_STATUS_DESC,
+FMAST.FUND_CODE,
+AWD.AWARD_ID,
+AWD.OFFERED_AMT,
+AWD.ACCEPTED_AMT,
+AWD.PAID_AMT,
+AWD.LOCK_AWARD_FLAG,
+IGF_AW_GEN.LOOKUP_DESC('YES_NO', AWD.LOCK_AWARD_FLAG)  LOCK_AWARD_DESC,
+HIST.AWARD_ATTRIBUTE_DESC,
+HIST.OLD_VALUE,
+HIST.NEW_VALUE,
+HIST.DERIVED_AWARD_UPDATE_DATE CREATION_DATE,
+HIST.USER_NAME,
+HIST.AWARD_CHANGE_SOURCE_DESC,
+' ' BLANK
+FROM IGF_AP_FA_CON_V FA,
+IGS_CA_INST_ALL CAINST,
+IGF_AW_AWARD AWD,
+IGF_AW_FUND_MAST_ALL FMAST,
+(SELECT
+    AWD_HIST.ROWID ROW_ID,
+AWD_HIST.AWARD_ID,
+AWD_HIST.AWARD_HIST_TRAN_ID,
+AWD_HIST.AWARD_ATTRIB_CODE,
+IGF_AW_GEN.LOOKUP_DESC('IGF_AW_AWARD_ATTRIBUTES', AWD_HIST.AWARD_ATTRIB_CODE) AWARD_ATTRIBUTE_DESC,
+    DECODE (AWD_HIST.PROGRAM_ID,
+        NULL, IGF_AW_GEN.LOOKUP_DESC('IGF_AW_AWARD_CHANGE_SOURCE', AWD_HIST.AWARD_CHANGE_SOURCE_CODE),
+              IGF_AW_GEN.GET_CONCURRENT_PROG_NAME (AWD_HIST.PROGRAM_ID) || ' (' || REQUEST_ID || ')') AWARD_CHANGE_SOURCE_DESC,
+    DECODE (AWD_HIST.PROGRAM_ID,
+        NULL, AWD_HIST.LAST_UPDATE_DATE,
+              PROGRAM_UPDATE_DATE) DERIVED_AWARD_UPDATE_DATE,
+    DECODE (AWARD_ATTRIB_CODE,
+        'IGF_AW_AMOUNT_ACCEPTED', '' || AWD_HIST.OLD_ACCEPTED_AMT,
+        'IGF_AW_AMOUNT_OFFERED', '' || AWD_HIST.OLD_OFFERED_AMT,
+        'IGF_AW_AMOUNT_PAID', '' || AWD_HIST.OLD_PAID_AMT,
+        'IGF_AW_AWARD_STATUS', IGF_AW_GEN.LOOKUP_DESC('IGF_AWARD_STATUS', AWD_HIST.OLD_AWARD_STATUS_CODE),
+        'IGF_AW_DIST_PLAN', OLD_DIST_PLAN.AWD_DIST_PLAN_CD_DESC,
+        'IGF_AW_LOCK_STATUS', IGF_AW_GEN.LOOKUP_DESC ('IGF_AW_LOCK_STATUS', AWD_HIST.OLD_LOCK_AWARD_FLAG)
+        ) OLD_VALUE,
+    DECODE (AWARD_ATTRIB_CODE,
+        'IGF_AW_AMOUNT_ACCEPTED', '' || AWD_HIST.NEW_ACCEPTED_AMT,
+        'IGF_AW_AMOUNT_OFFERED', '' || AWD_HIST.NEW_OFFERED_AMT,
+        'IGF_AW_AMOUNT_PAID', '' || AWD_HIST.NEW_PAID_AMT,
+        'IGF_AW_AWARD_STATUS', IGF_AW_GEN.LOOKUP_DESC('IGF_AWARD_STATUS', AWD_HIST.NEW_AWARD_STATUS_CODE),
+        'IGF_AW_DIST_PLAN', NEW_DIST_PLAN.AWD_DIST_PLAN_CD_DESC,
+        'IGF_AW_LOCK_STATUS', IGF_AW_GEN.LOOKUP_DESC ('IGF_AW_LOCK_STATUS', AWD_HIST.NEW_LOCK_AWARD_FLAG)
+        ) NEW_VALUE,
+    FUSR.USER_NAME
+FROM
+    IGF_AW_AWARD_LEVEL_HIST AWD_HIST,
+    IGF_AW_AWD_DIST_PLANS OLD_DIST_PLAN,
+    IGF_AW_AWD_DIST_PLANS NEW_DIST_PLAN,
+    FND_USER FUSR
+WHERE
+    FUSR.USER_ID = AWD_HIST.CREATED_BY
+    AND
+    OLD_DIST_PLAN.ADPLANS_ID(+) = AWD_HIST.OLD_ADPLANS_ID
+    AND
+    NEW_DIST_PLAN.ADPLANS_ID(+) = AWD_HIST.NEW_ADPLANS_ID
+    AND
+        (
+        AWARD_ATTRIB_CODE = 'IGF_AW_AMOUNT_OFFERED' AND NVL(AWD_HIST.OLD_OFFERED_AMT, -99999) <> NVL(AWD_HIST.NEW_OFFERED_AMT, -99999)
+        OR
+        AWARD_ATTRIB_CODE = 'IGF_AW_AMOUNT_ACCEPTED' AND NVL(AWD_HIST.OLD_ACCEPTED_AMT, -99999) <> NVL(AWD_HIST.NEW_ACCEPTED_AMT, -99999)
+        OR
+        AWARD_ATTRIB_CODE = 'IGF_AW_AMOUNT_PAID' AND NVL(AWD_HIST.OLD_PAID_AMT, -99999) <> NVL(AWD_HIST.NEW_PAID_AMT, -99999)
+        OR
+        AWARD_ATTRIB_CODE = 'IGF_AW_LOCK_STATUS' AND NVL(AWD_HIST.OLD_LOCK_AWARD_FLAG, '*') <> NVL(AWD_HIST.NEW_LOCK_AWARD_FLAG, '*')
+        OR
+        AWARD_ATTRIB_CODE = 'IGF_AW_AWARD_STATUS' AND NVL(AWD_HIST.OLD_AWARD_STATUS_CODE, '*') <> NVL(AWD_HIST.NEW_AWARD_STATUS_CODE, '*')
+        OR
+        AWARD_ATTRIB_CODE = 'IGF_AW_DIST_PLAN' AND NVL(AWD_HIST.OLD_ADPLANS_ID, -99999) <> NVL(AWD_HIST.NEW_ADPLANS_ID, -99999)
+    )
+) HIST
+WHERE
+FA.BASE_ID = AWD.BASE_ID
+AND FA.CI_ALTERNATE_CODE = CAINST.ALTERNATE_CODE
+AND AWD.AWARD_ID = HIST.AWARD_ID
+AND FMAST.FUND_ID = AWD.FUND_ID
+AND AWD.AWARD_ID =  :1
+ORDER BY
+    HIST.AWARD_ID ASC,
+    HIST.AWARD_HIST_TRAN_ID DESC,
+    HIST.DERIVED_AWARD_UPDATE_DATE DESC,
+    HIST.AWARD_ATTRIB_CODE DESC
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BaseId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASE_ID"
+      ColumnType="VARCHAR2"
+      Expression="BASE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSON_ID"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PERSON_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CiAlternateCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="CI_ALTERNATE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CI_ALTERNATE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CAL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CAL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="301"
+      Type="java.lang.String"
+      AliasName="FULL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="301" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ssn"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="SSN"
+      ColumnType="VARCHAR2"
+      Expression="SSN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentIsirId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="PAYMENT_ISIR_ID"
+      ColumnType="VARCHAR2"
+      Expression="PAYMENT_ISIR_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActiveIsir"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      AliasName="ACTIVE_ISIR"
+      ColumnType="VARCHAR2"
+      Expression="ACTIVE_ISIR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PERSON_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrivacyLevel"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PRIVACY_LEVEL"
+      ColumnType="VARCHAR2"
+      Expression="PRIVACY_LEVEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDt"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DT"
+      ColumnType="VARCHAR2"
+      Expression="START_DT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDt"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DT"
+      ColumnType="VARCHAR2"
+      Expression="END_DT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardStatusDesc"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="AWARD_STATUS_DESC"
+      ColumnType="VARCHAR2"
+      Expression="AWARD_STATUS_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FundCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="FUND_CODE"
+      ColumnType="VARCHAR2"
+      Expression="FUND_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AWARD_ID"
+      ColumnType="VARCHAR2"
+      Expression="AWARD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferedAmt"
+      IsPersistent="false"
+      Precision="12"
+      Scale="2"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OFFERED_AMT"
+      ColumnType="VARCHAR2"
+      Expression="OFFERED_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcceptedAmt"
+      IsPersistent="false"
+      Precision="12"
+      Scale="2"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACCEPTED_AMT"
+      ColumnType="VARCHAR2"
+      Expression="ACCEPTED_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaidAmt"
+      IsPersistent="false"
+      Precision="12"
+      Scale="2"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAID_AMT"
+      ColumnType="VARCHAR2"
+      Expression="PAID_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockAwardFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="LOCK_AWARD_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="LOCK_AWARD_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockAwardDesc"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LOCK_AWARD_DESC"
+      ColumnType="VARCHAR2"
+      Expression="LOCK_AWARD_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardAttributeDesc"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="AWARD_ATTRIBUTE_DESC"
+      ColumnType="VARCHAR2"
+      Expression="AWARD_ATTRIBUTE_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="OLD_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="OLD_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="NEW_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="NEW_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CREATION_DATE"
+      ColumnType="VARCHAR2"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="USER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardChangeSourceDesc"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="AWARD_CHANGE_SOURCE_DESC"
+      ColumnType="VARCHAR2"
+      Expression="AWARD_CHANGE_SOURCE_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Blank"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="BLANK"
+      ColumnType="VARCHAR2"
+      Expression="BLANK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

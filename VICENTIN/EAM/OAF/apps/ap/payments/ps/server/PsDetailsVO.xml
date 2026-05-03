@@ -1,0 +1,916 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PsDetailsVO.xml 120.5.12010000.2 2008/09/02 20:45:54 bgoyal ship $ -->
+
+<ViewObject
+   Name="PsDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.payments.ps.server.PsDetailsVORowImpl"
+   ComponentClass="oracle.apps.ap.payments.ps.server.PsDetailsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select ASI.checkrun_id,
+        ASI.vendor_id,
+    ASI.vendor_site_id,
+    ASI.vendor_name,
+    ASI.vendor_num,
+    ASI.vendor_site_code,
+    TO_CHAR(ASI.invoice_amount,FND_CURRENCY.SAFE_GET_FORMAT_MASK( AI.invoice_currency_code,25)) || ' ' ||  AI.invoice_currency_code AS INVOICE_AMOUNT,
+    ASI.invoice_id,
+    ASI.invoice_num,
+    ASI.invoice_date,
+    AI.invoice_type_lookup_code,
+    AB.batch_name,
+    ASI.invoice_description,
+    AI.legal_entity_id,
+    ASI.org_id,
+    AI.document_sub_type,
+    ASI.voucher_num,
+    AI.invoice_currency_code,
+    AI.payment_currency_code,
+    ASP.base_currency_code,
+    AI.exchange_rate,
+    (
+    CASE
+        WHEN (AI.invoice_currency_code = AI.payment_currency_code AND AI.payment_currency_code = ASP.base_currency_code)
+        THEN NULL
+        ELSE AISC.exchange_rate_type
+    END
+    ) exchange_rate_type,
+    AISC.exchange_date,
+    ASI.payment_exchange_Rate,
+    AISC.check_date,
+    ASI.payment_amount,
+    ASI.discount_amount,
+    ASI.withholding_amount,
+    APS.payment_num,
+    APS.gross_amount,
+    ASI.amount_remaining,
+    ASI.due_date,
+    ASI.discount_amount_remaining,
+    ASI.discount_date,
+    DECODE (AP_PAYMENT_UTIL_PKG.Get_Interest_inv(ASI.checkrun_id,ASI.invoice_id, ASI.payment_num), NULL, NULL, ABS(TRUNC(ASI.due_date) - TRUNC(AISC.check_date))) AS DAYS_LATE,
+    DECODE (AP_PAYMENT_UTIL_PKG.Get_Interest_inv(ASI.checkrun_id,ASI.invoice_id, ASI.payment_num), NULL, NULL, AP_PAYMENT_UTIL_PKG.Get_interest_rate(AISC.check_date)|| ' ' || '%') AS INTEREST_RATE,
+    ASI.dont_pay_description,
+    ASI.address_line1||', '||ASI.address_line2||', '||ASI.address_line3||' '||ASI.city||', '||ASI.state||', '||ASI.zip||' '||ASI.province||' '||ASI.country AS ADDRESS,
+    AI.unique_remittance_identifier,
+    AI.uri_check_digit,
+    AI.remittance_message1,
+    AI.remittance_message2,
+    AI.remittance_message3,
+    AI.amount_paid,
+    AI.discount_amount_taken,
+    ALC1.displayed_field AS INVOICE_TYPE,
+    fnd_access_control_util.get_org_name(AI.org_id)    OPERATING_UNIT,
+    AP_PAYMENT_UTIL_PKG.Get_Interest_inv(ASI.checkrun_id,ASI.invoice_id, ASI.payment_num) AS INTEREST_INVOICE,
+    TO_CHAR(AP_PAYMENT_UTIL_PKG.Get_Interest_due(ASI.checkrun_id,ASI.invoice_id, ASI.payment_num),FND_CURRENCY.SAFE_GET_FORMAT_MASK( AI.payment_currency_code,25)) AS INTEREST_AMT,
+    ( SELECT iby6.bank_account_name 
+        FROM iby_ext_bank_accounts_v iby6
+       WHERE APS.external_bank_account_id = iby6.ext_bank_account_id
+         AND rownum < 2 /* Added for bug#7298559 */
+    ) AS EXT_BANK_ACCT_NAME,
+    IBY1.payment_method_name,
+    IBY2.meaning AS PAYMENT_REASON,
+    IBY3.meaning AS BANK_CHARGE_BEARER,
+    IBY4.MEANING AS DELIVERY_CHANNEL,
+    IBY5.MEANING AS SETTLEMENT_PRIORITY,
+    AP_PREPAY_UTILS_PKG.get_prepay_amount_applied(ASI.invoice_id) AS PREPAY_APP_TOTAL,
+    AP_INVOICES_UTILITY_PKG.get_amount_withheld(ASI.invoice_id) AS  AWT_TOTAL,
+    AP_PAYMENT_UTIL_PKG.get_interest_paid(ASI.invoice_id) AS INTEREST_PAID,
+    l.meaning AS exclusive_payment_flag,
+ap_payment_util_pkg.get_le_name(ai.legal_entity_id) LE_NAME,
+
+    TO_CHAR(AP_UTILITIES_PKG.AP_ROUND_CURRENCY((AI.INVOICE_AMOUNT - NVL(AI.AMOUNT_PAID, 0)),AI.INVOICE_CURRENCY_CODE),FND_CURRENCY.SAFE_GET_FORMAT_MASK( AI.invoice_currency_code,25)) || ' ' ||  AI.invoice_currency_code
+    AS UNPAID_INV_AMOUNT
+
+FROM ap_selected_invoices_all ASI,
+     ap_inv_selection_criteria_all AISC,
+     ap_invoices_all AI,
+     ap_payment_schedules_all APS,
+     ap_system_parameters_All ASP,
+     ap_batches_all AB,
+     ap_lookup_codes   ALC1,
+     iby_payment_methods_vl iby1,
+     iby_payment_reasons_vl iby2,
+     fnd_lookups iby3,
+     iby_delivery_channels_vl iby4,
+     fnd_lookups iby5,
+     fnd_lookups l
+WHERE ASI.checkrun_id = AISC.checkrun_id
+ AND  ASI.invoice_id = AI.invoice_id
+ AND  AI.invoice_id = APS.invoice_id
+ AND  ASI.payment_num = APS.payment_num
+ AND  AI.org_id = ASP.org_id
+ AND  AI.batch_id                 = AB.batch_id(+)
+ AND  ALC1.LOOKUP_TYPE (+)        = 'INVOICE TYPE'
+ AND  ALC1.LOOKUP_CODE (+)        = AI.INVOICE_TYPE_LOOKUP_CODE
+ AND  APS.PAYMENT_METHOD_CODE     = IBY1.PAYMENT_METHOD_CODE (+)
+ AND  AI.PAYMENT_REASON_CODE      = IBY2.PAYMENT_REASON_CODE (+)
+ AND  AI.BANK_CHARGE_BEARER       = IBY3.LOOKUP_CODE(+)
+ AND  IBY3.LOOKUP_TYPE (+)        = 'IBY_BANK_CHARGE_BEARER'
+ AND  AI.DELIVERY_CHANNEL_CODE    = IBY4.DELIVERY_CHANNEL_CODE(+)
+ AND  AI.SETTLEMENT_PRIORITY      = IBY5.LOOKUP_CODE (+)
+ AND  IBY5.LOOKUP_TYPE (+)        = 'IBY_SETTLEMENT_PRIORITY'
+ AND  l.lookup_type(+)            = 'YES/NO'
+ AND  ASI.exclusive_payment_flag  = l.lookup_code(+)
+ AND  ASI.checkrun_id = :1
+ AND  ASI.invoice_id = :2
+ AND  ASI.payment_num = :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CheckrunId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CHECKRUN_ID"
+      Expression="CHECKRUN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_ID"
+      Expression="VENDOR_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NAME"
+      Expression="VENDOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorNum"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NUM"
+      Expression="VENDOR_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_CODE"
+      Expression="VENDOR_SITE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_AMOUNT"
+      Expression="INVOICE_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_ID"
+      Expression="INVOICE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNum"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_NUM"
+      Expression="INVOICE_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_DATE"
+      Expression="INVOICE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceTypeLookupCode"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_TYPE_LOOKUP_CODE"
+      Expression="INVOICE_TYPE_LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_NAME"
+      Expression="BATCH_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceDescription"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_DESCRIPTION"
+      Expression="INVOICE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LegalEntityId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LEGAL_ENTITY_ID"
+      Expression="LEGAL_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentSubType"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_SUB_TYPE"
+      Expression="DOCUMENT_SUB_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VoucherNum"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VOUCHER_NUM"
+      Expression="VOUCHER_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY_CODE"
+      Expression="INVOICE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentCurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_CURRENCY_CODE"
+      Expression="PAYMENT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BaseCurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BASE_CURRENCY_CODE"
+      Expression="BASE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_RATE"
+      Expression="EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRateType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_RATE_TYPE"
+      Expression="EXCHANGE_RATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_DATE"
+      Expression="EXCHANGE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentExchangeRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_EXCHANGE_RATE"
+      Expression="PAYMENT_EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CheckDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CHECK_DATE"
+      Expression="CHECK_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_AMOUNT"
+      Expression="PAYMENT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DISCOUNT_AMOUNT"
+      Expression="DISCOUNT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WithholdingAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="WITHHOLDING_AMOUNT"
+      Expression="WITHHOLDING_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentNum"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_NUM"
+      Expression="PAYMENT_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrossAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GROSS_AMOUNT"
+      Expression="GROSS_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_REMAINING"
+      Expression="AMOUNT_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountAmountRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DISCOUNT_AMOUNT_REMAINING"
+      Expression="DISCOUNT_AMOUNT_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DISCOUNT_DATE"
+      Expression="DISCOUNT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysLate"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DAYS_LATE"
+      Expression="DAYS_LATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterestRate"
+      IsPersistent="false"
+      Precision="42"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTEREST_RATE"
+      Expression="INTEREST_RATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DontPayDescription"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DONT_PAY_DESCRIPTION"
+      Expression="DONT_PAY_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Address"
+      IsPersistent="false"
+      Precision="1101"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDRESS"
+      Expression="ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1101" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UniqueRemittanceIdentifier"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNIQUE_REMITTANCE_IDENTIFIER"
+      Expression="UNIQUE_REMITTANCE_IDENTIFIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UriCheckDigit"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="URI_CHECK_DIGIT"
+      Expression="URI_CHECK_DIGIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemittanceMessage1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMITTANCE_MESSAGE1"
+      Expression="REMITTANCE_MESSAGE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemittanceMessage2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMITTANCE_MESSAGE2"
+      Expression="REMITTANCE_MESSAGE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemittanceMessage3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMITTANCE_MESSAGE3"
+      Expression="REMITTANCE_MESSAGE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountPaid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_PAID"
+      Expression="AMOUNT_PAID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountAmountTaken"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DISCOUNT_AMOUNT_TAKEN"
+      Expression="DISCOUNT_AMOUNT_TAKEN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_TYPE"
+      Expression="INVOICE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATING_UNIT"
+      Expression="OPERATING_UNIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterestInvoice"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTEREST_INVOICE"
+      Expression="INTEREST_INVOICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterestAmt"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTEREST_AMT"
+      Expression="INTEREST_AMT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExtBankAcctName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXT_BANK_ACCT_NAME"
+      Expression="EXT_BANK_ACCT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentMethodName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_METHOD_NAME"
+      Expression="PAYMENT_METHOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentReason"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_REASON"
+      Expression="PAYMENT_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BankChargeBearer"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BANK_CHARGE_BEARER"
+      Expression="BANK_CHARGE_BEARER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryChannel"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY_CHANNEL"
+      Expression="DELIVERY_CHANNEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SettlementPriority"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SETTLEMENT_PRIORITY"
+      Expression="SETTLEMENT_PRIORITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepayAppTotal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PREPAY_APP_TOTAL"
+      Expression="PREPAY_APP_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwtTotal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AWT_TOTAL"
+      Expression="AWT_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterestPaid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INTEREST_PAID"
+      Expression="INTEREST_PAID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExclusivePaymentFlag"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCLUSIVE_PAYMENT_FLAG"
+      Expression="EXCLUSIVE_PAYMENT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LE_NAME"
+      Expression="LE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnpaidInvAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNPAID_INV_AMOUNT"
+      Expression="UNPAID_INV_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

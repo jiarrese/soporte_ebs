@@ -1,0 +1,421 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ImpactedContractsTrmTrf2ndExpVO.xml 120.9 2007/09/03 11:19:33 vmutyala ship $ -->
+
+<ViewObject
+   Name="ImpactedContractsTrmTrf2ndExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.ibintegration.server.ImpactedContractsTrmTrf2ndExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select (kh.contract_number || Decode(Kh.Contract_Number_Modifier,null,null,'-' ||Kh.Contract_number_modifier)) contract_number,
+kl.line_number||'.'|| cl.line_number line_number
+,CL.Cle_Id
+,to_char(CL.id) id
+,CL.sts_code
+,CL.start_date
+,CL.end_date
+,CL.lse_id
+,decode(ST.ste_code,'ENTERED', to_date(null) , 
+                                     CASE
+                                       WHEN :1 < cl.start_date THEN cl.start_date
+                                       WHEN :2 BETWEEN cl.start_date AND cl.end_date THEN :3
+                                       WHEN :4 > cl.end_date THEN cl.end_date+1
+                                       ELSE :5 
+                                     END ) date_terminated
+,NVL(CL.Price_unit,0) price_unit
+,(NVL(CL.price_negotiated,0)+ NVL(ksl.tax_amount,0)) price_negotiated
+,LS.name service_type
+,ST.meaning status
+,CL.currency_code 
+,kh.id chr_id
+,'' service_name  
+, null credit_amount                                                   ,FLFB.MEANING BILLED_AT_SOURCE
+          ,FLSRC.MEANING SOURCE
+          ,kh.ORIG_SYSTEM_REFERENCE1 DOCUMENT                                       
+ From     OKC_K_ITEMS   KI
+          ,OKC_K_HEADERS_all_B KH
+          ,OKC_K_LINES_B   KL
+          ,OKC_K_LINES_B   CL
+          ,OKC_STATUSES_v  ST
+          ,okc_line_styles_tl LS
+          ,oks_instance_k_dtls_temp temp
+	  , oks_k_lineS_b ksl
+	  , okc_statuses_b hst
+          ,FND_LOOKUPS  FLSRC
+          ,FND_LOOKUPS  FLFB
+Where      KI.Jtot_Object1_code = 'OKX_CUSTPROD'
+and kl.chr_id=kh.id
+AND  KI.object1_id1 = to_char(temp.instance_id)
+And   KI.dnz_chr_id = KH.ID
+And   KH.scs_code in ('WARRANTY','SERVICE','SUBSCRIPTION' )            
+And   KI.Cle_id = CL.id
+And   CL.CLE_ID = KL.ID
+ And   CL.sts_code = ST.code
+And   (ST.ste_code not in ('TERMINATED','CANCELLED','HOLD')) 
+ And  Kh.sts_code = HST.code
+And   (HST.ste_code <> 'HOLD') 
+And   CL.date_terminated Is Null
+AND   KL.date_terminated is null
+And   KH.template_yn = 'N'
+And   ksl.cle_id = CL.id
+AND   LS.ID=KL.LSE_ID
+and   LS.LANGUAGE = USERENV('LANG')
+   AND     kh.BILLED_AT_SOURCE = FLFB.LOOKUP_CODE (+)
+   AND     FLFB.LOOKUP_TYPE (+) = 'YES_NO'
+   AND     kh.ORIG_SYSTEM_SOURCE_CODE = FLSRC.LOOKUP_CODE (+)
+   AND     FLSRC.LOOKUP_TYPE (+) = 'OKC_CONTRACT_SOURCES'
+AND   (( cl.end_date >= :6)  OR
+	   (cl.end_date < :7 
+and cl.date_renewed IS NULL 
+and cl.lse_id <> 18))
+UNION ALL 
+Select   (kh.contract_number || Decode(Kh.Contract_Number_Modifier,null,null,'-' ||Kh.Contract_number_modifier)) contract_number,
+       kl.line_number||'.'|| cl.line_number line_number
+      ,CL.Cle_Id
+      ,to_char(CL.id) id
+      ,CL.sts_code
+      ,CL.start_date
+      ,CL.end_date
+      ,CL.lse_id
+      ,DECODE(ST.ste_code,'ENTERED', to_date(null), 
+                                          CASE
+                                              WHEN :8 < cl.start_date THEN cl.start_date
+                                              WHEN :9 BETWEEN cl.start_date AND cl.end_date THEN :10
+                                              WHEN :11 > cl.end_date THEN cl.end_date+1
+                                              ELSE  :12
+                                           END ) date_terminated
+      ,NVL(CL.Price_unit,0) price_unit
+      ,(NVL(CL.price_negotiated,0) + NVL(ksl.tax_amount,0)) price_negotiated
+      ,LS.name service_type
+      ,ST.meaning status
+      ,CL.currency_code
+      ,kh.id chr_id
+      ,'' service_name  
+      ,null credit_amount                                              ,FLFB.MEANING BILLED_AT_SOURCE
+          ,FLSRC.MEANING SOURCE
+          ,kh.ORIG_SYSTEM_REFERENCE1 DOCUMENT      
+From    OKC_K_ITEMS   KI 
+      ,OKC_K_HEADERS_all_B KH
+      ,OKC_K_LINES_B   KL
+      ,OKC_K_LINES_B   CL
+      ,OKC_STATUSES_V  ST
+      ,okc_line_styles_tl LS
+      ,CSI_COUNTER_ASSOCIATIONS CTRASC
+      ,oks_instance_k_dtls_temp temp
+      ,oks_k_lineS_b ksl
+      , okc_statuses_b Hst
+          ,FND_LOOKUPS  FLSRC
+          ,FND_LOOKUPS  FLFB
+
+where   KI.object1_id1 = to_char(CTRASC.COunter_id)
+and     kl.chr_id=kh.id
+And     ctrasc.source_object_id = temp.instance_id
+And     ctrasc.source_object_code = 'CP'
+And     KI.jtot_object1_code = 'OKX_COUNTER'
+And     KI.dnz_chr_id = KH.ID
+And     KH.scs_code in ('WARRANTY','SERVICE','SUBSCRIPTION' )             
+And     KI.Cle_id = CL.id
+And     CL.CLE_ID = KL.ID
+And     CL.sts_code = ST.code
+And     ST.ste_code not in ('TERMINATED','CANCELLED','HOLD')
+ And    Kh.sts_code = HST.code
+And    (HST.ste_code <> 'HOLD') 
+And     CL.date_terminated Is Null
+And     KH.template_yn = 'N'
+And     ksl.cle_id = cl.id
+AND     LS.ID = KL.LSE_ID      
+and   LS.LANGUAGE = USERENV('LANG')
+AND     KL.Date_terminated Is NULL
+   AND     kh.BILLED_AT_SOURCE = FLFB.LOOKUP_CODE (+)
+   AND     FLFB.LOOKUP_TYPE (+) = 'YES_NO'
+   AND     kh.ORIG_SYSTEM_SOURCE_CODE = FLSRC.LOOKUP_CODE (+)
+   AND     FLSRC.LOOKUP_TYPE (+) = 'OKC_CONTRACT_SOURCES'
+
+AND     (( cl.end_date >= :13)  OR
+       (cl.end_date < :14 
+        AND cl.date_renewed IS NULL  ))
+and 'Y'=:15
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsPersistent="false"
+      Precision="301"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NUMBER"
+      Expression="LINE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="301" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CLE_ID"
+      Expression="CLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Id"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ID"
+      Expression="ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StsCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STS_CODE"
+      Expression="STS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LseId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LSE_ID"
+      Expression="LSE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateTerminated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_TERMINATED"
+      Expression="DATE_TERMINATED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceUnit"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRICE_UNIT"
+      Expression="PRICE_UNIT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceNegotiated"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="PRICE_NEGOTIATED"
+      Expression="PRICE_NEGOTIATED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceType"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_TYPE"
+      Expression="SERVICE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChrId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CHR_ID"
+      Expression="CHR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_NAME"
+      Expression="SERVICE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditAmount"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="CREDIT_AMOUNT"
+      Expression="CREDIT_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledAtSource"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLED_AT_SOURCE"
+      Expression="BILLED_AT_SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Source"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE"
+      Expression="SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Document"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT"
+      Expression="DOCUMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ContactsExpVO"
+      ViewLink="oracle.apps.oks.ibintegration.server.TrmTrfContractToContracts2ndVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ContractDetailsVO"
+      ViewLink="oracle.apps.oks.ibintegration.server.TrmTrfContractToDetails2ndVL"
+      Type="oracle.jbo.Row"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,391 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HvrRoScsVO.xml 120.13 2006/09/19 16:32:00 swai noship $ -->
+
+<ViewObject
+   Name="HvrRoScsVO"
+   OrderBy="frequency desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.eval.server.HvrRoScsVORowImpl"
+   ComponentClass="oracle.apps.csd.eval.server.HvrRoScsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+  scb.service_code sc_code, 
+  sct.name sc_name, 
+  sct.description sc_desc, 
+  scb.service_code_id sc_id,
+  ro.ro_service_code_id ro_sc_id,
+  ro.repair_line_id repair_line_id,
+  ro.applicable_flag applicable,
+  ro.rec_type_code,
+  fnd.meaning rec_type_meaning,
+  ro.service_item_id,
+  mtl.concatenated_segments service_item_name,
+  mtl.description service_item_desc,
+  job.wip_entity_id job_id,
+  job.wip_entity_name job_name,
+  nvl(freq.frequency, 0) frequency,
+  ro.object_version_number,
+  job.organization_id wip_org_id,
+  ro.applied_to_work_flag
+FROM 
+  csd_service_codes_b scb,
+  csd_service_codes_tl sct,
+  csd_ro_service_codes ro,
+  fnd_lookups fnd,
+  mtl_system_items_kfv mtl,
+  wip_entities job,
+  csd_repair_job_xref xref,
+  csd_sc_frequency_v freq  
+WHERE trunc(sysdate) BETWEEN nvl(trunc(scb.active_from),trunc(sysdate)) 
+                         AND nvl(trunc(scb.active_to),  trunc(sysdate))
+  AND scb.service_code_id = ro.service_code_id
+  AND scb.service_code_id = sct.service_code_id
+  AND sct.language = userenv('LANG')
+  AND ro.rec_type_code = fnd.lookup_code(+)
+  AND fnd.lookup_type(+) = 'CSD_SC_RECOMMENDATION_TYPES'
+  AND mtl.inventory_item_id = ro.service_item_id
+  AND mtl.organization_id = cs_std.get_item_valdn_orgzn_id
+  AND ro.repair_line_id = :1
+  AND ro.ro_service_code_id = xref.ro_service_code_id (+)
+  AND xref.wip_entity_id = job.wip_entity_id (+)
+  AND ro.service_item_id = freq.service_item_id(+)
+  AND ro.service_code_id = freq.service_code_id (+)
+  AND freq.ro_inventory_item_id(+) = :2
+UNION
+
+SELECT distinct 
+  scb.service_code sc_code, 
+  sct.name sc_name, 
+  sct.description sc_desc, 
+  scb.service_code_id sc_id,
+  null ro_sc_id,
+  null repair_line_id,
+  'N' applicable,
+  null rec_type_code,
+  null rec_type_meaning,
+  items.inventory_item_id service_item_id,
+  items.concatenated_segments service_item_name,  
+  items.description service_item_desc,  
+  null job_id,
+  null job_name,
+  nvl(freq.frequency, 0) frequency,
+  null object_version_number,
+  null wip_org_id,
+  'N' applied_to_work_flag
+FROM 
+  csd_service_codes_b scb,
+  csd_service_codes_tl sct,
+  mtl_system_items_kfv items,
+  csd_sc_frequency_v freq 
+WHERE trunc(sysdate) BETWEEN nvl(trunc(scb.active_from),trunc(sysdate)) 
+                         AND nvl(trunc(scb.active_to),  trunc(sysdate))
+  AND scb.service_code_id = sct.service_code_id
+  AND sct.language = userenv('LANG')
+  AND items.inventory_item_id = :3
+  AND freq.service_item_id(+) = :4
+  AND scb.service_code_id = freq.service_code_id (+)
+  AND freq.ro_inventory_item_id(+) = :5 
+  AND (scb.service_code_id not in 
+        ( SELECT 
+            ro2.service_code_id
+          FROM 
+            csd_service_codes_b scb2,
+            csd_ro_service_codes ro2
+          WHERE trunc(sysdate) BETWEEN nvl(trunc(scb2.active_from),trunc(sysdate)) 
+                                   AND nvl(trunc(scb2.active_to),  trunc(sysdate))
+            AND scb2.service_code_id = ro2.service_code_id
+            AND ro2.repair_line_id = :6
+        )
+      )
+  AND items.organization_id = cs_std.get_item_valdn_orgzn_id
+  AND (scb.service_code_id in 
+        ( SELECT DISTINCT 
+            dom1.service_code_id 
+          FROM 
+            csd_sc_domains_v dom1
+          WHERE dom1.category_set_id =         
+                                fnd_profile.value('CSD_DEFAULT_CATEGORY_SET')
+            AND dom1.category_id in 
+                ( SELECT DISTINCT 
+                    cat.category_id
+                  FROM 
+                    mtl_item_categories_v cat
+                  WHERE cat.inventory_item_id = items.inventory_item_id
+                 ) 
+        )
+        OR
+        scb.service_code_id in 
+         ( SELECT distinct 
+             dom2.service_code_id 
+           FROM 
+             csd_sc_domains_v dom2
+           WHERE dom2.inventory_item_id = items.inventory_item_id
+         )
+       )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.62" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ScCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SC_CODE"
+      Expression="SC_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SC_NAME"
+      Expression="SC_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SC_DESC"
+      Expression="SC_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SC_ID"
+      Expression="SC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoScId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RO_SC_ID"
+      Expression="RO_SC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepairLineId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REPAIR_LINE_ID"
+      Expression="REPAIR_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Applicable"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLICABLE"
+      Expression="APPLICABLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REC_TYPE_CODE"
+      Expression="REC_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecTypeMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REC_TYPE_MEANING"
+      Expression="REC_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_ID"
+      Expression="SERVICE_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemName"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_NAME"
+      Expression="SERVICE_ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_DESC"
+      Expression="SERVICE_ITEM_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_ID"
+      Expression="JOB_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_NAME"
+      Expression="JOB_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicableDisabled"
+      IsPersistent="false"
+      DefaultValue="False"
+      Type="java.lang.Boolean"
+      ColumnType="BOOLEAN"
+      AliasName="APPLICABLE_DISABLED"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Frequency"
+      Expression="Frequency"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ObjectVersionNumber"
+      Expression="ObjectVersionNumber"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipOrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WipOrgId"
+      Expression="WipOrgId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecommendDisabled"
+      IsPersistent="false"
+      DefaultValue="False"
+      Type="java.lang.Boolean"
+      ColumnType="BOOLEAN"
+      AliasName="RECOMMEND_DISABLED"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GenerateDisabled"
+      IsPersistent="false"
+      DefaultValue="False"
+      Type="java.lang.Boolean"
+      ColumnType="BOOLEAN"
+      AliasName="GENERATE_DISABLED"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedToWorkFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLIED_TO_WORK_FLAG"
+      Expression="APPLIED_TO_WORK_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FrequencyStr"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

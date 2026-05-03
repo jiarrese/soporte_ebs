@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: ItemRoleDefaultAssigneeVO.xml 120.7 2006/08/30 12:32:44 pdutta noship $ -->
+<ViewObject
+   Name="ItemRoleDefaultAssigneeVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT party.party_id,  
+       party.party_name
+FROM HZ_PARTIES party,
+     fnd_grants grants,
+     fnd_objects obj
+WHERE obj.obj_name = 'EGO_ITEM'
+     AND grants.object_id = obj.object_id
+     AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+         OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+     AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+     AND grants.menu_id = :1
+     AND grants.instance_type = 'INSTANCE'
+     AND grants.instance_pk1_value = :2
+     AND grants.instance_pk2_value = :3
+     AND rownum=1
+     AND :4 = 'EGO_ITEM'
+UNION ALL
+SELECT party_id,  
+       party.party_name
+FROM HZ_PARTIES party,
+     fnd_grants grants,
+     fnd_objects obj
+WHERE obj.obj_name = 'EGO_ITEM'
+     AND grants.object_id = obj.object_id
+     AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+         OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+     AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+     AND grants.menu_id = :5
+     AND grants.instance_type= 'SET'
+     AND grants.instance_set_id IN
+         (SELECT instance_set.instance_set_id
+          FROM fnd_object_instance_sets instance_set,
+               mtl_system_items_b item1
+          WHERE instance_set.object_id = grants.object_id
+              AND instance_set.instance_set_name = 'EGO_ORG_CAT_ITEM_' ||
+                  to_char(item1.organization_id) || '_' || to_char(item1.ITEM_CATALOG_GROUP_ID)
+              AND item1.INVENTORY_ITEM_ID= :6
+              AND item1.ORGANIZATION_ID = :7
+)
+     AND rownum=1
+     AND :8 = 'EGO_CATALOG_GROUP'
+UNION
+ ALL
+SELECT party_id,  
+       party.party_name
+FROM HZ_PARTIES party,
+     fnd_grants grants,
+     fnd_objects obj
+WHERE obj.obj_name = 'EGO_ITEM'
+     AND grants.object_id = obj.object_id
+     AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+         OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+     AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+     AND grants.menu_id = :9 
+     AND grants.instance_type= 'SET'
+     AND grants.instance_set_id IN
+         (SELECT instance_set.instance_set_id
+          FROM fnd_object_instance_sets instance_set
+          WHERE instance_set.object_id = grants.object_id
+          AND instance_set.instance_set_name = 'EGO_ORG_ITEM_' ||:10
+)
+     AND rownum=1
+     AND  :11 = 'ENG_CHANGE'
+UNION ALL
+SELECT party_id,
+       party_name
+FROM
+  (SELECT party.party_id,  -- Direct roles on the document
+         party.party_name,
+         grants.menu_id,
+         ddr.revision_id
+  FROM HZ_PARTIES party,
+       fnd_grants grants,
+       fnd_objects obj,
+       dom_document_revisions ddr
+  WHERE obj.obj_name = 'DOM_DOCUMENT_REVISION'
+       AND grants.object_id = obj.object_id
+       AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+           OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+       AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+       AND grants.instance_type = 'INSTANCE'
+       AND grants.instance_pk1_value = ddr.document_id    -- document_id
+       AND grants.instance_pk2_value = ddr.revision_id    -- revision_id
+  UNION ALL 
+  SELECT party_id,         -- Inherited Roles from category
+         party.party_name,
+         grants.menu_id,
+         ddr.revision_id
+  FROM HZ_PARTIES party,
+       fnd_grants grants,
+       fnd_objects obj,
+       dom_documents dd,
+       dom_document_revisions ddr
+  WHERE obj.obj_name = 'DOM_DOCUMENT_REVISION'
+      AND grants.object_id = obj.object_id
+       AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+           OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+      AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+      AND grants.instance_type= 'SET'
+      AND dd.document_id = ddr.document_id
+      AND grants.instance_set_id IN
+          (SELECT instance_set.instance_set_id
+           FROM fnd_object_instance_sets instance_set
+           WHERE instance_set.object_id = grants.object_id
+           AND instance_set.instance_set_name = 'DOM_DOCUMENT_CATEGORY_' || dd.category_id))
+WHERE menu_id = :12
+  AND revision_id = :13
+  AND rownum=1
+  AND :14 = 'DOM_DOCUMENT_REVISION'
+UNION ALL
+SELECT party_id, 
+       party.party_name
+FROM HZ_PARTIES party,
+     fnd_grants grants,
+     fnd_objects obj,
+     dom_documents dd,
+     dom_document_revisions ddr
+WHERE obj.obj_name = 'DOM_DOCUMENT_REVISION'
+    AND grants.object_id = obj.object_id
+     AND((grants.grantee_type ='USER' AND SubStr(grantee_key, 1, 9) = 'HZ_PARTY:' AND party.party_id = SubStr(grantee_key,10))
+         OR (grants.grantee_type ='GROUP' AND SubStr(grantee_key, 1, 9) = 'HZ_GROUP:' AND party.party_id = SubStr(grantee_key,10)))
+    AND NVL(grants.end_date, SYSDATE+1) >= TRUNC(SYSDATE)
+    AND grants.menu_id = :15
+    AND grants.instance_type= 'SET'
+    AND dd.document_id = ddr.document_id
+    AND ddr.revision_id = :16
+    AND grants.instance_set_id IN
+        (SELECT instance_set.instance_set_id
+         FROM fnd_object_instance_sets instance_set
+         WHERE instance_set.object_id = grants.object_id
+         AND instance_set.instance_set_name = 'DOM_DOCUMENT_CATEGORY_' || dd.category_id)
+    AND rownum=1
+    AND :17 = 'DOM_CATALOG_GROUP'
+UNION ALL
+SELECT PERSON_ID   party_id, 
+       PERSON_NAME party_name
+FROM EGO_PEOPLE_V 
+WHERE PERSON_ID = :18
+    AND :19 = 'PERSON'
+UNION ALL 
+SELECT GROUP_ID   party_id,
+       GROUP_NAME party_name
+FROM EGO_GROUPS_V 
+WHERE GROUP_ID = :20
+    AND :21 = 'GROUP'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.11.21" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PartyId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ProductItemUomCategoryLOVVO.xml 120.3 2006/01/11 18:03:09 sfiresto noship $ -->
+
+<ViewObject
+   Name="ProductItemUomCategoryLOVVO"
+   OrderBy="UOM_CODE"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.qp.lov.server.ProductItemUomCategoryLOVVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT MTLUOM2.UOM_CODE,
+       MTLUOM2.description,
+       MTLUOM2.uom_class
+    FROM MTL_UNITS_OF_MEASURE_VL MTLUOM2
+    WHERE
+    EXISTS
+    (
+        SELECT /*+no_unnest*/ 1
+        FROM MTL_SYSTEM_ITEMS_B MTLITM1,
+             MTL_UOM_CONVERSIONS MTLUCV
+        WHERE MTLUOM2.UOM_CODE = MTLUCV.UOM_CODE
+          AND MTLITM1.organization_id = QP_UTIL.Get_Item_Validation_Org
+          AND MTLITM1.inventory_item_id in
+              (
+              select inventory_item_id
+              from mtl_item_categories cat
+              where organization_id = QP_UTIL.Get_Item_Validation_Org and
+                            (category_id = :1 or
+                             exists (SELECT 'Y'
+                                     FROM   eni_denorm_hierarchies
+                                     WHERE  parent_id = :2 and
+                                            child_id = cat.category_id
+                                            and exists (select 'Y'
+                                                        from QP_SOURCESYSTEM_FNAREA_MAP A,
+                                                             qp_pte_source_systems B,
+                                                             mtl_default_category_sets c,
+                                                             mtl_category_sets d
+                                                        where A.PTE_SOURCE_SYSTEM_ID = B.PTE_SOURCE_SYSTEM_ID and
+                                                              B.PTE_CODE = :3 and
+                                                              B.APPLICATION_SHORT_NAME = :4 and
+                                                              A.FUNCTIONAL_AREA_ID = c.FUNCTIONAL_AREA_ID and
+                                                              c.CATEGORY_SET_ID = d.CATEGORY_SET_ID and
+                                                              d.HIERARCHY_ENABLED = 'Y' and
+                                                              A.ENABLED_FLAG = 'Y' and B.ENABLED_FLAG = 'Y')))
+              )
+              AND NVL( MTLUCV.DISABLE_DATE, TRUNC(SYSDATE)+1 ) > TRUNC(SYSDATE)
+              AND
+              (
+                (
+                  MTLITM1.ALLOWED_UNITS_LOOKUP_CODE IN (1, 3)
+                  AND MTLUCV.INVENTORY_ITEM_ID = MTLITM1.INVENTORY_ITEM_ID
+                  OR
+                  (
+                    MTLUCV.INVENTORY_ITEM_ID = 0
+                    AND MTLUOM2.BASE_UOM_FLAG = 'Y'
+                    AND MTLUOM2.UOM_CLASS = MTLUCV.UOM_CLASS
+                    AND MTLUCV.UOM_CLASS IN
+                    (
+                      SELECT MTLPRI1.UOM_CLASS
+                      FROM MTL_UNITS_OF_MEASURE MTLPRI1
+                      WHERE MTLPRI1.UOM_CODE = MTLITM1.PRIMARY_UOM_CODE
+                    )
+                  )
+                  OR
+                  (
+                    MTLUCV.INVENTORY_ITEM_ID = 0
+                    AND MTLUCV.UOM_CODE IN
+                    (
+                      SELECT MTLUCC1.TO_UOM_CODE
+                      FROM MTL_UOM_CLASS_CONVERSIONS MTLUCC1
+                      WHERE MTLUCC1.INVENTORY_ITEM_ID = MTLITM1.INVENTORY_ITEM_ID
+                      AND NVL(MTLUCC1.DISABLE_DATE, TRUNC(SYSDATE)+1) > TRUNC(SYSDATE)
+                    )
+                  )
+                )
+                OR
+                (
+                  MTLITM1.ALLOWED_UNITS_LOOKUP_CODE IN (2, 3)
+                  AND MTLUCV.INVENTORY_ITEM_ID = 0
+                  AND
+                  (
+                    MTLUCV.UOM_CLASS IN
+                    (
+                      SELECT MTLUCC.TO_UOM_CLASS
+                      FROM MTL_UOM_CLASS_CONVERSIONS MTLUCC
+                      WHERE MTLUCC.INVENTORY_ITEM_ID = MTLITM1.INVENTORY_ITEM_ID
+                      AND NVL(MTLUCC.DISABLE_DATE, TRUNC(SYSDATE)+1) > TRUNC(SYSDATE)
+                    )
+                    OR MTLUCV.UOM_CLASS =
+                    (
+                      SELECT MTLPRI.UOM_CLASS
+                      FROM MTL_UNITS_OF_MEASURE MTLPRI
+                      WHERE MTLPRI.UOM_CODE = MTLITM1.PRIMARY_UOM_CODE
+                    )
+                  )
+                )
+              )
+            )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="UomCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM_CODE"
+      Expression="UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomClass"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM_CLASS"
+      Expression="UOM_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomItemValue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomItemAttribute"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCatPte"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCatSourceSystem"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

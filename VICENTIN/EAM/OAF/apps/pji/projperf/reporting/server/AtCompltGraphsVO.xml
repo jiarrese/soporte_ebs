@@ -1,0 +1,525 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AtCompltGraphsVO.xml 120.5 2005/12/18 03:21:43 appldev noship $ -->
+
+<ViewObject
+   Name="AtCompltGraphsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.projperf.reporting.server.AtCompltGraphsVORowImpl"
+   ComponentClass="oracle.apps.pji.projperf.reporting.server.AtCompltGraphsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+ period_name
+ ,period_id 	
+ ,SUM(NVL(budget_cost,0))        					budget_cost
+,SUM(NVL(total_cost,0))             				total_cost
+,SUM(NVL(forecast_cost,0))      					forecast_cost
+,SUM(NVL(budget_labor_hours,0))					budget_labor_hours
+,SUM(NVL(total_labor_hours,0))						total_labor_hours
+,SUM(NVL(forecast_labor_hours,0))					forecast_labor_hours
+,SUM(NVL(budget_revenue,0))*contract_flag			budget_revenue
+,SUM(NVL(revenue,0))*contract_flag					revenue
+,SUM(NVL(forecast_revenue,0))*contract_flag		forecast_revenue
+,SUM(NVL(budget_revenue,0)
+	-NVL(budget_cost,0))*contract_flag		budget_margin
+,0								         	margin
+,SUM(NVL(forecast_revenue,0)
+- NVL(forecast_cost,0))*contract_flag		forecast_margin
+,0											margin_percent
+,DECODE(SUM(budget_revenue),0,NULL,
+	SUM(NVL(budget_revenue,0)-	NVL(budget_cost,0))
+	/SUM(budget_revenue))*contract_flag		budget_margin_percent
+,DECODE(SUM(forecast_revenue),0,NULL,
+	SUM(NVL(forecast_revenue,0)-NVL(forecast_cost,0))
+	/SUM(forecast_revenue))*contract_flag   forecast_margin_percent
+,start_date 	
+ ,end_date 
+FROM (  
+SELECT
+	 temp.name period_name,
+	 temp.period_id,
+    TO_NUMBER(NVL(plnver.contract_flag,0)) contract_flag,
+	  CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'B'
+			  AND temp.cst_rev_flag = 'C' ) OR
+				   	  (fct.plan_version_id = -3 AND 
+					  fct.plan_type_code IN ('C','A') AND
+					  fct.plan_type_id = plnver.cst_bud_type_id)
+	    THEN brdn_cost  
+	    END budget_cost,  
+	   0 total_cost,
+   	   CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'F'
+			  AND temp.cst_rev_flag = 'C' ) OR
+		      (fct.plan_version_id = -3 AND 
+				fct.plan_type_code IN ('C','A') AND
+				fct.plan_type_id = plnver.cst_fcst_type_id)	
+	    THEN brdn_cost  
+	    END forecast_cost,
+	   CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'B'
+		     	AND temp.cst_rev_flag = 'C') OR
+				   	  (fct.plan_version_id = -3 AND 
+					  fct.plan_type_code IN ('C','A') AND
+					  fct.plan_type_id = plnver.cst_bud_type_id)
+		THEN labor_hrs  
+	    END budget_labor_hours,  
+	  0 total_labor_hours,
+   	   CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'F' 
+			AND temp.cst_rev_flag = 'C') OR
+		      (fct.plan_version_id = -3 AND 
+				fct.plan_type_code IN ('C','A') AND
+				fct.plan_type_id = plnver.cst_fcst_type_id)	
+	    THEN labor_hrs   
+	    END forecast_labor_hours	,
+	   CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'B'
+			  AND temp.cst_rev_flag = 'R' ) OR
+			(fct.plan_version_id = -3		
+			AND fct.plan_type_code IN ('R','A')
+			AND  fct.plan_type_id =  plnver.rev_bud_type_id)
+	    THEN revenue 
+	    END budget_revenue,  
+	   0 revenue,
+   	   CASE WHEN (fct.plan_version_id =temp.budget_version_id
+		      AND temp.bud_for_act_flag = 'F'
+			  AND temp.cst_rev_flag = 'R' ) OR
+			  ( fct.plan_version_id =  -3
+			  AND fct.plan_type_code IN ('R','A')
+			  AND  fct.plan_type_id =  plnver.rev_fcst_type_id)
+	    THEN revenue  
+	    END forecast_revenue,
+		     temp.start_date,
+	 temp.end_date	    
+     FROM PJI_FP_XBS_ACCUM_F  fct, pji_period_budget_ver_tmp temp,
+	 (SELECT :1 contract_flag 
+					,:2 cst_bud_type_id
+					,:3 cst_fcst_type_id
+					,:4 rev_bud_type_id   
+					,:5 rev_fcst_type_id 
+						FROM dual) plnver
+	  WHERE 1=1
+	  AND fct.project_id =  :6
+ 	  AND fct.currency_code =  :7
+	  AND bitand(fct.curr_record_type_id, :8) =  :9
+      AND fct.plan_version_id IN 
+										(temp. budget_version_id	
+										,DECODE(fct.prg_rollup_flag, 'Y', -3,-99)
+										,DECODE(fct.prg_rollup_flag, 'Y', -4,-99)
+										)
+	AND plan_type_id IN(		plnver.cst_bud_type_id             
+							,plnver.cst_fcst_type_id              
+							,plnver.rev_bud_type_id             
+							,plnver.rev_fcst_type_id    
+							)
+	  AND fct.calendar_type = 'A'
+	  AND fct.project_element_id= :10
+	  AND fct.rbs_element_id= :11
+	  AND fct.rbs_version_id= :12
+	  AND fct.rbs_aggr_level IN ( :13, :14)
+	  AND fct.wbs_rollup_flag IN( :15,'N')	 
+	  AND fct.prg_rollup_flag IN(:16,'N')	  
+	  UNION ALL
+ SELECT /* NO_MERGE */
+       TIME.period_name
+	 , TIME.time_id period_id
+      ,TO_NUMBER(NVL(plnver.contract_flag,0)) contract_flag
+	 , 0 budget_cost                 
+     , CASE WHEN (fct.plan_version_id = plnver.actual_version_id) OR
+								(fct.plan_version_id = -1 AND 
+								fct.plan_type_id = plnver.actual_type_id)
+          THEN brdn_cost   
+        END total_cost
+ 	 , 0 forecast_cost
+ 	 , 0 budget_labor_hours                 
+ 	 , CASE WHEN (fct.plan_version_id = plnver.actual_version_id) OR
+								(fct.plan_version_id = -1 AND 
+								fct.plan_type_id = plnver.actual_type_id)
+        THEN labor_hrs  
+         END total_labor_hours                 
+     ,0 forecast_labor_hours                 
+ 	 ,0 budget_revenue                 
+ 	 , CASE WHEN (fct.plan_version_id = plnver.actual_version_id) OR
+									(fct.plan_version_id = -1 AND 
+									fct.plan_type_id = plnver.actual_type_id)
+        THEN revenue    
+    	  END revenue                 
+     ,0 forecast_revenue
+	       ,TIME.start_date
+	 , TIME.end_date               
+  FROM PJI_FP_XBS_ACCUM_F  fct
+      , (SELECT ent_period_id time_id, end_date,start_date,name period_name, 32 period_type_id FROM pji_time_ent_period_v  
+			WHERE END_DATE >= NVL(TO_DATE( :17, 'j'), start_date)
+			 AND start_date <= NVL(TO_DATE( :18, 'j'), end_date)
+			 AND  :19 = 'PJI_TIME_ENT_PERIOD_V'
+	UNION ALL
+			SELECT ent_qtr_id time_id,end_date,start_date, name period_name, 64 period_type_id 
+			FROM pji_time_ent_qtr_v  
+			WHERE END_DATE >= NVL(TO_DATE( :20, 'j'), start_date)
+   			 AND start_date <= NVL(TO_DATE( :21, 'j'), end_date)
+             AND  :22 = 'PJI_TIME_ENT_QTR_V'
+	UNION ALL
+			SELECT ent_year_id time_id,end_date,start_date, name period_name, 128 period_type_id FROM pji_time_ent_year_v  
+			WHERE END_DATE >= NVL(TO_DATE( :23, 'j'), start_date)
+		  AND start_date <= NVL(TO_DATE( :24, 'j'), end_date)
+           AND  :25 = 'PJI_TIME_ENT_YEAR_V'
+   UNION ALL
+			SELECT cal_period_id time_id, end_date, start_date,name period_name, 32 period_type_id FROM pji_time_cal_period_v  
+			 WHERE END_DATE >= NVL(TO_DATE( :26, 'j'), start_date)
+   			 AND start_date <= NVL(TO_DATE( :27, 'j'), end_date)
+             AND calendar_id =  :28
+             AND  :29 = 'PJI_TIME_CAL_PERIOD_V'
+	UNION ALL
+			SELECT cal_qtr_id time_id, end_date,start_date, name period_name, 64 period_type_id 
+			FROM pji_time_cal_qtr_v 
+			WHERE END_DATE >= NVL(TO_DATE( :30, 'j'), start_date)
+   		     AND start_date <= NVL(TO_DATE( :31, 'j'), end_date)
+             AND calendar_id =  :32
+             AND  :33 = 'PJI_TIME_CAL_QTR_V'
+	UNION ALL
+			SELECT cal_year_id time_id,end_date,start_date, name period_name, 128 period_type_id FROM pji_time_cal_year_v  
+			 WHERE END_DATE >= NVL(TO_DATE( :34, 'j'), start_date)
+   			 AND start_date <= NVL(TO_DATE( :35, 'j'), end_date)
+             AND calendar_id =  :36
+             AND  :37 = 'PJI_TIME_CAL_YEAR_V'
+) TIME
+	   , ( SELECT  :38 actual_version_id 
+		   ,  :39 cst_budget_version_id
+		   ,  :40 cst_forcast_version_id
+		   ,  :41 rev_budget_version_id
+		   ,  :42 rev_forcast_version_id
+		   ,  :43 contract_flag		 
+	   	   	,-1 actual_type_id
+		   FROM dual) plnver
+  WHERE 1=1
+  AND fct.project_id =  :44
+  AND fct.rbs_version_id =  :45
+  AND fct.rbs_element_id =  :46
+  AND fct.project_element_id =  :47
+  AND fct.rbs_aggr_level IN( :48, :49)
+  AND fct.wbs_rollup_flag IN( :50,'N')
+  AND fct.prg_rollup_flag IN( :51,'N')
+  AND fct.currency_code =  :52
+  AND bitand(fct.curr_record_type_id, :53) =  :54
+  AND fct.time_id = TIME.time_id
+  AND fct.period_type_id = TIME.period_type_id
+  AND fct.calendar_type =  :55
+  AND fct.plan_version_id IN (plnver.actual_version_id
+                            , plnver.cst_budget_version_id
+                            , plnver.cst_forcast_version_id
+                            , plnver.rev_budget_version_id
+                            , plnver.rev_forcast_version_id
+				 )		
+				 AND plan_type_id =	plnver.actual_type_id				
+UNION ALL
+SELECT
+TIME.period_name 
+,TIME.time_id period_id
+,TO_NUMBER(0) contract_flag
+,0 budget_cost  
+,0 total_cost  
+,0 forecast_cost
+,0 budget_labor_hours  
+,0 total_labor_hours  
+,0 forecast_labor_hours
+,0 budget_revenue  
+,0 revenue
+,0 forecast_revenue
+,TIME.start_date
+, TIME.end_date			 
+FROM 
+(SELECT pji.name period_name,pji.ent_period_id time_id,pji.end_date end_date ,pji.start_date
+		FROM
+	   pji_time_ent_period_v pji
+		WHERE pji.END_DATE >= NVL(TO_DATE( :56, 'j'), pji.start_date)
+		AND pji.start_date <= NVL(TO_DATE( :57, 'j'), pji.end_date)
+		AND  :58 ='PJI_TIME_ENT_PERIOD_V'
+   UNION ALL
+	   SELECT pji.name period_name,pji.ent_qtr_id time_id,pji.end_date end_date,pji.start_date
+		FROM
+	   pji_time_ent_qtr_v pji
+	    WHERE pji.END_DATE >= NVL(TO_DATE( :59, 'j'), pji.start_date)
+		AND pji.start_date <= NVL(TO_DATE( :60, 'j'), pji.end_date)
+		AND  :61 = 'PJI_TIME_ENT_QTR_V'
+   UNION ALL
+	   SELECT pji.name period_name,pji.ent_year_id time_id,pji.end_date end_date,pji.start_date
+		FROM
+	   pji_time_ent_year_v pji
+		WHERE pji.END_DATE >= NVL(TO_DATE( :62, 'j'), pji.start_date)
+	   AND pji.start_date <= NVL(TO_DATE( :63, 'j'), pji.end_date)
+	   AND  :64 = 'PJI_TIME_ENT_YEAR_V'
+   UNION ALL
+	   SELECT pji.name period_name,pji.cal_period_id time_id,pji.end_date end_date,pji.start_date
+		FROM
+	   pji_time_cal_period_v pji
+	   WHERE pji.END_DATE >= NVL(TO_DATE( :65, 'j'), pji.start_date)
+	    AND pji.start_date <= NVL(TO_DATE( :66, 'j'), pji.end_date)
+	    AND pji.calendar_id= :67
+	    AND  :68 = 'PJI_TIME_CAL_PERIOD_V'
+   UNION ALL
+		   SELECT pji.name period_name,pji.cal_qtr_id time_id,pji.end_date end_date,pji.start_date
+		   FROM
+		   pji_time_cal_qtr_v pji
+		   WHERE pji.END_DATE >= NVL(TO_DATE( :69, 'j'), pji.start_date)
+		   AND pji.start_date <= NVL(TO_DATE( :70, 'j'), pji.end_date)
+		   AND pji.calendar_id= :71
+		   AND  :72 = 'PJI_TIME_CAL_QTR_V'
+   UNION ALL
+		   SELECT pji.name period_name,pji.cal_year_id time_id,pji.end_date end_date,pji.start_date
+			FROM
+		   pji_time_cal_year_v pji
+		     WHERE pji.END_DATE >= NVL(TO_DATE( :73, 'j'), pji.start_date)
+		   AND pji.start_date <= NVL(TO_DATE( :74, 'j'), pji.end_date)
+		   AND pji.calendar_id= :75
+		   AND  :76 = 'PJI_TIME_CAL_YEAR_V'
+ ) TIME 
+) innersql							   
+GROUP BY innersql.start_date,innersql.end_date,innersql.period_id,innersql.period_name,innersql.contract_flag
+ORDER BY innersql.start_date
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PeriodName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="PERIOD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERIOD_ID"
+      ColumnType="VARCHAR2"
+      Expression="PERIOD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_COST"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_COST"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORECAST_COST"
+      ColumnType="VARCHAR2"
+      Expression="FORECAST_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetLaborHours"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_LABOR_HOURS"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_LABOR_HOURS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalLaborHours"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_LABOR_HOURS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_LABOR_HOURS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastLaborHours"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORECAST_LABOR_HOURS"
+      ColumnType="VARCHAR2"
+      Expression="FORECAST_LABOR_HOURS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_REVENUE"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Revenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVENUE"
+      ColumnType="VARCHAR2"
+      Expression="REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORECAST_REVENUE"
+      ColumnType="VARCHAR2"
+      Expression="FORECAST_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetMargin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_MARGIN"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_MARGIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Margin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastMargin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORECAST_MARGIN"
+      ColumnType="VARCHAR2"
+      Expression="FORECAST_MARGIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarginPercent"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN_PERCENT"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN_PERCENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetMarginPercent"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_MARGIN_PERCENT"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_MARGIN_PERCENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastMarginPercent"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORECAST_MARGIN_PERCENT"
+      ColumnType="VARCHAR2"
+      Expression="FORECAST_MARGIN_PERCENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>
+

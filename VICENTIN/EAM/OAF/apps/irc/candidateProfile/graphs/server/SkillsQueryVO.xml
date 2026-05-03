@@ -1,0 +1,186 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: SkillsQueryVO.xml 120.0.12010000.2 2010/03/08 08:13:55 uuddavol noship $ -->
+
+<ViewObject
+   Name="SkillsQueryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.candidateProfile.graphs.server.SkillsQueryVORowImpl"
+   ComponentClass="oracle.apps.irc.candidateProfile.graphs.server.SkillsQueryVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+  pc.name AS SkillName, 
+
+  pce.mandatory AS IsMandatory,
+
+  round( 
+        nvl2( lrl.step_value
+             ,(lrl.step_value/decode(coalesce(rsc.max_scale_step, pc.max_level,lrl.step_value),0,1,coalesce(rsc.max_scale_step, pc.max_level,lrl.step_value)))*5
+             ,0
+            )
+        ,1
+       )  AS NormalisedLowLevel,
+
+  round( 
+         nvl2(  hrl.step_value
+              ,(hrl.step_value/decode(coalesce(rsc.max_scale_step, pc.max_level,hrl.step_value),0,1,coalesce(rsc.max_scale_step, pc.max_level,hrl.step_value)))*5
+              ,0
+             )  
+        ,1
+       ) AS NormalisedHighLevel,
+
+  (
+   SELECT
+   round( 
+         avg(nvl2(  prl_avg.step_value
+                  ,(prl_avg.step_value/decode(coalesce(rsc_avg.max_scale_step, pc_avg.max_level,prl_avg.step_value),0,1,coalesce(rsc_avg.max_scale_step, pc_avg.max_level,prl_avg.step_value)))*5
+                  ,0
+                 )
+            )
+         ,1
+        )
+  FROM
+  per_competence_elements pce_party_avg,
+  per_competences pc_avg,
+  per_rating_levels prl_avg,
+  per_rating_scales rsc_avg
+  WHERE 
+  pce_party_avg.person_id in ( select distinct irc_utilities_pkg.get_recruitment_person_id( paf_avg.person_id,trunc(sysdate))
+                               from   
+			                         per_all_assignments_f paf_avg
+			                         where 
+                               paf_avg.vacancy_id = pce.object_id
+                     		     )
+  AND pce_party_avg.competence_id = pc_avg.competence_id
+  AND pce_party_avg.proficiency_level_id = prl_avg.rating_level_id (+)
+  AND pc_avg.rating_scale_id = rsc_avg.rating_scale_id(+)
+  AND pc_avg.competence_id = pc.competence_id 
+ ) AS Average,
+
+(
+ SELECT
+   round(
+         nvl2(   prl_apl.step_value
+               , (prl_apl.step_value/decode(coalesce(rsc_apl.max_scale_step, pc_apl.max_level,prl_apl.step_value),0,1,coalesce(rsc_apl.max_scale_step, pc_apl.max_level,prl_apl.step_value)))*5
+               , 0
+             )
+        ,1
+        ) 
+  FROM
+   per_competence_elements pce_party_apl,
+   per_competences pc_apl,
+   per_rating_levels prl_apl,
+   per_rating_scales rsc_apl
+  WHERE pce_party_apl.person_id = :1
+    AND pc_apl.competence_id = pc.competence_id 
+    AND pce_party_apl.competence_id = pc_apl.competence_id
+    AND pce_party_apl.proficiency_level_id = prl_apl.rating_level_id (+)
+    AND pc_apl.rating_scale_id = rsc_apl.rating_scale_id(+)
+) AS ApplicantLevel
+
+FROM
+  per_competence_elements pce,
+  per_competences pc,
+  per_rating_levels lrl,
+  per_rating_levels hrl,
+  per_rating_scales rsc
+WHERE pc.competence_id = pce.competence_id
+  AND pce.proficiency_level_id = lrl.rating_level_id (+)
+  AND pce.high_proficiency_level_id = hrl.rating_level_id (+)
+  AND lrl.rating_scale_id = rsc.rating_scale_id(+)
+  AND trunc(sysdate) between trunc(nvl(pce.effective_date_from,trunc(sysdate))) and trunc(nvl(pce.effective_date_to,trunc(sysdate)))
+  AND pce.object_name = 'VACANCY'
+  AND pce.object_id = :2
+  AND pce.mandatory = :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SkillName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SKILLNAME"
+      Expression="SKILLNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsMandatory"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ISMANDATORY"
+      Expression="ISMANDATORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NormalisedLowLevel"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NORMALISEDLOWLEVEL"
+      Expression="NORMALISEDLOWLEVEL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NormalisedHighLevel"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NORMALISEDHIGHLEVEL"
+      Expression="NORMALISEDHIGHLEVEL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Average"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AVERAGE"
+      Expression="AVERAGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicantLevel"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPLICANTLEVEL"
+      Expression="APPLICANTLEVEL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

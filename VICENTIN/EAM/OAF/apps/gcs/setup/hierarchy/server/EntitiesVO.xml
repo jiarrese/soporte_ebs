@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EntitiesVO.xml 120.2 2005/10/30 05:25:14 appldev noship $ -->
+
+<ViewObject
+   Name="EntitiesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.setup.hierarchy.server.EntitiesVORowImpl"
+   ComponentClass="oracle.apps.gcs.setup.hierarchy.server.EntitiesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT	feb.entity_id,
+	rel.parent_entity_id,
+	fetl.entity_name,
+	pfetl.entity_name parent_entity_name,
+	ccytl.currency_code,
+	ccytl.name AS currency_name,
+	fettl.entity_type_name,
+	fettl.entity_type_code,
+	rel.cons_relationship_id,
+	decode(	fettl.entity_type_code,
+		'E', to_number(''),
+		decode(	operassoc.parent_entity_id,
+			to_number(''), rel.ownership_percent,
+			to_number(''))) ownership_percent,
+	ttl.treatment_name,
+	cttl.curr_treatment_name,
+	decode(	fettl.entity_type_code,
+		'O', 'Y',
+		'X', 'Y',
+		decode(	rel.cons_relationship_id,
+			'', 'Y',
+			'N')) AS details_icon_displayed,
+	decode(	fettl.entity_type_code,
+		'E', 'N',
+		'O', decode(feb.entity_id, 
+                    operassoc.child_entity_id, 'N',
+                    'Y'),
+		'Y') AS add_entity_icon_displayed,
+	decode(	fettl.entity_type_code,
+		'E', 'N',
+		'C', decode(	rel.cons_relationship_id,
+				'', 'N',
+				'Y'),
+		decode(	operassoc.parent_entity_id,
+			'', 'Y',
+			'N')) AS move_remove_icon_displayed,
+	decode(	fettl.entity_type_code,
+		'E', 'N',
+		'C', decode(	rel.cons_relationship_id,
+				'', decode(	childassoc.child_entity_id,
+						'', 'N',
+						'Y'),
+				'Y'),
+		decode(	operassoc.parent_entity_id,
+			'', 'Y',
+			'N')) AS create_update_icon_displayed,
+	decode(	fettl.entity_type_code,
+		'E', 'N',
+		'C', decode(	rel.cons_relationship_id,
+				'', 'N',
+				'Y'),
+		decode(	operassoc.parent_entity_id,
+			'', 'Y',
+			'N')) AS update_update_icon_displayed,
+	imageattr.entity_image,
+	decode(imageattr.entity_image, '', 'N', 'Y') entity_image_displayed,
+	rel.end_date,
+	decode(rel.cons_relationship_id, :0, 'Y', 'N') blue_dot_displayed,
+	decode(operassoc.parent_entity_id, '', 'Ownership', 'ParentText') ownership_switcher
+FROM	FEM_ENTITIES_B feb,
+	FEM_ENTITIES_TL fetl,
+	FEM_ENTITIES_TL pfetl,
+	GCS_ENTITY_CONS_ATTRS eca,
+	FND_CURRENCIES_TL ccytl,
+	FEM_ENTITIES_ATTR fetea,
+	FEM_DIM_ATTRIBUTES_B fetda,
+	FEM_DIM_ATTR_VERSIONS_B fet_dav,
+	FEM_ENTITY_TYPES_TL fettl,
+	GCS_CONS_RELATIONSHIPS rel,
+	GCS_TREATMENTS_TL ttl,
+	GCS_CURR_TREATMENTS_TL cttl,
+	(SELECT	operea.entity_id AS parent_entity_id,
+		operea.dim_attribute_numeric_member AS child_entity_id
+	 FROM	FEM_ENTITIES_ATTR operea,
+		FEM_DIM_ATTRIBUTES_B operda,
+		FEM_DIM_ATTR_VERSIONS_B oper_dav
+	 WHERE	operda.attribute_varchar_label = 'OPERATING_ENTITY'
+	 AND	operda.attribute_id = operea.attribute_id
+	 AND	oper_dav.attribute_id = operda.attribute_id
+	 AND	oper_dav.default_version_flag = 'Y'
+	 AND	oper_dav.version_id = operea.version_id) operassoc,
+	(SELECT	operea.entity_id AS parent_entity_id,
+		operea.dim_attribute_numeric_member AS child_entity_id
+	 FROM	FEM_ENTITIES_ATTR operea,
+		FEM_DIM_ATTRIBUTES_B operda,
+		FEM_DIM_ATTR_VERSIONS_B oper_dav
+	 WHERE	operda.attribute_varchar_label = 'OPERATING_ENTITY'
+	 AND	operda.attribute_id = operea.attribute_id
+	 AND	oper_dav.attribute_id = operda.attribute_id
+	 AND	oper_dav.default_version_flag = 'Y'
+	 AND	oper_dav.version_id = operea.version_id) childassoc,
+	(SELECT	imageea.entity_id,
+		imageea.varchar_assign_value AS entity_image
+	 FROM	FEM_ENTITIES_ATTR imageea,
+		FEM_DIM_ATTRIBUTES_B imageda,
+		FEM_DIM_ATTR_VERSIONS_B image_dav
+	 WHERE	imageda.attribute_varchar_label = 'IMAGE_NAME'
+	 AND	imageda.attribute_id = imageea.attribute_id
+	 AND	image_dav.attribute_id = imageda.attribute_id
+	 AND	image_dav.default_version_flag = 'Y'
+	 AND	image_dav.version_id = imageea.version_id) imageattr
+WHERE	feb.entity_id = fetl.entity_id
+AND	fetl.language = userenv('LANG')
+AND	eca.entity_id (+)= feb.entity_id
+AND	eca.hierarchy_id (+)= :1
+AND	ccytl.currency_code (+)= eca.currency_code
+AND	ccytl.language (+)= userenv('LANG')
+AND	fetea.entity_id = feb.entity_id
+AND	fetea.attribute_id = fetda.attribute_id
+AND	fetda.attribute_varchar_label = 'ENTITY_TYPE_CODE'
+AND	fet_dav.attribute_id = fetda.attribute_id
+AND	fet_dav.default_version_flag = 'Y'
+AND	fet_dav.version_id = fetea.version_id
+AND	fettl.entity_type_code = fetea.dim_attribute_varchar_member
+AND	fettl.language = userenv('LANG')
+AND	rel.child_entity_id (+)= feb.entity_id
+AND	rel.hierarchy_id (+)= :2
+AND     rel.actual_ownership_flag (+)= 'Y'
+AND	pfetl.entity_id (+)= rel.parent_entity_id
+AND	pfetl.language (+)= userenv('LANG')
+AND	ttl.treatment_id (+)= rel.treatment_id
+AND	ttl.language (+)= userenv('LANG')
+AND	cttl.curr_treatment_id (+)= rel.curr_treatment_id
+AND	cttl.language (+)= userenv('LANG')
+AND	operassoc.child_entity_id (+)= rel.child_entity_id
+AND	operassoc.parent_entity_id (+)= rel.parent_entity_id
+AND	childassoc.parent_entity_id (+)= feb.entity_id
+AND	imageattr.entity_id (+)= feb.entity_id
+AND	(rel.start_date IS NULL OR rel.start_date <= nvl(:3, rel.start_date))
+AND	(rel.end_date IS NULL OR rel.end_date >= nvl(:4, rel.end_date))
+ORDER BY	decode(	operassoc.parent_entity_id,
+			'', decode(	entity_type_code,
+					'O', 2,
+					'C', 3,
+					'E', 4,
+					999),
+			1),
+		entity_name
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENTITY_ID"
+      ColumnType="NUMBER"
+      Expression="ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentEntityId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_ENTITY_ID"
+      ColumnType="NUMBER"
+      Expression="PARENT_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentEntityName"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="PARENT_ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CURRENCY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityTypeName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="ENTITY_TYPE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityTypeCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="90"
+      Type="java.lang.String"
+      AliasName="ENTITY_TYPE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConsRelationshipId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONS_RELATIONSHIP_ID"
+      ColumnType="NUMBER"
+      Expression="CONS_RELATIONSHIP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnershipPercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OWNERSHIP_PERCENT"
+      ColumnType="NUMBER"
+      Expression="OWNERSHIP_PERCENT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TreatmentName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="TREATMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="TREATMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrTreatmentName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="CURR_TREATMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CURR_TREATMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailsIconDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DETAILS_ICON_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="DETAILS_ICON_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddEntityIconDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ADD_ENTITY_ICON_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="ADD_ENTITY_ICON_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MoveRemoveIconDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="MOVE_REMOVE_ICON_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="MOVE_REMOVE_ICON_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreateUpdateIconDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="CREATE_UPDATE_ICON_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="CREATE_UPDATE_ICON_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateUpdateIconDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="UPDATE_UPDATE_ICON_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="UPDATE_UPDATE_ICON_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityImage"
+      IsPersistent="false"
+      Precision="22"
+      Type="java.lang.String"
+      AliasName="ENTITY_IMAGE"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityImageDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ENTITY_IMAGE_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_IMAGE_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BlueDotDisplayed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="BLUE_DOT_DISPLAYED"
+      ColumnType="VARCHAR2"
+      Expression="BLUE_DOT_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnershipSwitcher"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      AliasName="OWNERSHIP_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="OWNERSHIP_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="EntityId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="EntityIdEntitiesVO"
+      ViewLink="oracle.apps.gcs.setup.hierarchy.server.EntityToEntityVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

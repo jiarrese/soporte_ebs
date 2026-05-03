@@ -1,0 +1,766 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoValueSetsVO.xml 120.3.12010000.7 2010/06/15 08:45:43 yjain ship $ -->
+
+<ViewObject
+   Name="EgoValueSetsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ego.extfwk.admin.server.EgoValueSetsVORowImpl"
+   ComponentClass="oracle.apps.ego.extfwk.admin.server.EgoValueSetsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  AllValueSets.VALUE_SET_ID          ,
+        AllValueSets.VALUE_SET_NAME        ,
+        AllValueSets.FORMAT_CODE           ,
+        AllValueSets.FORMAT_MEANING        ,
+        AllValueSets.MAXIMUM_SIZE          ,
+        AllValueSets.DESCRIPTION           ,
+        AllValueSets.LONGLIST_FLAG         ,
+        AllValueSets.LONGLIST_FLAG_MEANING ,
+        AllValueSets.VALIDATION_CODE       ,
+        AllValueSets.VALIDATION_MEANING    ,
+        AllValueSets.MINIMUM_VALUE         ,
+        AllValueSets.MAXIMUM_VALUE         ,
+        AllValueSets.MIN_VAL_DATE          ,
+        AllValueSets.MAX_VAL_DATE          ,
+        AllValueSets.MIN_VAL_DATE_TIME     ,
+        AllValueSets.MAX_VAL_DATE_TIME     ,
+	      
+	
+	
+        CASE
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'X'
+                            AND AllValueSets.MIN_VAL_DATE IS NOT NULL
+                        )
+                THEN 'MinValDate'
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'Y'
+                            AND AllValueSets.MIN_VAL_DATE_TIME IS NOT NULL
+                        )
+                THEN 'MinValDateTime'
+                ELSE 'MinimumValue'
+        END MIN_VAL_SWITCHER,
+        CASE
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'X'
+                            AND AllValueSets.MAX_VAL_DATE IS NOT NULL
+                        )
+                THEN 'MaxValDate'
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'Y'
+                            AND AllValueSets.MAX_VAL_DATE_TIME IS NOT NULL
+                        )
+                THEN 'MaxValDateTime'
+                ELSE 'MaximumValue'
+        END MAX_VAL_SWITCHER              ,
+        AllValueSets.SEEDED_VALUE_SET     ,
+        AllValueSets.VALIDATION_CODE_ADMIN,
+        AllValueSets.PARENT_VALUE_SET_ID  ,
+        AllValueSets.PARENT_VALUE_SET_NAME,
+        CASE
+           WHEN
+           (
+
+            EgoVersionValueSet.version_seq_id IS  NULL
+            ) THEN AllValueSets.CREATE_CHILD_VS_SWITCHER
+            ELSE NULL
+            END   CREATE_CHILD_VS_SWITCHER,
+       -- AllValueSets.CREATE_CHILD_VS_SWITCHER,
+        lockinfo.LOCK_ID,
+        lockinfo.LOCKING_PARTY_ID,
+        lockinfo.LOCK_FLAG,
+        lockinfo.OBJECT_NAME,
+        lockinfo.PK1_VALUE,
+        lockinfo.party_name,
+        CASE
+WHEN
+Max(version_seq_id) = 0
+THEN
+(SELECT message_text
+                           FROM   fnd_new_messages
+                           WHERE  application_id =
+                                  (SELECT application_id
+                                  FROM   fnd_application
+                                  WHERE  application_short_name = 'EGO'
+                                  )
+                              AND message_name  = 'EGO_VALUE_SET_DRAFT_TEXT'
+                              AND language_code = USERENV('LANG'))
+ELSE
+To_Char( Max(version_seq_id))
+
+END VERSION_SEQ_ID ,
+          CASE
+                WHEN
+                        (
+                                EgoVersionValueSet.VERSION_SEQ_ID IS NOT NULL
+                        )
+                THEN DECODE (DECODE(lockinfo.LOCK_FLAG,'U','Unlock','Lock'),'Lock', (DECODE(lockinfo.LOCKING_PARTY_ID ,FND_GLOBAL.Party_Id,'UnLock', 'isLocked')),'notLocked')
+        END LOCK_STATUS    ,
+     
+        lockinfo.c_date    ,
+           CASE
+        WHEN
+            EgoVersionValueSet.VERSION_SEQ_ID IS NOT NULL
+THEN
+'Yes'
+ELSE
+null
+END Enable_Versioning    
+
+FROM
+        (
+                SELECT  EgoValueSetEO.VALUE_SET_ID   ,
+                        EgoValueSetEO.VALUE_SET_NAME ,
+                        EgoValueSetEO.FORMAT_CODE    ,
+                        EgoValueSetEO.FORMAT_MEANING ,
+                        EgoValueSetEO.MAXIMUM_SIZE   ,
+                        EgoValueSetEO.DESCRIPTION    ,
+                        EgoValueSetEO.LONGLIST_FLAG  ,
+                        EgoValueSetEO.LONGLIST_FLAG_MEANING 
+                       
+                        --                      , EgoValueSetEO.VALIDATION_CODE
+                        --                      , EgoValueSetEO.VALIDATION_MEANING
+                        ,
+                        CASE
+                                WHEN
+                                        (
+                                                EgoValueSetEO.PARENT_VALUE_SET_ID IS NOT NULL
+                                        )
+                                THEN ParentValueSet.VALIDATION_CODE
+                                ELSE EgoValueSetEO.VALIDATION_CODE
+                        END VALIDATION_CODE ,
+                        CASE
+                                WHEN
+                                        (
+                                                EgoValueSetEO.PARENT_VALUE_SET_ID IS NOT NULL
+                                        )
+                                THEN ParentValueSet.VALIDATION_MEANING
+                                ELSE EgoValueSetEO.VALIDATION_MEANING
+                        END VALIDATION_MEANING      ,
+                        EgoValueSetEO.MINIMUM_VALUE ,
+                        EgoValueSetEO.MAXIMUM_VALUE ,
+                        CASE
+                                WHEN
+                                        (
+                                                (
+                                                        EgoValueSetEO.FORMAT_CODE = 'X'
+                                                )
+                                            AND EgoValueSetEO.MINIMUM_VALUE IS NOT NULL
+                                            AND INSTR(UPPER(EgoValueSetEO.MINIMUM_VALUE), '$SYSDATE$') = 0
+                                        )
+                                THEN TO_DATE(SUBSTR(EgoValueSetEO.MINIMUM_VALUE, 1, 19), 'SYYYY-MM-DD HH24:MI:SS')
+                                ELSE NULL
+                        END MIN_VAL_DATE,
+                        CASE
+                                WHEN
+                                        (
+                                                (
+                                                        EgoValueSetEO.FORMAT_CODE = 'X'
+                                                )
+                                            AND EgoValueSetEO.MAXIMUM_VALUE IS NOT NULL
+                                            AND INSTR(UPPER(EgoValueSetEO.MAXIMUM_VALUE), '$SYSDATE$') = 0
+                                        )
+                                THEN TO_DATE(SUBSTR(EgoValueSetEO.MAXIMUM_VALUE, 1, 19), 'SYYYY-MM-DD HH24:MI:SS')
+                                ELSE NULL
+                        END MAX_VAL_DATE,
+                        CASE
+                                WHEN
+                                        (
+                                                (
+                                                        EgoValueSetEO.FORMAT_CODE = 'Y'
+                                                )
+                                            AND EgoValueSetEO.MINIMUM_VALUE IS NOT NULL
+                                            AND INSTR(UPPER(EgoValueSetEO.MINIMUM_VALUE), '$SYSDATE$') = 0
+                                        )
+                                THEN TO_DATE(SUBSTR(EgoValueSetEO.MINIMUM_VALUE, 1, 19), 'SYYYY-MM-DD HH24:MI:SS')
+                                ELSE NULL
+                        END MIN_VAL_DATE_TIME,
+                        CASE
+                                WHEN
+                                        (
+                                                (
+                                                        EgoValueSetEO.FORMAT_CODE = 'Y'
+                                                )
+                                            AND EgoValueSetEO.MAXIMUM_VALUE IS NOT NULL
+                                            AND INSTR(UPPER(EgoValueSetEO.MAXIMUM_VALUE), '$SYSDATE$') = 0
+                                        )
+                                THEN TO_DATE(SUBSTR(EgoValueSetEO.MAXIMUM_VALUE, 1, 19), 'SYYYY-MM-DD HH24:MI:SS')
+                                ELSE NULL
+                        END MAX_VAL_DATE_TIME                                                                                                   ,
+                        DECODE( EGO_EXT_FWK_PUB.is_vs_editable(EgoValueSetEO.VALUE_SET_ID) , 'T' , 'UserDefinedVS','SeededVS' ) SEEDED_VALUE_SET,
+                        EgoValueSetEO.VALIDATION_CODE_ADMIN                                                                                     ,
+                        EgoValueSetEO.PARENT_VALUE_SET_ID AS PARENT_VALUE_SET_ID                                                                ,
+                        ParentValueSet.VALUE_SET_NAME     AS PARENT_VALUE_SET_NAME                                                              ,
+                        CASE
+                                WHEN EgoValueSetEO.VALIDATION_CODE IN ('I', 'X')
+                                THEN DECODE(EgoValueSetEO.PARENT_VALUE_SET_ID, NULL, 'CreateChildValueSetEnabled')
+                        END AS CREATE_CHILD_VS_SWITCHER
+
+                FROM    EGO_VALUE_SETS_V EgoValueSetEO,
+                        EGO_VALUE_SETS_V ParentValueSet
+
+                          
+                WHERE   EgoValueSetEO.PARENT_VALUE_SET_ID = ParentValueSet.VALUE_SET_ID(+)
+        )
+        AllValueSets,
+        EGO_FLEX_VALUESET_VERSION_B EgoVersionValueSet,
+         
+       ( SELECT lk.LAST_UPDATE_DATE c_date,lk.LOCK_ID,
+         lk.LOCKING_PARTY_ID,
+         LK.LOCK_FLAG,PK1_VALUE,OBJECT_NAME,PARTY.PARTY_NAME party_name
+       
+  FROM EGO_OBJECT_LOCK LK ,HZ_PARTIES party 
+ -- WHERE LK.PK1_VALUE=1025104  
+    WHERE LK.OBJECT_NAME='EGO_VALUE_SET'
+
+     AND (LK.lock_id,PK1_VALUE) IN
+    (
+      SELECT Max(lock_id),PK1_VALUE
+          FROM  EGO_OBJECT_LOCK
+            WHERE OBJECT_NAME='EGO_VALUE_SET'
+            GROUP BY PK1_VALUE 
+           
+     )     
+         
+    AND LK.LOCKING_PARTY_ID=party.PARTY_ID    )
+ lockinfo 
+
+        WHERE  AllValueSets.VALUE_SET_ID = EgoVersionValueSet.FLEX_VALUE_SET_ID(+)
+           AND AllValueSets.VALUE_SET_ID = lockinfo.pk1_value(+)
+
+       GROUP BY
+        
+        AllValueSets.VALUE_SET_ID          ,
+        AllValueSets.VALUE_SET_NAME        ,
+        AllValueSets.FORMAT_CODE           ,
+        AllValueSets.FORMAT_MEANING        ,
+        AllValueSets.MAXIMUM_SIZE          ,
+        AllValueSets.DESCRIPTION           ,
+        AllValueSets.LONGLIST_FLAG         ,
+        AllValueSets.LONGLIST_FLAG_MEANING ,
+        AllValueSets.VALIDATION_CODE       ,
+        AllValueSets.VALIDATION_MEANING    ,
+        AllValueSets.MINIMUM_VALUE         ,
+        AllValueSets.MAXIMUM_VALUE         ,
+        AllValueSets.MIN_VAL_DATE          ,
+        AllValueSets.MAX_VAL_DATE          ,
+        AllValueSets.MIN_VAL_DATE_TIME     ,
+        AllValueSets.MAX_VAL_DATE_TIME     ,
+        CASE
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'X'
+                            AND AllValueSets.MIN_VAL_DATE IS NOT NULL
+                        )
+                THEN 'MinValDate'
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'Y'
+                            AND AllValueSets.MIN_VAL_DATE_TIME IS NOT NULL
+                        )
+                THEN 'MinValDateTime'
+                ELSE 'MinimumValue'
+        END ,
+        CASE
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'X'
+                            AND AllValueSets.MAX_VAL_DATE IS NOT NULL
+                        )
+                THEN 'MaxValDate'
+                WHEN
+                        (
+                                AllValueSets.FORMAT_CODE = 'Y'
+                            AND AllValueSets.MAX_VAL_DATE_TIME IS NOT NULL
+                        )
+                THEN 'MaxValDateTime'
+                ELSE 'MaximumValue'
+        END               ,
+        AllValueSets.SEEDED_VALUE_SET     ,
+        AllValueSets.VALIDATION_CODE_ADMIN,
+        AllValueSets.PARENT_VALUE_SET_ID  ,
+        AllValueSets.PARENT_VALUE_SET_NAME,
+
+       -- AllValueSets.CREATE_CHILD_VS_SWITCHER,
+    
+         CASE
+           WHEN
+           (
+
+            EgoVersionValueSet.version_seq_id IS  NULL
+            ) THEN AllValueSets.CREATE_CHILD_VS_SWITCHER
+            ELSE NULL
+            END   ,
+
+        lockinfo.LOCK_ID,
+        lockinfo.LOCKING_PARTY_ID,
+        lockinfo.LOCK_FLAG,
+        lockinfo.OBJECT_NAME,
+        lockinfo.PK1_VALUE,
+        lockinfo.party_name  ,
+          CASE
+                WHEN
+                        (
+                                EgoVersionValueSet.VERSION_SEQ_ID IS NOT NULL
+                        )
+                THEN DECODE (DECODE(lockinfo.LOCK_FLAG,'U','Unlock','Lock'),'Lock', (DECODE(lockinfo.LOCKING_PARTY_ID ,FND_GLOBAL.Party_Id,'UnLock', 'isLocked')),'notLocked')
+        END     ,
+       lockinfo.c_date  ,
+           CASE
+        WHEN
+            EgoVersionValueSet.VERSION_SEQ_ID IS NOT NULL
+THEN
+'Yes'
+ELSE
+NULL   
+END
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="EgoValueSetEO"
+      Entity="oracle.apps.ego.extfwk.admin.server.EgoValueSetEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="ValueSetId"
+      IsNotNull="true"
+      EntityAttrName="ValueSetId"
+      EntityUsage="EgoValueSetEO"
+      AliasName="VALUE_SET_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValueSetName"
+      IsNotNull="true"
+      EntityAttrName="ValueSetName"
+      EntityUsage="EgoValueSetEO"
+      AliasName="VALUE_SET_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormatCode"
+      IsNotNull="true"
+      EntityAttrName="FormatCode"
+      EntityUsage="EgoValueSetEO"
+      AliasName="FORMAT_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormatMeaning"
+      EntityAttrName="FormatMeaning"
+      EntityUsage="EgoValueSetEO"
+      AliasName="FORMAT_MEANING" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaximumSize"
+      IsNotNull="true"
+      EntityAttrName="MaximumSize"
+      EntityUsage="EgoValueSetEO"
+      AliasName="MAXIMUM_SIZE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      EntityAttrName="Description"
+      EntityUsage="EgoValueSetEO"
+      AliasName="DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LonglistFlag"
+      IsNotNull="true"
+      EntityAttrName="LonglistFlag"
+      EntityUsage="EgoValueSetEO"
+      AliasName="LONGLIST_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LonglistFlagMeaning"
+      EntityAttrName="LonglistFlagMeaning"
+      EntityUsage="EgoValueSetEO"
+      AliasName="LONGLIST_FLAG_MEANING" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValidationCode"
+      IsNotNull="true"
+      EntityAttrName="ValidationCode"
+      EntityUsage="EgoValueSetEO"
+      AliasName="VALIDATION_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValidationMeaning"
+      EntityAttrName="ValidationMeaning"
+      EntityUsage="EgoValueSetEO"
+      AliasName="VALIDATION_MEANING" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinimumValue"
+      EntityAttrName="MinimumValue"
+      EntityUsage="EgoValueSetEO"
+      AliasName="MINIMUM_VALUE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaximumValue"
+      EntityAttrName="MaximumValue"
+      EntityUsage="EgoValueSetEO"
+      AliasName="MAXIMUM_VALUE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinValDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="MIN_VAL_DATE"
+      Expression="MIN_VAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaxValDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="MAX_VAL_DATE"
+      Expression="MAX_VAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinValDateTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="MIN_VAL_DATE_TIME"
+      Expression="MIN_VAL_DATE_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaxValDateTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="MAX_VAL_DATE_TIME"
+      Expression="MAX_VAL_DATE_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinValSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MIN_VAL_SWITCHER"
+      Expression="MIN_VAL_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaxValSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAX_VAL_SWITCHER"
+      Expression="MAX_VAL_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SeededValueSet"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SEEDED_VALUE_SET"
+      Expression="SeededValueSet"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValidationCodeAdmin"
+      EntityAttrName="ValidationCodeAdmin"
+      EntityUsage="EgoValueSetEO"
+      AliasName="VALIDATION_CODE_ADMIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentValueSetId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARENT_VALUE_SET_ID"
+      Expression="PARENT_VALUE_SET_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentValueSetName"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_VALUE_SET_NAME"
+      Expression="PARENT_VALUE_SET_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreateChildVsSwitcher"
+      IsPersistent="false"
+      Precision="26"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREATE_CHILD_VS_SWITCHER"
+      Expression="CREATE_CHILD_VS_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="26" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockId"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOCK_ID"
+      Expression="LOCK_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockingPartyId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOCKING_PARTY_ID"
+      Expression="LOCKING_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCK_FLAG"
+      Expression="LOCK_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OBJECT_NAME"
+      Expression="OBJECT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pk1Value"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PK1_VALUE"
+      Expression="PK1_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersionSeqId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="varchar2"
+      AliasName="VERSION_seq_ID"
+      Expression="VERSION_seq_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockStatus"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCK_STATUS"
+      Expression="LOCK_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedOn1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="C_DATE"
+      Expression="C_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnableVersioning1"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENABLE_VERSIONING"
+      Expression="ENABLE_VERSIONING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersionNumber"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="varchar2"
+      AliasName="VERSION_seq_ID"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrueValidationMeaning"
+      IsSelected="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRUE_VALIDATION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="dispMinimumValue"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="dispMaximumValue"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LonglistFlagT"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersioningEnabled"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedByName"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisableRow"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DisableRow"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selected"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CASellOMSummaryExpVO.xml 120.12 2006/04/16 14:01 muteshev noship $ -->
+
+<ViewObject
+   Name="CASellOMSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="SSC_BY_ATTRIB" Value ="ClauseKeyword,ClauseType,ClauseTitle,ClauseNumber,TemplateId" />
+      <Property Name ="SSC_BY_ATTRIB_LIST" Value ="OKC_CA_SSC_BY_ATTRIB_SELL" />
+   </Properties>
+   <SQLQuery><![CDATA[
+--[]insert into okc_ca_documents_gt(
+--[]  srch_id,
+--[]  search_type,
+--[]  article_id,
+--[]  article_version_id,
+--[]  article_org_id,
+--[]  article_title,
+--[]  article_type,
+--[]  article_standard_yn,
+--[]  article_version_number,
+--[]  article_adoption_type,
+--[]  article_org_name,
+--[]  std_article_title,
+--[]  std_article_version_number,
+--[]  object_version_number,
+--[]  contract_id,
+--[]  contract_number,
+--[]  contract_type,
+--[]  contract_org_name,
+--[]  customer_supplier,
+--[]  contract_status,
+--[]  contract_name_title,
+--[]  transaction_date,
+--[]  contract_type_code,
+--[]  contract_version_num
+--[])
+select
+   :DocSearchId srch_id,
+   '_s_om' search_type,
+   article_id,
+   article_version_id,
+   article_org_id,
+   article_title,
+   article_type,
+   article_standard_yn,
+   article_version_number,
+   article_adoption_type,
+   article_org_name,
+   std_article_title,
+   std_article_version_number,
+   1 object_version_number,
+   contract_id,
+   contract_number,
+   okc_ca_util_pvt.doc_type(contract_type),
+   contract_org_name,
+   customer_supplier,
+   contract_status,
+   contract_name_title,
+   transaction_date,
+   contract_type contract_type_code,
+   contract_version_num
+from
+(select
+   gt.article_id,
+   gt.article_version_id,
+   article_org_id,
+   article_title,
+   article_type,
+   article_standard_yn,
+   article_version_number,
+   article_adoption_type,
+   std_article_title,
+   std_article_version_number,
+   article_org_name,
+   document_id,
+   document_type
+from
+   okc_ca_art_versions_gt gt,
+(
+select
+ sav_sae_id article_id,
+ article_version_id,
+ d.document_id,
+ d.document_type
+from okc_k_articles_b d,
+okc_template_usages t
+where article_version_id is not null
+and nvl(d.amendment_operation_code,' ') <> 'DELETED'
+and nvl(d.summary_amend_operation_code,' ') <> 'DELETED'
+-- {Intent#S}
+and d.document_type in ('B','O','QUOTE')   -- [ContractType#S_ALL_SELL]
+and d.document_type in ('B','O')           -- [ContractType#SA_ORDER_MGMT]
+and d.document_type in ('QUOTE')           -- [ContractType#SA_QUOTING]
+and d.document_type in ('B')               -- [ContractType#B]
+and d.document_type in ('O')               -- [ContractType#O]
+-- {} Intent#S
+-- {Intent#B}
+and d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD','AUCTION','RFI','RFQ') -- [ContractType#B_ALL_BUY]
+and d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')                       -- [ContractType#BA_PURCHASING]
+and d.document_type in ('AUCTION','RFI','RFQ')                                          -- [ContractType#BA_SOURCING]
+and d.document_type in ('PA_BLANKET')                                                   -- [ContractType#PA_BLANKET]
+and d.document_type in ('PA_CONTRACT')                                                  -- [ContractType#PA_CONTRACT]
+and d.document_type in ('PO_STANDARD')                                                  -- [ContractType#PO_STANDARD]
+and d.document_type in ('AUCTION')                                                      -- [ContractType#AUCTION]
+and d.document_type in ('RFI')                                                          -- [ContractType#RFI]
+and d.document_type in ('RFQ')                                                          -- [ContractType#RFQ]
+-- {} Intent#B
+and t.document_id = d.document_id
+and t.document_type = d.document_type
+and decode(contract_source_code,
+'STRUCTURED', 'Y',
+'ATTACHED', enable_reporting_flag,
+'N') = 'Y'
+and template_id = :TemplateId -- [TemplateId]
+) u
+where gt.article_id = u.article_id
+and   gt.article_version_id = u.article_version_id
+and   gt.article_srch_id = :ArticleSrchId
+-- {ClauseUsage=A}
+and   gt.article_standard_yn = 'Y'    -- [ClauseUsage=N]
+and   gt.article_standard_yn = 'N'    -- [ClauseUsage=S]
+-- {} ClauseUsage=A
+) articles,
+(select
+    h.order_number contract_number,
+    o.name contract_org_name,
+    z.party_name customer_supplier,
+    l.meaning contract_status,
+    null contract_sub_type,
+    h.sales_document_name contract_name_title,
+    e.start_date_active transaction_date,
+    h.header_id contract_id,
+    h.org_id,
+    'B' contract_type,
+    h.version_number contract_version_num
+from
+  oe_blanket_headers_all h,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o,
+  oe_lookups l,
+  hz_parties z,
+  oe_blanket_headers_ext e,
+  hz_cust_accounts c
+where h.org_id = o.organization_id
+and   h.flow_status_code = l.lookup_code
+and   l.lookup_type = 'FLOW_STATUS'
+and   h.sold_to_org_id = c.cust_account_id(+)   -- [CustomerId#]
+and   h.sold_to_org_id = c.cust_account_id      -- [CustomerId]
+and   c.party_id = z.party_id(+)                -- [PartyId#]
+and   c.party_id = z.party_id                   -- [PartyId]
+and   h.order_number = e.order_number
+and   h.org_id = :OrgId                   -- [OrgId]
+and   h.sold_to_org_id = :CustomerId      -- [CustomerId]
+and   c.party_id = :PartyId               -- [PartyId]
+and   c.account_number = :AccountNumber   -- [AccountNumber]
+and   h.flow_status_code = :StatusCode    -- [StatusCode]
+-- {TemplateId}
+and exists  (select  1
+   from   okc_template_usages t
+   where  t.document_id = h.header_id
+   and    t.document_type = 'B'
+   and    t.template_id = :TemplateId)
+-- {} TemplateId
+-- {OrderTypeName}
+and exists  ( select 1                                   -- []
+   from                                                  -- []
+      oe_transaction_types_all a,                        -- []
+      oe_transaction_types_tl t                          -- []
+   where t.transaction_type_id = h.order_type_id         -- []
+   and   t.language = USERENV('LANG')                    -- []
+   and   a.transaction_type_id = t.transaction_type_id   -- []
+   and   a.sales_document_type_code = 'B'                -- []
+   and   upper(t.name) like :OrderTypeName$)             -- []
+-- {} OrderTypeName
+and  h.order_type_id = :OrderTypeId       -- [OrderTypeId]  []
+union all
+select
+    h.order_number contract_number,
+    o.name contract_org_name,
+    z.party_name customer_supplier,
+    l.meaning contract_status,
+    tt.name contract_sub_type,
+    null contract_name_title,
+    h.ordered_date transaction_date,
+    h.header_id contract_id,
+    h.org_id,
+    'O' contract_type,
+    h.version_number contract_version_num
+from 
+   oe_order_headers_all h,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o,
+   hz_parties z,
+   oe_lookups l,
+   oe_transaction_types_tl tt,
+   hz_cust_accounts c
+where h.org_id = o.organization_id
+and   h.flow_status_code = l.lookup_code
+and   l.lookup_type = 'FLOW_STATUS'
+and   h.order_type_id = tt.transaction_type_id 
+and   tt.language = userenv('LANG')
+and   h.sold_to_org_id = c.cust_account_id(+)   -- [CustomerId#]
+and   h.sold_to_org_id = c.cust_account_id      -- [CustomerId]
+and   c.party_id = z.party_id(+)                -- [PartyId#]
+and   c.party_id = z.party_id                   -- [PartyId]
+and   h.org_id = :OrgId                         -- [OrgId]
+and   h.flow_status_code = :StatusCode          -- [StatusCode]
+-- {TemplateId}
+and   exists   (select 1
+   from  okc_template_usages t
+   where t.document_id = h.header_id
+   and   t.document_type ='O'
+   and   t.template_id = :TemplateId)
+-- {} TemplateId
+and   h.sold_to_org_id = :CustomerId            -- [CustomerId]
+and   c.party_id = :PartyId                     -- [PartyId]
+and   c.account_number = :AccountNumber         -- [AccountNumber]
+-- {OrderTypeName}
+and exists  ( select 1                                   -- []
+   from                                                  -- []
+      oe_transaction_types_all a,                        -- []
+      oe_transaction_types_tl t                          -- []
+   where t.transaction_type_id = h.order_type_id         -- []
+   and   t.language = USERENV('LANG')                    -- []
+   and   a.transaction_type_id = t.transaction_type_id   -- []
+   and   a.sales_document_type_code = 'O'                -- []
+   and   upper(t.name) like :OrderTypeName$)             -- []
+-- {} OrderTypeName
+and   h.order_type_id = :OrderTypeId      -- [OrderTypeId]  []
+) documents
+where documents.contract_id = articles.document_id
+and   documents.contract_type = articles.document_type
+and   documents.org_id = articles.article_org_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SearchType"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="SearchType"
+      ColumnType="VARCHAR2"
+      Expression="SearchType"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

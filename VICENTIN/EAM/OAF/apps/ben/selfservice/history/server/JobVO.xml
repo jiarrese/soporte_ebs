@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: JobVO.xml 120.3 2006/03/30 23:03 ddeb noship $-->
+
+<ViewObject
+   Name="JobVO"
+   OrderBy="sort_column desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.history.server.JobVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+/* Historical Transactions CWB */
+SELECT
+        to_char(asg.effective_start_date)       effective_date,
+        jobsTl.name                               job_name,
+        grdTl.name                                grade_name,
+        posTl.name                              position_name,
+        grp.group_name                          group_name,
+        lkp.meaning                             change_reason,
+        to_char(asg.effective_start_date, 'rrrr/mm/dd')
+        					sort_column
+FROM   
+        per_all_assignments_f                   asg,
+        per_all_assignments_f                   prior_asg,
+        per_jobs_tl                             jobsTl,
+        per_jobs                                jobs,
+        hr_all_positions_f_tl                   posTl,
+        per_positions                           pos,
+        per_grades_tl                           grdTl,
+        per_grades                              grd,   
+        pay_people_groups                       grp,
+        hr_lookups                              lkp
+WHERE  
+        /* Bind Assignment Id */    
+        asg.assignment_id                     = :1
+    AND asg.job_id                            = jobs.job_id (+)
+    AND asg.job_id                            = jobsTl.job_id (+)
+    AND asg.effective_start_date  BETWEEN     jobs.date_from (+)
+                                  AND nvl(jobs.date_to(+),
+                                          asg.effective_start_date)
+    AND jobsTl.language (+)                    = userenv('LANG')                                                  
+    AND asg.grade_id                           = grd.grade_id (+)
+    AND asg.grade_id                           = grdTl.grade_id (+)
+    AND asg.effective_start_date  BETWEEN     jobs.date_from(+)
+                                  AND nvl(jobs.date_to(+),
+                                          asg.effective_start_date) 
+   AND grdTl.language (+)                      = userenv('LANG')                                                  
+   AND asg.position_id                         = pos.position_id(+)
+   AND asg.position_id                         = posTl.position_id(+)
+   AND asg.effective_start_date  BETWEEN    pos.date_effective (+)
+                                  AND nvl(pos.date_end (+) ,
+                                          asg.effective_start_date)
+   AND posTl.language (+)                        = userenv('LANG')                                                                                            
+   AND asg.people_group_id                   = grp.people_group_id(+)
+   AND asg.effective_start_date  BETWEEN    nvl(grp.start_date_active (+) ,
+                                                asg.effective_start_date)
+                                  AND nvl(grp.end_date_active(+),
+                                          asg.effective_start_date)   
+ /* Get the prior assignment to check if job or grade changed */
+    AND prior_asg.assignment_id(+)            = asg.assignment_id
+ /* Removed outer join*/
+    AND prior_asg.effective_start_date        = nvl((select
+                                                  max(asg2.effective_start_date)
+                                              from per_all_assignments_f asg2
+                                              where asg.assignment_id =
+                                                             asg2.assignment_id
+                                              AND asg2.effective_start_date <
+                                                  asg.effective_start_date)
+                                          ,asg.effective_start_date)
+ /* This will prevent duplicates, and the date check will preserve the earliest
+ record */                                             
+   AND (nvl(prior_asg.job_id,-1)           <> nvl(asg.job_id,-1)
+     OR nvl(prior_asg.grade_id,-1)         <> nvl(asg.grade_id,-1) 
+     OR nvl(prior_asg.position_id,-1)      <> nvl(asg.position_id,-1) 
+     OR nvl(prior_asg.people_group_id ,-1) <> nvl(asg.people_group_id,-1) 
+     OR prior_asg.effective_start_date =  asg.effective_start_date)
+ /*get the lookup meaning*/ 
+   AND lkp.application_id(+)                 = 800
+   AND lkp.lookup_type(+)                    = 'EMP_ASSIGN_REASON'
+   AND lkp.lookup_code(+)                    = asg.change_reason
+UNION
+/* Pending Transactions - Holds good for CWB only*/
+SELECT  
+        :2                                      effective_date,
+        jobs.name                               job_name, 
+        grd.name                                grade_name, 
+        pos.name                                position_name, 
+        grp.group_name                          group_name, 
+        lkp.meaning                             change_reason, 
+        :3                                      sort_column
+FROM    
+       ben_per_in_ler                           pil,
+       ben_cwb_pl_dsgn                          dsgn,
+       per_jobs_tl                              jobs,
+       hr_all_positions_f_tl                    pos,
+       per_grades_tl                            grd,
+       pay_people_groups                        grp,
+       ben_transaction                          txn,
+       hr_lookups                               lkp
+WHERE
+       /* Bind Assignment Id */     
+       pil.assignment_id                       = :4
+   AND pil.per_in_ler_stat_cd                  = 'STRTD'
+   and pil.group_pl_id                         = dsgn.pl_id
+   and pil.lf_evt_ocrd_dt                      = dsgn.lf_evt_ocrd_dt
+   and dsgn.oipl_id                            = -1
+   AND txn.transaction_id                      = pil.assignment_id
+   AND transaction_type                        = 'CWBASG'||
+                                                  to_char(dsgn.asg_updt_eff_date, 'yyyy/mm/dd')
+   AND jobs.job_id(+)                          = to_number(txn.attribute5)
+   AND jobs.language (+)                       = userenv('LANG')        
+   AND pos.position_id(+)                      = to_number(txn.attribute6)
+   AND pos.language (+)                        = userenv('LANG')        
+   AND grd.grade_id(+)                         = to_number(txn.attribute7)
+   AND grd.language (+)                        = userenv('LANG')        
+   AND grp.people_group_id(+)                  = to_number(txn.attribute8)
+   AND lkp.application_id(+)                   = 800
+   AND lkp.lookup_type(+)                      = 'EMP_ASSIGN_REASON'
+   AND lkp.lookup_code(+)                      = txn.attribute3
+   AND txn.attribute5 is not null
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EFFECTIVE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      AliasName="JOB_NAME"
+      ColumnType="VARCHAR2"
+      Expression="JOB_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradeName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="GRADE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="GRADE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="POSITION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="POSITION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="GROUP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeReason"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CHANGE_REASON"
+      ColumnType="VARCHAR2"
+      Expression="CHANGE_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SortColumn"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SORT_COLUMN"
+      ColumnType="VARCHAR2"
+      Expression="SORT_COLUMN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

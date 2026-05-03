@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InputTablesByKPIVO.xml 120.3 2005/12/06 16:36:45 calaw noship $ -->
+
+<ViewObject
+   Name="InputTablesByKPIVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.bsc.pmd.opt.server.InputTablesByKPIVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT TABLE_NAME SOURCE_TABLE_NAME,
+       (
+         SELECT MEANING
+         FROM   BSC_LOOKUPS
+         WHERE  LOOKUP_TYPE='BSC_UI_COMMON'
+         AND    LOOKUP_CODE='FACT_INTERFACE_TABLE'
+       ) INPUT_TABLE_TYPE,
+       'obj_enabled' OBJECTIVE_FLAG,
+       'dep_enabled' DEPEND_FLAG,
+       'ren_enabled' RENAME_FLAG
+FROM   BSC_DB_TABLES
+WHERE  TABLE_TYPE = 0
+AND    TABLE_NAME IN
+(
+  SELECT SOURCE_TABLE_NAME
+  FROM BSC_DB_TABLES_RELS
+  CONNECT BY TABLE_NAME = PRIOR SOURCE_TABLE_NAME
+  START WITH
+  (
+    TABLE_NAME LIKE 'BSC\_S%\_'||TO_CHAR(:1)||'\_%' ESCAPE '\' AND
+    (
+      SOURCE_TABLE_NAME LIKE 'BSC\_B%' ESCAPE '\' OR
+      SOURCE_TABLE_NAME LIKE 'BSC\_T%' ESCAPE '\'
+    )
+  )
+)
+UNION
+SELECT TABLE_NAME SOURCE_TABLE_NAME,
+       (
+         SELECT MEANING
+         FROM   BSC_LOOKUPS
+         WHERE  LOOKUP_TYPE='BSC_UI_COMMON'
+         AND    LOOKUP_CODE='FACT_INTERFACE_TABLE'
+       ) INPUT_TABLE_TYPE,
+       'obj_enabled' OBJECTIVE_FLAG,
+       'dep_enabled' DEPEND_FLAG,
+       'ren_enabled' RENAME_FLAG
+FROM   BSC_DB_TABLES
+WHERE  TABLE_TYPE = 0
+AND NOT EXISTS
+(
+  SELECT 1
+  FROM BSC_DB_TABLES_RELS
+  WHERE TABLE_NAME LIKE 'BSC\_S%\_'||TO_CHAR(:2)||'\_%' ESCAPE '\'
+)
+AND TABLE_NAME IN
+(
+  SELECT SOURCE_TABLE_NAME
+  FROM BSC_DB_TABLES_RELS
+  CONNECT BY TABLE_NAME = PRIOR SOURCE_TABLE_NAME
+  START WITH
+  (
+    TABLE_NAME LIKE 'BSC\_S%' ESCAPE '\' AND
+    (
+      SOURCE_TABLE_NAME LIKE 'BSC\_B%' ESCAPE '\' OR
+      SOURCE_TABLE_NAME LIKE 'BSC\_T%' ESCAPE '\'
+    ) AND
+    EXISTS
+    (
+      SELECT 1
+      FROM   BSC_KPIS_B
+      WHERE  INDICATOR = :3
+      AND    TO_CHAR(NVL(SOURCE_INDICATOR, INDICATOR)) =
+             SUBSTR(TABLE_NAME,
+                    INSTR(TABLE_NAME,'_',1,2)+1,
+                    INSTR(TABLE_NAME,'_',1,3)-INSTR(TABLE_NAME,'_',1,2)-1)
+    )
+  )
+)
+UNION
+SELECT SOURCE_TABLE_NAME,
+       (
+         SELECT MEANING
+         FROM   BSC_LOOKUPS
+         WHERE  LOOKUP_TYPE='BSC_UI_COMMON'
+         AND    LOOKUP_CODE='DIMENSION_INTERFACE_TABLE'
+       ) INPUT_TABLE_TYPE,
+       'obj_enabled' OBJECTIVE_FLAG,
+       'dep_enabled' DEPEND_FLAG,
+       'ren_disabled' RENAME_FLAG
+FROM   BSC_DB_TABLES_RELS
+WHERE  TABLE_NAME LIKE 'BSC\_D\_%' ESCAPE '\'
+AND    TABLE_NAME IN
+       (
+         SELECT LEVEL_TABLE_NAME
+         FROM   BSC_KPI_DIM_LEVELS_B
+         WHERE  INDICATOR = :4
+       )
+UNION
+SELECT DISTINCT d.SOURCE_TABLE_NAME, 
+       (
+         SELECT MEANING
+         FROM   BSC_LOOKUPS
+         WHERE  LOOKUP_TYPE='BSC_UI_COMMON'
+         AND    LOOKUP_CODE='DIMENSION_INTERFACE_TABLE'
+       ) INPUT_TABLE_TYPE,
+       'obj_enabled' OBJECTIVE_FLAG,
+       'dep_enabled' DEPEND_FLAG,
+       'ren_disabled' RENAME_FLAG
+FROM   BSC_DB_TABLES_RELS d, 
+       BSC_KPI_DIM_LEVELS_VL k, 
+       BSC_KPI_DIM_LEVELS_B b,
+       BSC_SYS_DIM_LEVEL_RELS p, 
+       BSC_SYS_DIM_LEVELS_VL r 
+WHERE  k.INDICATOR = :5
+AND    k.INDICATOR = b.INDICATOR
+AND    b.TABLE_RELATION IS NOT NULL
+AND    p.RELATION_TYPE = 2 
+AND    d.TABLE_NAME = p.RELATION_COL 
+AND    r.DIM_LEVEL_ID = p.DIM_LEVEL_ID 
+AND    r.SHORT_NAME = k.LEVEL_SHORTNAME
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SourceTableName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SOURCE_TABLE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SOURCE_TABLE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InputTableType"
+      IsPersistent="false"
+      Precision="200"
+      Type="java.lang.String"
+      AliasName="INPUT_TABLE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="INPUT_TABLE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectiveFlag"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="OBJECTIVE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="OBJECTIVE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DependFlag"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="DEPEND_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DEPEND_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenameFlag"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="RENAME_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="RENAME_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

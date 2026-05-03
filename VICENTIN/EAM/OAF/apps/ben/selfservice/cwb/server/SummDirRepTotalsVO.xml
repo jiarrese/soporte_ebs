@@ -1,0 +1,562 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SummDirRepTotalsVO.xml 120.4.12010000.1 2008/07/29 05:56:25 appldev ship $ -->
+
+<ViewObject
+   Name="SummDirRepTotalsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.server.SummDirRepTotalsVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.server.SummDirRepTotalsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select  Smry.Grp_Ler_Id                                       Grp_Ler_Id,
+        Smry.Grp_Pl_Id                                        Grp_Pl_Id,
+        Smry.Grp_Oipl_Id                                      Grp_Oipl_Id,
+        Smry.Elig_Emp                                         Elig_Emp,
+        Smry.Emp_Recv                                         Emp_Recv,
+        decode(Smry.Elig_Emp, 0, null,
+               round((Smry.Emp_Recv/
+                      Smry.Elig_Emp) * 100, 4))               Pct_Emp_Recv,
+        Smry.Elig_Sal                                         Elig_Sal,
+        Smry.Elig_Sal * :1                                    Elig_Sal_In_Pfd_Uom,
+        decode(Seq, 0, Smry.Bdgt, 1, Smry.Bdgt, 0)            Act_Mgr_Dist_Bdgt,
+        decode(Seq, 0, Smry.Rsrv, 1, Smry.Rsrv, 0)            Act_Mgr_Rsrv,
+        decode(Seq, 1, Smry.ActMgrBdgt, Smry.Bdgt)            Budget,
+        decode(Seq, 1, Smry.ActMgrBdgt, Smry.Bdgt) * Xchg_rt  Budget_In_Pfd_Uom,
+        decode(Smry.Elig_Sal, 0, null,
+               round((decode(Seq, 1, 
+                             Smry.ActMgrBdgt, 
+                             Smry.Bdgt) /
+                     Smry.Elig_Sal) * 100, 4))                Pct_Of_Bdgt,
+        Smry.Tot_Alct                                         Tot_Alct,
+        Smry.Tot_Alct * Xchg_rt                               Tot_Alct_In_Pfd_Uom,
+        Smry.Pl_Uom                                           Pl_Uom,
+        Smry.Pfd_Uom                                          Pfd_Uom,
+        decode(Smry.Elig_Sal, 0, null,
+               round((Smry.Tot_Alct/
+                      Smry.Elig_Sal) * 100, 4))               Pct_Of_Sal,
+        (decode(Seq, 1, 
+                Smry.ActMgrBdgt, 
+                Smry.Bdgt) - 
+            nvl(Smry.Tot_Alct, 0))                            Available,
+        (decode(Seq, 1, 
+                Smry.ActMgrBdgt, 
+                Smry.Bdgt) - 
+            nvl(Smry.Tot_Alct, 0)) * Xchg_rt                  Available_In_Pfd_Uom,
+        decode(Smry.Emp_Recv, 0, null,
+               round((Smry.Tot_Alct/
+                      Smry.Emp_Recv), 2))                     Avg_Alct,
+        decode(Smry.Emp_Recv, 0, null,
+               round((Smry.Tot_Alct/
+                      Smry.Emp_Recv), 2)) * Xchg_rt           Avg_Alct_In_Pfd_Uom,
+     'OraDataText'                                            CssClass,
+        Smry.stat_sal                                         Stat_sal,
+        Smry.other_comp                                       Other_comp,
+        Smry.total_comp                                       Total_comp,
+        Smry.rec_val                                          Rec_val,
+        Smry.misc_val1                                        Misc_val1,
+        Smry.misc_val2                                        Misc_val2,
+        Smry.misc_val3                                        Misc_val3,
+        'Y'                                                   display_attr
+  From  (select  decode(max(Hrchy.lvl_num),
+                        0, 1 , 2)                                          Seq,
+                 Summ.group_per_in_ler_id                             Grp_Ler_Id,
+                 max(Summ.group_pl_id)                                     Grp_Pl_Id,
+                 max(Summ.group_oipl_id)                                   Grp_Oipl_Id,
+                 nvl(max(Nnmntry.meaning), :2)                             Pl_Uom,
+                 nvl(max(Nnmntry.meaning), :3)                             Pfd_Uom,
+                 decode(max(Pl.Uom), null, :4, 1)                          Xchg_rt,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.elig_count_direct),
+                            sum(Summ.elig_count_all))                      Elig_Emp,
+                 decode(max(Hrchy.lvl_num), 0,
+                            sum(Summ.emp_recv_count_direct),
+                            sum(Summ.emp_recv_count_all))                  Emp_Recv,
+                 decode(max(Hrchy.lvl_num), 0,
+                            sum(Summ.elig_sal_val_direct),
+                            sum(Summ.elig_sal_val_all))                    Elig_Sal,
+                 decode(max(Hrchy.lvl_num), 0,
+                            sum(Summ.ws_val_direct),
+                            sum(Summ.ws_val_all))                          Tot_Alct,
+                 nvl(decode(max(Hrchy.lvl_num), 0,
+                           (decode(max(GrpPl.Prsrv_Cd), 'P', 
+                                   sum(Summ.elig_sal_val_direct)/100, 1) *
+                            max(grp.ws_bdgt_iss_val))), 0)                 ActMgrBdgt,
+                 nvl(decode(max(Grp.dist_bdgt_iss_val), null,
+                           (nvl(sum(Summ.ws_bdgt_iss_val_all), 0) +
+                               (decode(max(GrpPl.Prsrv_Cd), 'P', 
+                                   nvl(sum(Summ.elig_sal_val_direct), 0)/100, 1) * 
+                                   nvl(max(grp.ws_bdgt_iss_val),0))),
+                           (decode(max(GrpPl.Prsrv_Cd), 'P', 
+                                   sum(Summ.elig_sal_val_all)/100, 1) *
+                             max(grp.dist_bdgt_iss_val))), 0)              Bdgt,
+                 nvl(max(grp.rsrv_val), 0)                                 Rsrv,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.STAT_SAL_VAL_DIRECT),
+                            sum(Summ.STAT_SAL_VAL_ALL))                    stat_sal,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.OTH_COMP_VAL_DIRECT),
+                            sum(Summ.OTH_COMP_VAL_ALL))                    other_comp,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.TOT_COMP_VAL_DIRECT),
+                            sum(Summ.TOT_COMP_VAL_ALL))                    total_comp,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.REC_VAL_DIRECT),
+                            sum(Summ.REC_VAL_ALL))                         rec_val,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.MISC1_VAL_DIRECT),
+                            sum(Summ.MISC1_VAL_ALL))                       misc_val1,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.MISC2_VAL_DIRECT),
+                            sum(Summ.MISC2_VAL_ALL))                       misc_val2,
+                 decode(max(Hrchy.lvl_num), 0, 
+                            sum(Summ.MISC3_VAL_DIRECT),
+                            sum(Summ.MISC3_VAL_ALL))                       misc_val3
+                          
+           from  ben_cwb_summary         Summ,
+                 ben_cwb_person_groups   Grp,
+                 ben_cwb_group_hrchy     Hrchy,
+                 hr_lookups              Nnmntry,
+                 (Select  max(group_pl_id)      Pl_Id, 
+                          max(group_oipl_id)    Oipl_Id, 
+                          max(lf_evt_ocrd_dt)   Lf_Evt_Dt, 
+                        --  max(prsrv_bdgt_cd)    Prsrv_Cd, 
+                          max(ws_nnmntry_uom)   Uom
+                    from  ben_cwb_pl_dsgn  
+                   where  group_pl_id = :5
+                     and  group_oipl_id = :6
+                     and  lf_evt_ocrd_dt = :7
+                     and  actual_flag = 'Y'
+                     and  nvl(opt_hidden_flag, 'N') = 'N') Pl ,
+		   (Select max(prsrv_bdgt_cd)    Prsrv_Cd 
+                    from  ben_cwb_pl_dsgn  
+                   where  group_pl_id = :8
+                     and  group_oipl_id = :9
+                     and  lf_evt_ocrd_dt = :10
+					 and  group_pl_id = pl_id
+                     and  nvl(opt_hidden_flag, 'N') = 'N') GrpPl 
+  where Hrchy.mgr_per_in_ler_id = :11
+            and  Hrchy.lvl_num <= 1
+            and  Summ.group_per_in_ler_id = Hrchy.emp_per_in_ler_id
+            and  Summ.group_pl_id = Pl.Pl_Id
+            and  Summ.group_oipl_id = Pl.Oipl_Id
+            and  Summ.lf_evt_ocrd_dt = Pl.Lf_Evt_Dt
+            and  Grp.group_per_in_ler_id = Summ.group_per_in_ler_id
+            and  Grp.group_pl_id = Summ.group_pl_id
+            and  Grp.group_oipl_id = Summ.group_oipl_id
+            and  Grp.lf_evt_ocrd_dt = Summ.lf_evt_ocrd_dt
+            and  Nnmntry.lookup_code (+) = Pl.Uom
+            and  Nnmntry.lookup_type (+) = 'BEN_NNMNTRY_UOM'    
+        group by  Summ.group_per_in_ler_id
+        )   Smry
+        ,ben_cwb_person_info People        
+Where  People.group_per_in_ler_id = Smry.Grp_Ler_Id
+Order by Seq, Smry.Grp_Ler_Id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="GrpLerId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRP_LER_ID"
+      ColumnType="VARCHAR2"
+      Expression="GRP_LER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrpPlId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRP_PL_ID"
+      ColumnType="VARCHAR2"
+      Expression="GRP_PL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrpOiplId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRP_OIPL_ID"
+      ColumnType="VARCHAR2"
+      Expression="GRP_OIPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligEmp"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_EMP"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_EMP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpRecv"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EMP_RECV"
+      ColumnType="VARCHAR2"
+      Expression="EMP_RECV"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctEmpRecv"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="PCT_EMP_RECV"
+      ColumnType="VARCHAR2"
+      Expression="PCT_EMP_RECV"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSal"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_SAL"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSalInPfdUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_SAL_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_SAL_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActMgrDistBdgt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACT_MGR_DIST_BDGT"
+      ColumnType="VARCHAR2"
+      Expression="ACT_MGR_DIST_BDGT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActMgrRsrv"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACT_MGR_RSRV"
+      ColumnType="VARCHAR2"
+      Expression="ACT_MGR_RSRV"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Budget"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetInPfdUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUDGET_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="BUDGET_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctOfBdgt"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="PCT_OF_BDGT"
+      ColumnType="VARCHAR2"
+      Expression="PCT_OF_BDGT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotAlct"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOT_ALCT"
+      ColumnType="VARCHAR2"
+      Expression="TOT_ALCT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotAlctInPfdUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOT_ALCT_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="TOT_ALCT_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlUom"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PL_UOM"
+      ColumnType="VARCHAR2"
+      Expression="PL_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PfdUom"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="PFD_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctOfSal"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="PCT_OF_SAL"
+      ColumnType="VARCHAR2"
+      Expression="PCT_OF_SAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Available"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVAILABLE"
+      ColumnType="VARCHAR2"
+      Expression="AVAILABLE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPfdUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVAILABLE_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="AVAILABLE_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgAlct"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="AVG_ALCT"
+      ColumnType="VARCHAR2"
+      Expression="AVG_ALCT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgAlctInPfdUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVG_ALCT_IN_PFD_UOM"
+      ColumnType="VARCHAR2"
+      Expression="AVG_ALCT_IN_PFD_UOM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cssclass"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="CSSCLASS"
+      ColumnType="VARCHAR2"
+      Expression="CSSCLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatSal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STAT_SAL"
+      ColumnType="VARCHAR2"
+      Expression="STAT_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OtherComp"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OTHER_COMP"
+      ColumnType="VARCHAR2"
+      Expression="OTHER_COMP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalComp"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_COMP"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_COMP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecVal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REC_VAL"
+      ColumnType="VARCHAR2"
+      Expression="REC_VAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MiscVal1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISC_VAL1"
+      ColumnType="VARCHAR2"
+      Expression="MISC_VAL1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MiscVal2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISC_VAL2"
+      ColumnType="VARCHAR2"
+      Expression="MISC_VAL2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MiscVal3"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISC_VAL3"
+      ColumnType="VARCHAR2"
+      Expression="MISC_VAL3"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayAttr"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DISPLAY_ATTR"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_ATTR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

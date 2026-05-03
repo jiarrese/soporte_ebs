@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CategoriesContentItemsLOVVO.xml 120.5 2006/03/31 07:21:11 sharma ship $-->
+
+<ViewObject
+   Name="CategoriesContentItemsLOVVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ibc.lov.server.CategoriesContentItemsLOVVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+CIV.content_item_id citem_id,
+CIV.content_item_name item_name,
+CIV.description,
+decode(ci.owner_resource_type,'USER',(select user_name from fnd_user where user_id=ci.owner_resource_id),(select resource_name from JTF_RS_ALL_RESOURCES_VL where resource_id=ci.owner_resource_id and resource_type=ci.owner_resource_type)) user_name, 
+CIV.last_update_date,
+DN.directory_path,
+CIV.start_date,
+CIV.end_date,
+CIV.VERSION_NUMBER LiveVersion, 
+CIV.citem_version_id citem_ver_id,
+CIV.version_number version, 
+CI.live_citem_version_id live_citem_ver_id,
+CI.content_type_code ctype_code,
+CT.content_type_name ctype_name,
+CI.BASE_LANGUAGE CITEM_BASE_LANGUAGE,
+DECODE(CIV.CITEM_VERSION_STATUS,'APPROVED',userenv('LANG'),CI.BASE_LANGUAGE) LANGUAGE,
+CIV.CITEM_VERSION_STATUS VERSION_STATUS,
+CI.DIRECTORY_NODE_ID DIR_NODE_ID,
+CI.CONTENT_ITEM_STATUS ITEM_STATUS
+From 
+IBC_CONTENT_ITEMS CI,
+IBC_CITEM_VERSIONS_vl CIV,
+IBC_DIRECTORY_NODES_B DN,
+IBC_CONTENT_TYPES_TL CT
+WHERE 
+CI.LIVE_CITEM_VERSION_ID = CIV.CITEM_VERSION_ID  
+AND CI.CONTENT_ITEM_ID = CIV.CONTENT_ITEM_ID
+and CI.content_item_status = 'APPROVED'
+and CI.DIRECTORY_NODE_ID = DN.DIRECTORY_NODE_ID
+and CI.content_type_code = CT.content_type_code
+and NVL(DN.HIDDEN_FLAG,'N') != 'Y'
+and exists(select permission_code, content_item_id, directory_node_id, user_id,  SECURITY_FLAG from (SELECT IG.permission_code , CI.content_item_id ,  
+CI.directory_node_id , NVL ( IG.grantee_user_id , FND_GLOBAL.user_id ) user_id, 'Y' 
+SECURITY_FLAG 
+FROM ibc_object_grant_groups OGG , 
+     ibc_content_items CI , 
+     fnd_objects GRANTED_AT , 
+     ibc_grants IG , 
+     fnd_objects GRANTED_TO 
+WHERE OGG.object_id = GRANTED_AT.object_id 
+  AND GRANTED_AT.OBJ_NAME = 'IBC_DIRECTORY_NODE' 
+  AND OGG.grant_group_id+0 = IG.grant_group_id 
+  AND CI.directory_node_id = OGG.instance_pk1_value 
+  AND ( OGG.inherited_flag = 'N' 
+     OR IG.cascade_flag = 'T' ) 
+  AND OGG.inheritance_type <> 'HIDDEN-FOLDER' 
+  AND IG.action = 'ALLOW' 
+  AND IG.object_id = GRANTED_TO.object_id 
+  AND GRANTED_TO.OBJ_NAME = 'IBC_CONTENT_ITEM' 
+  AND IG.grantee_resource_id IS NULL 
+  AND NOT EXISTS ( SELECT 'x' 
+              FROM ibc_grants a1 
+              WHERE a1.grant_group_id = IG.grant_group_id 
+                AND a1.object_id = IG.object_id 
+                AND a1.permission_code = IG.permission_code 
+                AND a1.action = 'RESTRICT' 
+                AND DECODE ( a1.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 
+              'GROUP' , 2 , DECODE ( a1.grantee_user_id , NULL , 3 , 1 ) ) < DECODE ( 
+              IG.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 'GROUP' , 2 , 
+              DECODE ( IG.grantee_user_id , NULL , 3 , 1 ) ) 
+                AND ( ( grantee_user_id IS NULL 
+                AND grantee_resource_id IS NULL ) 
+                   OR ( IBC_UTILITIES_PVT.Check_Current_User ( grantee_user_id , grantee_resource_id 
+              , grantee_resource_type , null ) = 'TRUE' ) ) ) 
+UNION ALL 
+SELECT IG.permission_code , CI.content_item_id ,  
+CI.directory_node_id , RSEXTN.user_id , 'Y' SECURITY_FLAG 
+FROM ibc_object_grant_groups OGG , 
+     ibc_content_items CI , 
+     fnd_objects GRANTED_AT , 
+     ibc_grants IG , 
+     fnd_objects GRANTED_TO , 
+     jtf_rs_groups_denorm RSGROUP , 
+     jtf_rs_group_members RSMEMBER , 
+     jtf_rs_resource_extns RSEXTN 
+WHERE OGG.object_id = GRANTED_AT.object_id 
+  AND GRANTED_AT.OBJ_NAME = 'IBC_DIRECTORY_NODE' 
+  AND OGG.grant_group_id+0 = IG.grant_group_id 
+  AND CI.directory_node_id = OGG.instance_pk1_value 
+  AND ( OGG.inherited_flag = 'N' 
+     OR IG.cascade_flag = 'T' ) 
+  AND OGG.inheritance_type <> 'HIDDEN-FOLDER' 
+  AND IG.action = 'ALLOW' 
+  AND IG.object_id = GRANTED_TO.object_id 
+  AND GRANTED_TO.OBJ_NAME = 'IBC_CONTENT_ITEM' 
+  AND IG.grantee_user_id IS NULL 
+  AND IG.grantee_resource_id IS NOT NULL 
+  AND IG.grantee_resource_type = 'RS_GROUP' 
+  AND IG.grantee_resource_id = RSGROUP.parent_group_id 
+  AND RSGROUP.group_id = RSMEMBER.group_id 
+  AND RSMEMBER.delete_flag = 'N' 
+  AND RSEXTN.resource_id = RSMEMBER.resource_id 
+  AND NOT EXISTS ( SELECT 'x' 
+              FROM ibc_grants a1 
+              WHERE a1.grant_group_id = IG.grant_group_id 
+                AND a1.object_id = IG.object_id 
+                AND a1.permission_code = IG.permission_code 
+                AND a1.action = 'RESTRICT' 
+                AND DECODE ( a1.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 
+              'GROUP' , 2 , DECODE ( a1.grantee_user_id , NULL , 3 , 1 ) ) < DECODE ( 
+              IG.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 'GROUP' , 2 , 
+              DECODE ( IG.grantee_user_id , NULL , 3 , 1 ) ) 
+                AND ( ( grantee_user_id IS NULL 
+                AND grantee_resource_id IS NULL ) 
+                   OR ( IBC_UTILITIES_PVT.Check_Current_User ( grantee_user_id , grantee_resource_id 
+              , grantee_resource_type , null ) = 'TRUE' ) ) ) 
+UNION ALL 
+SELECT IG.permission_code , CI.content_item_id , 
+CI.directory_node_id , FND_GLOBAL.user_id , 'Y' SECURITY_FLAG 
+FROM ibc_object_grant_groups OGG , 
+     ibc_content_items CI , 
+     fnd_objects GRANTED_AT , 
+     ibc_grants IG , 
+     fnd_objects GRANTED_TO 
+WHERE OGG.object_id = GRANTED_AT.object_id 
+  AND GRANTED_AT.OBJ_NAME = 'IBC_DIRECTORY_NODE' 
+  AND OGG.grant_group_id+0 = IG.grant_group_id 
+  AND CI.directory_node_id = OGG.instance_pk1_value 
+  AND ( OGG.inherited_flag = 'N' 
+     OR IG.cascade_flag = 'T' ) 
+  AND OGG.inheritance_type <> 'HIDDEN-FOLDER' 
+  AND IG.action = 'ALLOW' 
+  AND IG.object_id = GRANTED_TO.object_id 
+  AND GRANTED_TO.OBJ_NAME = 'IBC_CONTENT_ITEM' 
+  AND IG.grantee_user_id IS NULL 
+  AND IG.grantee_resource_id = FND_GLOBAL.resp_id 
+  AND IG.grantee_resource_type = 'RESPONSIBILITY' 
+  AND NOT EXISTS ( SELECT 'x' 
+              FROM ibc_grants a1 
+              WHERE a1.grant_group_id = IG.grant_group_id 
+                AND a1.object_id = IG.object_id 
+                AND a1.permission_code = IG.permission_code 
+                AND a1.action = 'RESTRICT' 
+                AND DECODE ( a1.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 
+              'GROUP' , 2 , DECODE ( a1.grantee_user_id , NULL , 3 , 1 ) ) < DECODE ( 
+              IG.grantee_resource_type , 'RESPONSIBILITY' , 2 , 'RS_GROUP' , 2 , 'GROUP' , 2 , 
+              DECODE ( IG.grantee_user_id , NULL , 3 , 1 ) ) 
+                AND ( ( grantee_user_id IS NULL 
+                AND grantee_resource_id IS NULL ) 
+                   OR ( IBC_UTILITIES_PVT.Check_Current_User ( grantee_user_id , grantee_resource_id 
+              , grantee_resource_type , null ) = 'TRUE' ) ) ) 
+UNION ALL 
+SELECT 'ALL_ALLOWED' , CI.content_item_id , 
+CI.directory_node_id , FND_GLOBAL.USER_ID , 'Y' SECURITY_FLAG 
+FROM ibc_content_items CI , 
+     ibc_directory_nodes_b dirnodes 
+WHERE CI.directory_node_id = dirnodes.directory_node_id 
+  AND dirnodes.hidden_flag IN ( 'Y' , 'T' ) 
+UNION ALL 
+SELECT 'ALL_ALLOWED' , CI.content_item_id , 
+CI.directory_node_id , FND_GLOBAL.USER_ID , 'N' SECURITY_FLAG 
+FROM ibc_content_items CI ) CPV
+where CPV.content_item_id = CI.content_item_id AND
+CPV.directory_node_id = CI.Directory_node_id AND
+CPV.permission_code IN ('CITEM_READ','ALL_ALLOWED') AND
+CPV.user_id = :0 AND
+CPV.security_flag = :1)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CitemId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CITEM_ID"
+      ColumnType="VARCHAR2"
+      Expression="CITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="USER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirectoryPath"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DIRECTORY_PATH"
+      ColumnType="VARCHAR2"
+      Expression="DIRECTORY_PATH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Liveversion"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LIVEVERSION"
+      ColumnType="VARCHAR2"
+      Expression="LIVEVERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CitemVerId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CITEM_VER_ID"
+      ColumnType="VARCHAR2"
+      Expression="CITEM_VER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Version"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VERSION"
+      ColumnType="VARCHAR2"
+      Expression="VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LiveCitemVerId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LIVE_CITEM_VER_ID"
+      ColumnType="VARCHAR2"
+      Expression="LIVE_CITEM_VER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtypeCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="CTYPE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CTYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtypeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CTYPE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CTYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CitemBaseLanguage"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="4"
+      Type="java.lang.String"
+      AliasName="CITEM_BASE_LANGUAGE"
+      ColumnType="VARCHAR2"
+      Expression="CITEM_BASE_LANGUAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Language"
+      IsPersistent="false"
+      Precision="52"
+      Type="java.lang.String"
+      AliasName="LANGUAGE"
+      ColumnType="VARCHAR2"
+      Expression="LANGUAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="52" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersionStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="VERSION_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="VERSION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirNodeId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DIR_NODE_ID"
+      ColumnType="VARCHAR2"
+      Expression="DIR_NODE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ITEM_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,346 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoSendMessageSearchedItemsVO.xml 120.5 2007/07/18 05:05:06 nshariff noship $ -->
+
+<ViewObject
+   Name="EgoSendMessageSearchedItemsVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ego.item.itemimport.server.EgoSendMessageSearchedItemsVORowImpl"
+   ComponentClass="oracle.apps.ego.item.itemimport.server.EgoSendMessageSearchedItemsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  EVENT_ROW_ID,
+        MESSAGE_ID,
+        CLN_ID,
+        IMPORT_BATCH_ID,
+        SOURCE_SYSTEM_ID,
+        SOURCE_SYSTEM_REFERENCE,
+        ( SELECT  flv.MEANING
+          FROM    FND_LOOKUP_VALUES flv
+          WHERE
+                flv.LANGUAGE = USERENV('LANG')
+          AND   flv.ENABLED_FLAG = 'Y'
+          AND   ( ( flv.END_DATE_ACTIVE IS NULL ) OR ( flv.END_DATE_ACTIVE > SYSDATE ) )
+          AND   flv.LOOKUP_CODE = LAST_SYNCHRONIZATION_STATUS
+          AND   flv.LOOKUP_TYPE = 'EGO_ORCH_CIC_MESSAGE_TYPE'
+        ) LAST_SYNCHRONIZATION_STATUS,
+        BUNDLE_ID,
+        PROCESS_FLAG,
+        TOP_ITEM_FLAG,
+        ( SELECT  flv.MEANING
+          FROM    FND_LOOKUP_VALUES flv
+          WHERE
+                flv.LANGUAGE = USERENV('LANG')
+          AND   flv.ENABLED_FLAG = 'Y'
+          AND   ( ( flv.END_DATE_ACTIVE IS NULL ) OR ( flv.END_DATE_ACTIVE > SYSDATE ) )
+          AND   flv.LOOKUP_CODE = ITEM_STATE
+          AND   flv.LOOKUP_TYPE = 'EGO_IMPORT_ITEM_STATE' ) ITEM_STATE,
+        ITEM_DESCRIPTION,
+        ( SELECT  flv.MEANING
+          FROM    FND_LOOKUP_VALUES flv
+          WHERE
+                flv.LANGUAGE = USERENV('LANG')
+          AND   flv.ENABLED_FLAG = 'Y'
+          AND   ( ( flv.END_DATE_ACTIVE IS NULL ) OR ( flv.END_DATE_ACTIVE > SYSDATE ) )
+          AND   flv.LOOKUP_CODE = LAST_STATUS
+          AND   flv.LOOKUP_TYPE = 'EGO_ORCH_STATUS_CODE'
+        ) LAST_STATUS,
+        ( SELECT  flv.MEANING
+          FROM    FND_LOOKUP_VALUES flv
+          WHERE
+                flv.LANGUAGE = USERENV('LANG')
+          AND   flv.ENABLED_FLAG = 'Y'
+          AND   ( ( flv.END_DATE_ACTIVE IS NULL ) OR ( flv.END_DATE_ACTIVE > SYSDATE ) )
+          AND   flv.LOOKUP_CODE = LAST_CORRECTIVE_ACTION
+          AND   flv.LOOKUP_TYPE = 'EGO_ORCH_CORR_ACTION_CODE'
+        ) LAST_CORRECTIVE_ACTION,
+        LAST_ADDITIONAL_COMMENTS,
+        ITEM_STATE ITEM_STATE_CODE,
+        LAST_SYNCHRONIZATION_STATUS DISPOSITION_CODE
+FROM
+  ( SELECT  GtinUCCnetEventEO.EVENT_ROW_ID,
+            GtinUCCnetEventEO.MESSAGE_ID,
+            GtinUCCnetEventEO.CLN_ID CLN_ID,
+            GtinUCCnetEventEO.IMPORT_BATCH_ID,
+            GtinUCCnetEventEO.SOURCE_SYSTEM_ID,
+            GtinUCCnetEventEO.SOURCE_SYSTEM_REFERENCE SOURCE_SYSTEM_REFERENCE,
+            Max( GtinUCCnetEventEO.DISPOSITION_CODE ) LAST_SYNCHRONIZATION_STATUS,
+            msii.BUNDLE_ID BUNDLE_ID,
+            Max( msii.PROCESS_FLAG ) PROCESS_FLAG,
+            Max( msii.TOP_ITEM_FLAG ) TOP_ITEM_FLAG,
+            CASE
+              WHEN ( Max( msii.PROCESS_FLAG ) IN ( 3, 7 ) ) 
+              THEN 'IMPORTED'
+              WHEN ( Max( msii.CONFIRM_STATUS ) IN ( 'CC','CCR','CCN','CFC','CM','CMR','CMN','CFM','FMR','CN','CNR','CNN','FK' ) )
+              THEN 'CONFIRMED'
+              WHEN ( Max( msii.CONFIRM_STATUS ) IN ( 'UN','US','UM','UFN','UFS','UFM' ) )
+              THEN 'UNCONFIRMED'
+              WHEN ( Max( msii.CONFIRM_STATUS ) IN ( 'EX','FEX' ) )
+              THEN 'EXCLUDED'
+              WHEN ( Max( msii.CONFIRM_STATUS ) IN ( 'IGN','FIG' ) )
+              THEN 'IGNORED'
+            END ITEM_STATE,
+            Max( msii.SOURCE_SYSTEM_REFERENCE_DESC ) ITEM_DESCRIPTION,
+            Max( euaci.CODE ) KEEP ( DENSE_RANK LAST ORDER BY euaci.LAST_UPDATE_DATE NULLS FIRST ) LAST_STATUS,
+            Max( euaci.ACTION_NEEDED ) KEEP ( DENSE_RANK LAST ORDER BY euaci.LAST_UPDATE_DATE NULLS FIRST ) LAST_CORRECTIVE_ACTION,
+            Max( euaci.DESCRIPTION ) KEEP ( DENSE_RANK LAST ORDER BY euaci.LAST_UPDATE_DATE NULLS FIRST ) LAST_ADDITIONAL_COMMENTS,
+            Max( msii.CONFIRM_STATUS ) CONFIRM_STATUS
+    FROM
+            MTL_SYSTEM_ITEMS_INTERFACE msii,
+            EGO_UCCNET_ADD_CIC_INFO euaci,
+            EGO_UCCNET_EVENTS GtinUCCnetEventEO
+    WHERE
+            msii.SET_PROCESS_ID = GtinUCCnetEventEO.IMPORT_BATCH_ID
+    -- AND     msii.MESSAGE_ID = GtinUCCnetEventEO.MESSAGE_ID
+    AND     msii.BUNDLE_ID = GtinUCCnetEventEO.CLN_ID
+    AND     msii.SOURCE_SYSTEM_ID = GtinUCCnetEventEO.SOURCE_SYSTEM_ID
+    AND     msii.SOURCE_SYSTEM_REFERENCE = GtinUCCnetEventEO.SOURCE_SYSTEM_REFERENCE
+    AND     euaci.CLN_ID (+) = GtinUCCnetEventEO.CLN_ID
+    AND     euaci.SOURCE_SYSTEM_ID (+) = GtinUCCnetEventEO.SOURCE_SYSTEM_ID
+    AND     euaci.SOURCE_SYSTEM_REFERENCE (+) = GtinUCCnetEventEO.SOURCE_SYSTEM_REFERENCE
+    AND     msii.PROCESS_FLAG IN ( 0, 1, 3, 7 )
+    -- AND     GtinUCCnetEventEO.IMPORT_BATCH_ID = :1 -- commented due to OA bug 6008432
+    GROUP BY  GtinUCCnetEventEO.EVENT_ROW_ID,
+              GtinUCCnetEventEO.MESSAGE_ID,
+              GtinUCCnetEventEO.CLN_ID,
+              GtinUCCnetEventEO.IMPORT_BATCH_ID,
+              GtinUCCnetEventEO.SOURCE_SYSTEM_ID,
+              GtinUCCnetEventEO.SOURCE_SYSTEM_REFERENCE,
+              msii.BUNDLE_ID )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EventRowId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EVENT_ROW_ID"
+      Expression="EVENT_ROW_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageId"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE_ID"
+      Expression="MESSAGE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ClnId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CLN_ID"
+      Expression="CLN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportBatchId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="IMPORT_BATCH_ID"
+      Expression="IMPORT_BATCH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SOURCE_SYSTEM_ID"
+      Expression="SOURCE_SYSTEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemReference"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_REFERENCE"
+      Expression="SOURCE_SYSTEM_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastSynchronizationStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_SYNCHRONIZATION_STATUS"
+      Expression="LAST_SYNCHRONIZATION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BundleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BUNDLE_ID"
+      Expression="BUNDLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessFlag"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROCESS_FLAG"
+      Expression="PROCESS_FLAG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopItemFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOP_ITEM_FLAG"
+      Expression="TOP_ITEM_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemState"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_STATE"
+      Expression="ITEM_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_STATUS"
+      Expression="LAST_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastCorrectiveAction"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_CORRECTIVE_ACTION"
+      Expression="LAST_CORRECTIVE_ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastAdditionalComments"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_ADDITIONAL_COMMENTS"
+      Expression="LAST_ADDITIONAL_COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemStateCode"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_STATE_CODE"
+      Expression="ITEM_STATE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispositionCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPOSITION_CODE"
+      Expression="DISPOSITION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Select"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

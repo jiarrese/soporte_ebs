@@ -1,0 +1,358 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ItemInstancesVO.xml 120.0.12010000.2 2010/05/07 10:00:40 subhat noship $ -->
+
+<ViewObject
+   Name="ItemInstancesVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.recall.search.server.ItemInstancesVORowImpl"
+   ComponentClass="oracle.apps.csd.recall.search.server.ItemInstancesVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select cii.instance_id,
+          cii.instance_number,
+          cii.inventory_item_id,
+          cii.inventory_revision,
+          cii.lot_number,
+          cii.serial_number,
+          cii.owner_party_id,
+          cii.owner_party_account_id,
+          msi.concatenated_segments ItemName,
+	  msi.description,
+          hp.party_name,
+          null vendor_name, 
+          cr.creation_date,
+          (select max(ct1.creation_date)
+              from csi_transactions ct1, csi_item_instances_h cih1,csi_txn_types ctt              
+              where cih1.instance_id = cii.instance_id
+              and    cih1.transaction_id = ct1.transaction_id
+              and    ct1.transaction_type_id = ctt.transaction_type_id
+              and   ctt.source_transaction_type = 'OM_SHIPMENT'
+              ) sold_date,
+	   'N' SelectFlag,
+           jrgtl.group_name,
+	   to_number('1') RecallPhase
+from  csi_item_instances cii,
+         csi_item_instances_h cih,
+         mtl_system_items_kfv msi,
+         mtl_material_transactions mmt,
+         csi_transactions ct,
+         hz_parties hp,
+         csd_repairs cr,
+         jtf_rs_groups_tl jrgtl
+where cii.instance_id = cih.instance_id
+          and cii.inventory_item_id = msi.inventory_item_id
+          and cii.instance_id not in ( select /*+ hash_aj */            crl.instance_id from                       csd_recall_lines crl, csd_recall_headers_b crh 
+where crh.recall_number = :1                               			and crh.recall_id = crl.recall_id )
+          and msi.organization_id = fnd_profile.value('CSD_DEF_REP_INV_ORG')
+          and cih.creation_date = (select min(creation_date) from csi_item_instances_h                                                  where instance_id = cih.instance_id)
+          and cih.transaction_id = ct.transaction_id
+          --and ct.inv_material_transaction_id is not null
+          and ct.inv_material_transaction_id = mmt.transaction_id(+)
+          and mmt.rcv_transaction_id is null   
+          and cii.owner_party_id = hp.party_id
+          and cii.instance_id = cr.customer_product_id(+)
+          and cii.inventory_item_id = cr.inventory_item_id(+)
+          and nvl(cr.creation_date,sysdate) = nvl((select max(creation_date) from csd_repairs                           where customer_product_id = cr.customer_product_id), sysdate)
+          and nvl(cr.owning_organization_id,-1) = jrgtl.group_id
+          and jrgtl.language = userenv('lang')
+union all
+
+select cii.instance_id,
+          cii.instance_number,
+          cii.inventory_item_id,
+          cii.inventory_revision,
+          cii.lot_number,
+          cii.serial_number,
+          cii.owner_party_id,
+          cii.owner_party_account_id,
+          msi.concatenated_segments ItemName,
+	  msi.description,
+          hp.party_name,
+          sup.vendor_name,
+          cr.creation_date,
+          (select max(ct1.creation_date)
+              from csi_transactions ct1, csi_item_instances_h cih1,csi_txn_types ctt              
+              where cih1.instance_id = cii.instance_id
+              and    cih1.transaction_id = ct1.transaction_id
+              and    ct1.transaction_type_id = ctt.transaction_type_id
+              and   ctt.source_transaction_type = 'OM_SHIPMENT'
+              ) sold_date,
+	   'N' SelectFlag,
+           jrgtl.group_name,
+	   to_number('1') RecallPhase
+from  csi_item_instances cii,
+         csi_item_instances_h cih,
+         mtl_system_items_kfv msi,
+         rcv_transactions rt,
+         mtl_material_transactions mmt,
+         csi_transactions ct,
+         ap_suppliers sup,
+         hz_parties hp,
+         csd_repairs cr,
+         jtf_rs_groups_tl jrgtl
+where cii.instance_id = cih.instance_id
+          and cii.inventory_item_id = msi.inventory_item_id
+          and cii.instance_id not in ( select /*+ hash_aj */            crl.instance_id from                       csd_recall_lines crl, csd_recall_headers_b crh 
+where crh.recall_number = :2                               			and crh.recall_id = crl.recall_id )
+          and msi.organization_id = fnd_profile.value('CSD_DEF_REP_INV_ORG')
+          and cih.creation_date = (select min(creation_date) from csi_item_instances_h
+                                                  where instance_id = cih.instance_id)
+          and cih.transaction_id = ct.transaction_id
+          and ct.inv_material_transaction_id = mmt.transaction_id
+          and rt.transaction_id = mmt.rcv_transaction_id
+          and rt.vendor_id = sup.vendor_id
+          and cii.owner_party_id = hp.party_id
+          and cii.instance_id = cr.customer_product_id(+)
+          and cii.inventory_item_id = cr.inventory_item_id(+)
+	  and nvl(cr.creation_date,sysdate) = nvl((select max(creation_date) from csd_repairs                           where customer_product_id = cr.customer_product_id), sysdate)
+          and nvl(cr.owning_organization_id,-1) = jrgtl.group_id
+          and jrgtl.language = userenv('lang')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_NUMBER"
+      Expression="INSTANCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_REVISION"
+      Expression="INVENTORY_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT_NUMBER"
+      Expression="LOT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SerialNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERIAL_NUMBER"
+      Expression="SERIAL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OWNER_PARTY_ID"
+      Expression="OWNER_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerPartyAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OWNER_PARTY_ACCOUNT_ID"
+      Expression="OWNER_PARTY_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Itemname"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEMNAME"
+      Expression="ITEMNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NAME"
+      Expression="VENDOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CREATION_DATE"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SOLD_DATE"
+      Expression="SOLD_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selectflag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SELECTFLAG"
+      Expression="SELECTFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupName"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GROUP_NAME"
+      Expression="GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recallphase"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="CHAR"
+      AliasName="RECALLPHASE"
+      Expression="RECALLPHASE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCat"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentId"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

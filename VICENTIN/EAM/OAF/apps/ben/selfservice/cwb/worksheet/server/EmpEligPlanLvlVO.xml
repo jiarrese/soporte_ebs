@@ -1,0 +1,507 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmpEligPlanLvlVO.xml 120.2 2005/06/11 14:45:09 appldev noship $ -->
+
+<ViewObject
+   Name="EmpEligPlanLvlVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.worksheet.server.EmpEligPlanLvlVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.worksheet.server.EmpEligPlanLvlVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  ppf.person_id                                           person_id
+       ,decode(fnd_profile.value('BEN_DISPLAY_EMPLOYEE_NAME')
+               ,'BN', ppf.first_name ||' '|| 
+                      ppf.last_name  ||' '||
+                      ppf.suffix,
+                      ppf.full_name
+              )                                                 name
+       ,level_table.mgr_pil_elctbl_chc_popl_id                  pil_elctbl_chc_popl_id
+       ,job.name                                                job_name
+       ,decode(fnd_profile.value('BEN_DISPLAY_EMPLOYEE_NAME')
+               ,'BN',supv.first_name
+       ||' ' || supv.last_name
+       ||' ' || supv.suffix, supv.full_name
+               )                                                supervisor_name 
+       ,supv.person_id                                          supervisor_id
+       ,ppf.business_group_id                                   business_group_id
+       ,decode(opt_count.optcnt,0,chc.elig_ovrid_dt,null)        overridden_date
+       ,decode(opt_count.optcnt,0,
+               decode(fnd_profile.value('BEN_DISPLAY_EMPLOYEE_NAME')
+               ,'BN', upd_per.first_name ||' '|| 
+                      upd_per.last_name  ||' '||
+                      upd_per.suffix,
+                      upd_per.full_name
+              )
+              ,null)       overridden_by
+       ,decode(hrchy.lvl_num, null, 'PersonName','PersonLink')  emp_switcher
+       ,chc.object_version_number                               epe_ovn
+       ,chc.elig_flag                                           epe_elig_flag
+       , decode(opt_count.optcnt,0,decode(pend_link.attribute1, null,'N','Y'),'N')      pending_link
+       ,decode(opt_count.optcnt,0,hr_general.decode_lookup('BEN_INELG_RSN',chc.inelig_rsn_cd),null) inelig_rsgn
+       ,decode(opt_count.optcnt,0,'N','Y')                      optcnt
+       ,popl.object_version_number                              popl_ovn
+       ,decode(fnd_profile.value('BEN_DISPLAY_EMPLOYEE_NAME')
+               ,'BN', ppf.first_name ||' '|| 
+                      ppf.last_name  ||' '||
+                      ppf.suffix,
+                      ppf.full_name
+              )                                                 person_name
+       ,decode(opt_count.optcnt,0,chc.elig_flag,null)           db_epe_elig_flag
+       ,opt_count.name                                          compensation
+       ,'P'                                                     type
+       ,chc.elig_per_elctbl_chc_id                              choice_id
+       ,level_table.emp_pil_elctbl_chc_popl_id                  emp_pil_elctbl_chc_popl_id
+       ,decode(chc.elctbl_flag,'N','Y',decode(opt_count.optcnt,0,decode(pend_link.attribute1, null,'N','T'),'Y'))        elig_switcher 
+       ,ppf.first_name
+       ||' ' || ppf.last_name
+       ||' ' || ppf.suffix                                      brief_name
+       ,ppf.employee_number                                     employee_number
+       ,null                                                    pend_count
+  from  per_all_people_f             ppf
+       ,per_all_assignments_f        paf
+       ,ben_pil_elctbl_chc_popl      popl
+       ,ben_elig_per_elctbl_chc      chc
+       ,ben_elig_per_elctbl_chc      mgr_chc
+       ,ben_per_in_ler               pil
+       ,ben_cwb_hrchy                level_table
+       ,per_jobs                     job
+       ,per_all_people_f             supv
+       ,ben_cwb_hrchy                hrchy
+       ,per_job_definitions          job_def
+       ,per_all_people_f             upd_per
+       ,ben_transaction              pend_link
+       ,(select count(oipl.opt_id) optcnt,
+          max(pl.name)                  name
+          from  ben_pl_f        pl
+               ,ben_oipl_f oipl
+         where pl.pl_id = :1
+           and to_date( :2 , 'yyyy/mm/dd') between pl.effective_start_date and pl.effective_end_date
+           and oipl.pl_id = pl.pl_id
+           and to_date( :3 , 'yyyy/mm/dd') between oipl.effective_start_date and oipl.effective_end_date
+         )                           opt_count
+where  level_table.mgr_pil_elctbl_chc_popl_id = :4
+       and level_table.lvl_num > 0
+       and level_table.lvl_num  < :5
+       and level_table.emp_pil_elctbl_chc_popl_id = popl.pil_elctbl_chc_popl_id
+       and popl.pil_elctbl_chc_popl_id = hrchy.emp_pil_elctbl_chc_popl_id(+)
+       and popl.pil_elctbl_chc_popl_id = hrchy.mgr_pil_elctbl_chc_popl_id(+)
+       and popl.pil_elctbl_chc_popl_id = chc.pil_elctbl_chc_popl_id
+       and chc.oipl_id is null
+       and level_table.mgr_pil_elctbl_chc_popl_id = mgr_chc.pil_elctbl_chc_popl_id
+       and mgr_chc.oipl_id is null
+       --and chc.elctbl_flag = 'Y'
+       and hrchy.lvl_num (+) = 0
+       and pend_link.attribute1(+) = to_char(chc.elig_per_elctbl_chc_id)
+       and pend_link.status(+) IS NULL
+       and pend_link.transaction_type(+) = 'EMPELIGEMP'
+       and popl.per_in_ler_id = pil.per_in_ler_id
+       and pil.person_id = ppf.person_id
+       and ppf.person_id = paf.person_id
+       and popl.assignment_id = paf.assignment_id
+       and chc.elig_ovrid_person_id = upd_per.person_id(+)
+       and to_date( :6  , 'yyyy/mm/dd') between upd_per.effective_start_date(+) 
+       and upd_per.effective_end_date(+)
+       and paf.job_id = job.job_id (+)
+       and job.job_definition_id = job_def.job_definition_id (+)
+       and popl.ws_mgr_id = supv.person_id(+) 
+       and to_date( :7  , 'yyyy/mm/dd') between
+           ppf.effective_start_date and ppf.effective_end_date
+       and to_date( :8 , 'yyyy/mm/dd') between
+           paf.effective_start_date and paf.effective_end_date
+       and to_date( :9 , 'yyyy/mm/dd') between
+           supv.effective_start_date(+) and supv.effective_end_date(+)
+       and (chc.elig_flag IS null or chc.elig_flag = :10 or chc.elig_flag = :11)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSON_ID"
+      ColumnType="NUMBER"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PilElctblChcPoplId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PIL_ELCTBL_CHC_POPL_ID"
+      ColumnType="NUMBER"
+      Expression="MGR_PIL_ELCTBL_CHC_POPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="JOB_NAME"
+      ColumnType="VARCHAR2"
+      Expression="JOB_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="332"
+      Type="java.lang.String"
+      AliasName="SUPERVISOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SUPERVISOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="332" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPERVISOR_ID"
+      ColumnType="NUMBER"
+      Expression="SUPERVISOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUSINESS_GROUP_ID"
+      ColumnType="NUMBER"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OverriddenDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="OVERRIDDEN_DATE"
+      ColumnType="DATE"
+      Expression="OVERRIDDEN_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OverriddenBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OVERRIDDEN_BY"
+      ColumnType="VARCHAR2"
+      Expression="OVERRIDDEN_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="EMP_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="EMP_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EpeOvn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EPE_OVN"
+      ColumnType="NUMBER"
+      Expression="EPE_OVN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EpeEligFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="EPE_ELIG_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="EPE_ELIG_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PENDING_LINK"
+      ColumnType="VARCHAR2"
+      Expression="PENDING_LINK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneligRsgn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="INELIG_RSGN"
+      ColumnType="VARCHAR2"
+      Expression="INELIG_RSGN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Optcnt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="OPTCNT"
+      ColumnType="VARCHAR2"
+      Expression="OPTCNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoplOvn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POPL_OVN"
+      ColumnType="NUMBER"
+      Expression="POPL_OVN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PERSON_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DbEpeEligFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="DB_EPE_ELIG_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DB_EPE_ELIG_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compensation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="COMPENSATION"
+      ColumnType="VARCHAR2"
+      Expression="COMPENSATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="TYPE"
+      ColumnType="VARCHAR2"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChoiceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHOICE_ID"
+      ColumnType="NUMBER"
+      Expression="CHOICE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpPilElctblChcPoplId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EMP_PIL_ELCTBL_CHC_POPL_ID"
+      ColumnType="NUMBER"
+      Expression="EMP_PIL_ELCTBL_CHC_POPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ELIG_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="ELIG_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BriefName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="332"
+      Type="java.lang.String"
+      AliasName="BRIEF_NAME"
+      ColumnType="VARCHAR2"
+      Expression="BRIEF_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="332" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EMPLOYEE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="PEND_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="PEND_COUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="EmpEligOptLvlVO"
+      ViewLink="oracle.apps.ben.selfservice.cwb.worksheet.server.EmpEligPlnOptVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

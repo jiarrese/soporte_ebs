@@ -1,0 +1,489 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: SectionsArticlesToPrintVO.xml 120.2 2005/06/12 02:47:27 appldev  $-->
+
+<ViewObject
+   Name="SectionsArticlesToPrintVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    'ARTICLE' || kart.ID unique_id,
+    okc_terms_disp_pvt.get_terms_structure_level(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) structure_level,
+'ARTICLE' OBJECT_TYPE,
+KART.scn_id PARENT_ID,
+KART.document_id ,
+KART.document_type,
+KART.DISPLAY_SEQUENCE,
+KART.label,
+NVL(ver.display_name,ART.article_title) TITLE,
+NULL AMEND_DESCRIPTION,
+NULL AMEND_OPERATION_CODE,
+NULL AMEND_OPERATION_MEANING,
+NULL PRINT_TEXT_YN,
+ART.article_number,
+VER.article_text,
+VER.Article_Version_Id,
+ART.article_id,
+kart.ID CAT_ID,
+VER.insert_by_reference ,
+VER.reference_text,
+okc_terms_disp_pvt.get_terms_display_order(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) display_order
+FROM okc_k_articles_b KART,
+okc_articles_all ART,
+OKC_ARTICLE_VERSIONS VER,
+OKC_TERMS_TEMPLATES_ALL TMPL
+WHERE KART.sav_sae_id = ART.article_id
+and kart.document_id = :DocumentId
+and kart.document_type = :DocumentType
+ AND ART.article_id = VER.article_id
+ AND KART.document_type = 'TEMPLATE'
+ AND KART.document_id = TMPL.template_id
+ AND VER.article_version_id = okc_terms_util_pvt.get_latest_tmpl_art_version_id( art.article_id, tmpl.start_date, tmpl.end_date, tmpl.status_code, kart.document_type, kart.document_id)
+UNION ALL
+SELECT
+    'ARTICLE' || kart.ID unique_id,
+    okc_terms_disp_pvt.get_terms_structure_level(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) structure_level,
+'ARTICLE' OBJECT_TYPE,
+KART.scn_id PARENT_ID,
+KART.document_id ,
+KART.document_type,
+KART.DISPLAY_SEQUENCE,
+KART.label,
+NVL(ver.display_name,ART.article_title) TITLE,
+KART.amendment_description,
+KART.Summary_Amend_Operation_Code,
+AMEND_CODE.Meaning,
+KART.print_text_yn,
+ART.article_number,
+VER.article_text,
+VER.Article_Version_Id,
+ART.article_id,
+kart.ID CAT_ID,
+VER.insert_by_reference ,
+VER.reference_text,
+okc_terms_disp_pvt.get_terms_display_order(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) display_order
+FROM okc_k_articles_b KART,
+OKC_ARTICLES_ALL ART,
+OKC_ARTICLE_VERSIONS VER,
+FND_LOOKUP_VALUES AMEND_CODE
+WHERE KART.sav_sae_id = ART.Article_Id
+ AND KART.article_version_id = VER.Article_Version_Id
+ AND AMEND_CODE.lookup_type(+)= 'OKC_AMEND_OPN_CODE'
+ AND AMEND_CODE.lookup_code (+) = KART.Summary_Amend_Operation_Code
+ AND AMEND_CODE.language (+)= userenv('LANG')
+ AND KART.document_type <> 'TEMPLATE'
+and kart.document_id = :DocumentId1
+and kart.document_type = :DocumentType1
+and ((not exists (select 1 from okc_k_art_variables kvar
+                 where kvar.cat_id = kart.id
+				 and kvar.variable_type = 'D')) OR
+	 (kart.summary_amend_operation_code is not null))
+and   DECODE(DECODE(KART.Summary_Amend_Operation_Code,null,'Y','N'),
+               'Y',NVL(kart.amendment_operation_code,'NOT_DELETED'),
+			    'NOT_DELETED') <> 'DELETED'
+UNION ALL
+SELECT
+    'ARTICLE' || kart.ID unique_id,
+    okc_terms_disp_pvt.get_terms_structure_level(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) structure_level,
+'ARTICLE' OBJECT_TYPE,
+KART.scn_id PARENT_ID,
+KART.document_id ,
+KART.document_type,
+KART.DISPLAY_SEQUENCE,
+KART.label,
+NVL(ver.display_name,ART.article_title) TITLE,
+KART.amendment_description,
+DECODE(OKC_TERMS_UTIL_PVT.DELIVERABLE_AMENDMENT_EXISTS( KART.id,KART.DOCUMENT_ID,KART.DOCUMENT_TYPE ),
+       'Y','UPDATED',NULL) Summary_Amend_Operation_Code,
+OKC_UTIL.DECODE_LOOKUP( 'OKC_AMEND_OPN_CODE',DECODE(OKC_TERMS_UTIL_PVT.DELIVERABLE_AMENDMENT_EXISTS( KART.id,KART.DOCUMENT_ID,KART.DOCUMENT_TYPE ),
+       'Y','UPDATED',NULL))  Meaning,
+KART.print_text_yn,
+ART.article_number,
+VER.article_text,
+VER.Article_Version_Id,
+ART.article_id,
+kart.ID CAT_ID,
+VER.insert_by_reference ,
+VER.reference_text,
+okc_terms_disp_pvt.get_terms_display_order(1,
+                                              'FALSE',
+                                              kart.DOCUMENT_ID,
+                                              kart.DOCUMENT_TYPE,
+                                              'ARTICLE',
+                                              kart.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) display_order
+FROM okc_k_articles_b KART,
+OKC_ARTICLES_ALL ART,
+OKC_ARTICLE_VERSIONS VER
+WHERE KART.sav_sae_id = ART.Article_Id
+ AND KART.article_version_id = VER.Article_Version_Id
+ AND KART.document_type <> 'TEMPLATE'
+and kart.document_id = :DocumentId2
+and kart.document_type = :DocumentType2
+and exists (select 1 from okc_k_art_variables kvar
+                 where kvar.cat_id = kart.id
+				 and kvar.variable_type = 'D')
+and kart.summary_amend_operation_code is null
+and   DECODE(DECODE(KART.Summary_Amend_Operation_Code,null,'Y','N'),
+               'Y',NVL(kart.amendment_operation_code,'NOT_DELETED'),
+			    'NOT_DELETED') <> 'DELETED'
+UNION ALL
+SELECT
+    'SECTION' || sec.ID unique_id,
+    okc_terms_disp_pvt.get_terms_structure_level(1,
+                                              'FALSE',
+                                              sec.DOCUMENT_ID,
+                                              sec.DOCUMENT_TYPE,
+                                              'SECTION',
+                                              sec.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) structure_level,
+'SECTION' OBJECT_TYPE,
+SEC.scn_id PARENT_ID,
+SEC.document_id ,
+SEC.document_type,
+SEC.SECTION_SEQUENCE,
+SEC.label,
+SEC.heading TITLE,
+SEC.amendment_description,
+SEC.Summary_Amend_Operation_Code,
+AMEND_CODE.Meaning SAOC_MEANING,
+NULL PRINT_TEXT_YN,
+NULL ARTICLE_NUMBER,
+okc_terms_util_grp.empclob,
+TO_NUMBER(NULL),
+TO_NUMBER(NULL),
+sec.ID CAT_ID,
+NULL INSERT_BY_REFERENCE,
+NULL REFERENCE_TEXT,
+okc_terms_disp_pvt.get_terms_display_order(1,
+                                              'FALSE',
+                                              sec.DOCUMENT_ID,
+                                              sec.DOCUMENT_TYPE,
+                                              'SECTION',
+                                              sec.ID,
+                                              to_char(sysdate, 'DDMMYYYY HH24MISS')
+                                              ) display_order
+FROM okc_sections_b sec,
+FND_LOOKUP_VALUES AMEND_CODE
+WHERE sec.print_yn = 'Y'
+ AND AMEND_CODE.lookup_type(+)= 'OKC_AMEND_OPN_CODE'
+ AND AMEND_CODE.lookup_code (+) = sec.Summary_Amend_Operation_Code
+ AND AMEND_CODE.language(+) = userenv('LANG')
+ and   DECODE(DECODE(sec.Summary_Amend_Operation_Code,null,'Y','N'),
+               'Y',NVL(sec.amendment_operation_code,'NOT_DELETED'),
+			    'NOT_DELETED') <> 'DELETED'
+and sec.document_id = :DocumentId3
+and sec.document_type = :DocumentType3
+order by display_order
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.25" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="UniqueId"
+      IsPersistent="false"
+      Precision="47"
+      Type="java.lang.String"
+      AliasName="UNIQUE_ID"
+      ColumnType="VARCHAR2"
+      Expression="UNIQUE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="47" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureLevel"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STRUCTURE_LEVEL"
+      ColumnType="VARCHAR2"
+      Expression="STRUCTURE_LEVEL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectType"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="OBJECT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DOCUMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="DOCUMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="DOCUMENT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="DOCUMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplaySequence"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DISPLAY_SEQUENCE"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_SEQUENCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Label"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="LABEL"
+      ColumnType="VARCHAR2"
+      Expression="LABEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Title"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TITLE"
+      ColumnType="VARCHAR2"
+      Expression="TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmendDescription"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="AMEND_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="AMEND_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmendOperationCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="AMEND_OPERATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="AMEND_OPERATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmendOperationMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="AMEND_OPERATION_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="AMEND_OPERATION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrintTextYn"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PRINT_TEXT_YN"
+      ColumnType="VARCHAR2"
+      Expression="PRINT_TEXT_YN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleNumber"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ARTICLE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleText"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.ClobDomain"
+      AliasName="ARTICLE_TEXT"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_TEXT"
+      SQLType="CLOB" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleVersionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ARTICLE_VERSION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ARTICLE_ID"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CatId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CAT_ID"
+      ColumnType="VARCHAR2"
+      Expression="CAT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InsertByReference"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="INSERT_BY_REFERENCE"
+      ColumnType="VARCHAR2"
+      Expression="INSERT_BY_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReferenceText"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="REFERENCE_TEXT"
+      ColumnType="VARCHAR2"
+      Expression="REFERENCE_TEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayOrder"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DISPLAY_ORDER"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

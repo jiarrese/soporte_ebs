@@ -1,0 +1,264 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InactiveContactsVO.xml 120.1 2007/11/27 12:40:32 puppulur noship $ -->
+
+<ViewObject
+   Name="InactiveContactsVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.supplier.server.InactiveContactsVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 'HZ_PARTIES' AS TABLE_NAME,
+       - 1 AS CONTACT_REQUEST_ID,
+       HP.PARTY_ID,
+       HP.PERSON_FIRST_NAME,
+       HP.PERSON_LAST_NAME,
+       HP.PARTY_NAME,
+       HCPE.EMAIL_ADDRESS,
+       Trim(HCPP.PHONE_AREA_CODE||' '||HCPP.PHONE_NUMBER||' '||HCPP.PHONE_EXTENSION) AS PRIMARY_PHONE_NUMBER,
+       NVL2(FU.USER_NAME,'UserAcct4','N') AS IS_USER,
+       FU.USER_ID AS USER_ID,
+       fnd_message.get_string('POS','POS_SP_STATUS_INACTIVE') STATUS
+FROM   HZ_PARTIES HP,
+       FND_USER FU,
+       HZ_RELATIONSHIPS HZR,
+       HZ_CONTACT_POINTS HCPP,
+       HZ_CONTACT_POINTS HCPE
+WHERE  HP.PARTY_ID = HZR.SUBJECT_ID
+       AND HZR.OBJECT_ID = :1
+       AND HZR.RELATIONSHIP_TYPE = 'CONTACT'
+       AND HZR.RELATIONSHIP_CODE = 'CONTACT_OF'
+       AND HZR.SUBJECT_TYPE = 'PERSON'
+       AND HZR.OBJECT_TYPE = 'ORGANIZATION'
+       AND (HZR.END_DATE IS NOT NULL
+            AND Trunc(HZR.END_DATE) <= Trunc(SYSDATE))
+       AND HZR.STATUS = 'A'
+       AND FU.PERSON_PARTY_ID (+)  = HP.PARTY_ID
+       And hcpp.OWNER_TABLE_NAME(+) = 'HZ_PARTIES'
+       And hcpp.OWNER_TABLE_ID(+) = hzr.PARTY_ID
+       And hcpp.PHONE_LINE_TYPE(+) = 'GEN'
+       And hcpp.CONTACT_POINT_TYPE(+) = 'PHONE'
+       And hcpe.OWNER_TABLE_NAME(+) = 'HZ_PARTIES'
+       And hcpe.OWNER_TABLE_ID(+) = hzr.PARTY_ID
+       And hcpe.CONTACT_POINT_TYPE(+) = 'EMAIL'
+	   AND hcpe.status(+)='A'
+       AND hcpp.status(+)='A'
+UNION
+SELECT 'POS_CONTACT_REQUESTS' AS TABLE_NAME,
+       CONTACT_REQUEST_ID,
+       CONTACT_PARTY_ID AS PARTY_ID,
+       FIRST_NAME AS PERSON_FIRST_NAME,
+       LAST_NAME AS PERSON_LAST_NAME,
+       FIRST_NAME
+       ||' '
+       ||LAST_NAME AS PARTY_NAME,
+       HCPE.EMAIL_ADDRESS,
+       Trim(HCPP.PHONE_AREA_CODE||' '||HCPP.PHONE_NUMBER||' '||HCPP.PHONE_EXTENSION) AS PRIMARY_PHONE_NUMBER,
+       NVL2(FU.USER_NAME,'UserAcct4','N') AS IS_USER,
+       FU.USER_ID AS USER_ID,
+       fnd_message.get_string('POS','POS_PENDING') STATUS
+        FROM   POS_CONTACT_REQUESTS PCR,
+        FND_USER FU,
+        POS_SUPPLIER_MAPPINGS PSM,
+        HZ_RELATIONSHIPS HR,
+        HZ_CONTACT_POINTS HCPP,
+        HZ_CONTACT_POINTS HCPE
+        WHERE  FU.PERSON_PARTY_ID (+)  = PCR.CONTACT_PARTY_ID
+        AND PSM.PARTY_ID = :2
+        AND PSM.MAPPING_ID = PCR.MAPPING_ID
+        AND PCR.REQUEST_STATUS='PENDING'
+        AND PCR.REQUEST_TYPE = 'DELETE'
+		AND PCR.CONTACT_PARTY_ID IS NOT NULL
+        AND (
+                PCR.CONTACT_PARTY_ID
+        NOT IN
+        (
+        SELECT SUBJECT_ID FROM
+        HZ_RELATIONSHIPS
+	      WHERE  OBJECT_ID = PSM.PARTY_ID
+	      AND SUBJECT_ID = PCR.CONTACT_PARTY_ID
+	      AND RELATIONSHIP_TYPE = 'CONTACT'
+	      AND RELATIONSHIP_CODE = 'CONTACT_OF'
+	      AND SUBJECT_TYPE = 'PERSON'
+	      AND OBJECT_TYPE = 'ORGANIZATION'
+        AND (END_DATE IS NOT NULL AND Trunc(END_DATE) <= Trunc(SYSDATE))
+	))
+  AND HR.SUBJECT_ID=PCR.CONTACT_PARTY_ID
+  AND HR.OBJECT_ID=PSM.PARTY_ID
+  AND HR.RELATIONSHIP_TYPE = 'CONTACT'
+  AND HR.RELATIONSHIP_CODE = 'CONTACT_OF'
+  AND HR.SUBJECT_TYPE = 'PERSON'
+  AND HR.OBJECT_TYPE = 'ORGANIZATION'
+  AND HCPP.OWNER_TABLE_NAME(+) = 'HZ_PARTIES'
+  AND HCPP.OWNER_TABLE_ID(+) = HR.PARTY_ID
+  AND HCPP.PHONE_LINE_TYPE(+) = 'GEN'
+  AND HCPP.CONTACT_POINT_TYPE(+) = 'PHONE'
+  AND HCPE.OWNER_TABLE_NAME(+) = 'HZ_PARTIES'
+  AND HCPE.OWNER_TABLE_ID(+) = HR.PARTY_ID
+  AND HCPE.CONTACT_POINT_TYPE(+) = 'EMAIL'
+  AND HCPE.STATUS(+)='A'
+  AND HCPP.STATUS(+)='A'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TableName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TABLE_NAME"
+      Expression="TABLE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactRequestId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CONTACT_REQUEST_ID"
+      Expression="CONTACT_REQUEST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARTY_ID"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonFirstName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_FIRST_NAME"
+      Expression="PERSON_FIRST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonLastName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_LAST_NAME"
+      Expression="PERSON_LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryPhoneNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="72"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_PHONE_NUMBER"
+      Expression="PRIMARY_PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="72" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsUser"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_USER"
+      Expression="IS_USER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="USER_ID"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

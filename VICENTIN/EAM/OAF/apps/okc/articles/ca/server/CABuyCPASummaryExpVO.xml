@@ -1,0 +1,385 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CABuyCPASummaryExpVO.xml 120.11 2006/04/16 13:59 muteshev noship $ -->
+
+<ViewObject
+   Name="CABuyCPASummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="SSC_BY_ATTRIB" Value ="ClauseKeyword,ClauseType,ClauseTitle,ClauseNumber,TemplateId" />
+      <Property Name ="SSC_BY_ATTRIB_LIST" Value ="OKC_CA_SSC_BY_ATTRIB_BUY" />
+   </Properties>
+   <SQLQuery><![CDATA[
+--[]insert into okc_ca_documents_gt(
+--[]  srch_id,
+--[]  search_type,
+--[]  article_id,
+--[]  article_version_id,
+--[]  article_org_id,
+--[]  article_title,
+--[]  article_type,
+--[]  article_standard_yn,
+--[]  article_version_number,
+--[]  article_adoption_type,
+--[]  article_org_name,
+--[]  std_article_title,
+--[]  std_article_version_number,
+--[]  object_version_number,
+--[]  contract_id,
+--[]  contract_version_num,
+--[]  contract_number,
+--[]  contract_status,
+--[]  salesperson_buyer,
+--[]  customer_supplier,
+--[]  cust_contact_supp_site,
+--[]  contract_org_name,
+--[]  transaction_date,
+--[]  start_date,
+--[]  end_date,
+--[]  contract_amount,
+--[]  currency_code,
+--[]  contract_template,
+--[]  contract_type,
+--[]  contract_flag,
+--[]  contract_type_code
+--[])
+select
+   :DocSearchId srch_id,
+   '_b_bpa' search_type,
+   article_id,
+   article_version_id,
+   article_org_id,
+   article_title,
+   article_type,
+   article_standard_yn,
+   article_version_number,
+   article_adoption_type,
+   article_org_name,
+   std_article_title,
+   std_article_version_number,
+   1 object_version_number,
+   contract_id,
+   contract_version_num,
+   contract_number,
+   contract_status,
+   salesperson_buyer,
+   customer_supplier,
+   cust_contact_supp_site,
+   contract_org_name,
+   transaction_date,
+   start_date,
+   end_date,
+   contract_amount,
+   currency_code,
+   contract_template,
+   okc_ca_util_pvt.doc_type(contract_type),
+   contract_flag,
+   contract_type contract_type_code
+from
+(select
+   gt.article_id,
+   gt.article_version_id,
+   article_org_id,
+   article_title,
+   article_type,
+   article_standard_yn,
+   article_version_number,
+   article_adoption_type,
+   std_article_title,
+   std_article_version_number,
+   article_org_name,
+   document_id,
+   document_type
+from
+   okc_ca_art_versions_gt gt,
+(
+select
+ sav_sae_id article_id,
+ article_version_id,
+ d.document_id,
+ d.document_type
+from okc_k_articles_b d,
+okc_template_usages t
+where article_version_id is not null
+and nvl(d.amendment_operation_code,' ') <> 'DELETED'
+and nvl(d.summary_amend_operation_code,' ') <> 'DELETED'
+-- {Intent#S}
+and d.document_type in ('B','O','QUOTE')   -- [ContractType#S_ALL_SELL]
+and d.document_type in ('B','O')           -- [ContractType#SA_ORDER_MGMT]
+and d.document_type in ('QUOTE')           -- [ContractType#SA_QUOTING]
+and d.document_type in ('B')               -- [ContractType#B]
+and d.document_type in ('O')               -- [ContractType#O]
+-- {} Intent#S
+-- {Intent#B}
+and d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD','AUCTION','RFI','RFQ') -- [ContractType#B_ALL_BUY]
+and d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')                       -- [ContractType#BA_PURCHASING]
+and d.document_type in ('AUCTION','RFI','RFQ')                                          -- [ContractType#BA_SOURCING]
+and d.document_type in ('PA_BLANKET')                                                   -- [ContractType#PA_BLANKET]
+and d.document_type in ('PA_CONTRACT')                                                  -- [ContractType#PA_CONTRACT]
+and d.document_type in ('PO_STANDARD')                                                  -- [ContractType#PO_STANDARD]
+and d.document_type in ('AUCTION')                                                      -- [ContractType#AUCTION]
+and d.document_type in ('RFI')                                                          -- [ContractType#RFI]
+and d.document_type in ('RFQ')                                                          -- [ContractType#RFQ]
+-- {} Intent#B
+and t.document_id = d.document_id
+and t.document_type = d.document_type
+and decode(contract_source_code,
+'STRUCTURED', 'Y',
+'ATTACHED', enable_reporting_flag,
+'N') = 'Y'
+and template_id = :TemplateId -- [TemplateId]
+) u
+where gt.article_id = u.article_id
+and   gt.article_version_id = u.article_version_id
+and   gt.article_srch_id = :ArticleSrchId
+-- {ClauseUsage=A}
+and   gt.article_standard_yn = 'Y'    -- [ClauseUsage=N]
+and   gt.article_standard_yn = 'N'    -- [ClauseUsage=S]
+-- {} ClauseUsage=A
+) articles,
+(select
+    h.po_header_id contract_id,
+    h.revision_num contract_version_num,
+    h.segment1 contract_number,
+    l1.lookup_code unused_status_code,
+    l1.meaning contract_status,
+    p.full_name salesperson_buyer,
+    v.vendor_name customer_supplier,
+    s.vendor_site_code cust_contact_supp_site,
+    o.name AS contract_org_name,
+    dt.name unused_contract_type,
+    h.approved_date transaction_date,
+    h.start_date,
+    h.end_date,
+    h.blanket_total_amount contract_amount,
+    h.currency_code,
+    ta.template_name contract_template,
+    ta.template_id unused_template_id,
+    h.vendor_id unused_vendor_id,
+    h.vendor_site_id unused_vendor_site_id,
+    h.agent_id unused_agent_id,
+    h.org_id org_id,
+    t.document_type contract_type,
+    'CpaNoLaterVersion' unused_later_version_switcher,
+    h.global_agreement_flag contract_flag
+from
+    po_headers_all h,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o,
+    po_vendors v,
+    per_all_people_f p,
+    po_vendor_sites_all s,
+    okc_template_usages t,
+    fnd_lookup_values l1,
+    okc_bus_doc_types_vl dt,
+    okc_terms_templates_all ta
+where  h.po_header_id = t.document_id
+and  t.document_type ='PA_CONTRACT'
+and  h.vendor_id = v.vendor_id(+)
+and  h.org_id = o.organization_id
+and  h.agent_id = p.person_id
+and  h.creation_date >= p.effective_start_date
+and  h.creation_date <= p.effective_end_date
+and  t.document_type = dt.document_type
+and  nvl(h.authorization_status, 'INCOMPLETE') = l1.lookup_code
+and  l1.lookup_type = 'AUTHORIZATION STATUS'
+and  l1.language = userenv('LANG')
+and  h.vendor_site_id = s.vendor_site_id(+)
+and  t.template_id = ta.template_id(+)
+and  h.org_id = :OrgId           -- [OrgId]
+and  h.vendor_id = :SupplierId   -- [SupplierId]
+and  trunc(h.approved_date) >= :ApprovedDateFrom   -- [ApprovedDateFrom]
+and  trunc(h.approved_date) <= :ApprovedDateTo     -- [ApprovedDateTo]
+-- {StatusCode}
+and (h.authorization_status = :StatusCode
+  or (:StatusCode = 'INCOMPLETE'
+    and h.authorization_status is null))
+-- {}
+and  t.template_id = :TemplateId          -- [TemplateId]
+and  h.currency_code = :CurrencyCode      -- [CurrencyCode]
+and  h.blanket_total_amount >= :AmountFrom   -- [AmountFrom]
+and  h.blanket_total_amount <= :AmountTo     -- [AmountTo]
+and  trunc(h.start_date) >= :StartDateFrom   -- [StartDateFrom]
+and  trunc(h.start_date) <= :StartDateTo     -- [StartDateTo]
+and  trunc(h.end_date) >= :EndDateFrom    -- [EndDateFrom]
+and  trunc(h.end_date) <= :EndDateTo      -- [EndDateTo]
+and  h.global_agreement_flag = 'Y'        -- [ContractFlag=N]
+-- {StatusCode#APPROVED}
+    union all
+select
+    v.po_header_id,
+    v.revision_num,
+    v.segment1,
+    l1.lookup_code,
+    l1.meaning,
+    p.full_name,
+    d.vendor_name,
+    s.vendor_site_code,
+    o.name,
+    dt.name,
+    v.approved_date,
+    v.start_date,
+    v.end_date,
+    v.blanket_total_amount,
+    v.currency_code,
+    ta.template_name,
+    ta.template_id,
+    v.vendor_id,
+    v.vendor_site_id,
+    v.agent_id,
+    v.org_id,
+    t.document_type,
+    'CpaLaterVersionExists',
+    v.global_agreement_flag
+from
+    po_headers_archive_all v,
+    po_headers_all h,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o,
+    po_vendors d,
+    per_all_people_f p,
+    po_vendor_sites_all s,
+    okc_template_usages t,
+    fnd_lookup_values l1,
+    okc_bus_doc_types_vl dt,
+    okc_terms_templates_all ta
+where  v.po_header_id = t.document_id
+and  t.document_type ='PA_CONTRACT'
+and  v.vendor_id = d.vendor_id(+)
+and  v.org_id = o.organization_id
+and  v.agent_id = p.person_id
+and  v.creation_date >= p.effective_start_date
+and  v.creation_date <= p.effective_end_date
+and  t.document_type = dt.document_type
+and  nvl(v.authorization_status, 'INCOMPLETE') = l1.lookup_code
+and  l1.lookup_type = 'AUTHORIZATION STATUS'
+and  l1.language = userenv('LANG')
+and  v.vendor_site_id = s.vendor_site_id(+)
+and  v.authorization_status = 'APPROVED'
+and  v.latest_external_flag = 'Y' 
+and  t.template_id = ta.template_id(+)    
+and  v.po_header_id = h.po_header_id
+and  h.authorization_status <> 'APPROVED'
+and  v.org_id = :OrgId           -- [OrgId]
+and  v.vendor_id = :SupplierId   -- [SupplierId]
+and  trunc(h.approved_date) >= :ApprovedDateFrom   -- [ApprovedDateFrom]
+and  trunc(h.approved_date) <= :ApprovedDateTo     -- [ApprovedDateTo]
+-- {StatusCode}
+and (v.authorization_status = :StatusCode
+  or (:StatusCode = 'INCOMPLETE'
+    and v.authorization_status is null))
+-- {}
+and  t.template_id = :TemplateId          -- [TemplateId]
+and  v.currency_code = :CurrencyCode      -- [CurrencyCode]
+and  v.blanket_total_amount >= :AmountFrom   -- [AmountFrom]
+and  v.blanket_total_amount <= :AmountTo     -- [AmountTo]
+and  trunc(v.start_date) >= :StartDateFrom   -- [StartDateFrom]
+and  trunc(v.start_date) <= :StartDateTo     -- [StartDateTo]
+and  trunc(v.end_date) >= :EndDateFrom    -- [EndDateFrom]
+and  trunc(v.end_date) <= :EndDateTo      -- [EndDateTo]
+and  v.global_agreement_flag = 'Y'        -- [ContractFlag=N]
+    and not exists(
+select 1
+from
+    po_headers_all h,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o,
+    po_vendors d,
+    per_all_people_f p,
+    po_vendor_sites_all s,
+    okc_template_usages t,
+    fnd_lookup_values l1,
+    okc_bus_doc_types_vl dt,
+    okc_terms_templates_all ta
+where  h.po_header_id = t.document_id
+and  t.document_type ='PA_CONTRACT'
+and  h.vendor_id = d.vendor_id(+)
+and  h.org_id = o.organization_id
+and  h.agent_id = p.person_id
+and  h.creation_date >= p.effective_start_date
+and  h.creation_date <= p.effective_end_date
+and  t.document_type = dt.document_type
+and  nvl(h.authorization_status, 'INCOMPLETE') = l1.lookup_code
+and  l1.lookup_type = 'AUTHORIZATION STATUS'
+and  l1.language = userenv('LANG')
+and  h.vendor_site_id = s.vendor_site_id(+)
+and  t.template_id = ta.template_id(+)
+and  h.authorization_status <> 'APPROVED'
+and  h.po_header_id = v.po_header_id
+and  h.org_id = :OrgId           -- [OrgId]
+and  h.vendor_id = :SupplierId   -- [SupplierId]
+and  trunc(h.approved_date) >= :ApprovedDateFrom   -- [ApprovedDateFrom]
+and  trunc(h.approved_date) <= :ApprovedDateTo     -- [ApprovedDateTo]
+-- {StatusCode}
+and (h.authorization_status = :StatusCode
+  or (:StatusCode = 'INCOMPLETE'
+    and h.authorization_status is null))
+-- {}
+and  t.template_id = :TemplateId          -- [TemplateId]
+and  h.currency_code = :CurrencyCode      -- [CurrencyCode]
+and  h.blanket_total_amount >= :AmountFrom   -- [AmountFrom]
+and  h.blanket_total_amount <= :AmountTo     -- [AmountTo]
+and  trunc(h.start_date) >= :StartDateFrom   -- [StartDateFrom]
+and  trunc(h.start_date) <= :StartDateTo     -- [StartDateTo]
+and  trunc(h.end_date) >= :EndDateFrom    -- [EndDateFrom]
+and  trunc(h.end_date) <= :EndDateTo      -- [EndDateTo]
+and  h.global_agreement_flag = 'Y'        -- [ContractFlag=N]
+)
+-- {}
+) documents
+where documents.contract_id = articles.document_id
+and   documents.contract_type = articles.document_type
+and   documents.org_id = articles.article_org_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SearchType"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="SearchType"
+      ColumnType="VARCHAR2"
+      Expression="SearchType"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

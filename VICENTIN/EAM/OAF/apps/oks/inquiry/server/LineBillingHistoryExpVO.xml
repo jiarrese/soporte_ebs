@@ -1,0 +1,286 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LineBillingHistoryExpVO.xml 120.6 2006/02/20 16:47 sasethi noship $ -->
+
+<ViewObject
+   Name="LineBillingHistoryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.inquiry.server.LineBillingHistoryExpVORowImpl"
+   ComponentClass="oracle.apps.oks.inquiry.server.LineBillingHistoryExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+COALESCE (btl.trx_number, btr.trx_number) trx_number
+,COALESCE (btl.trx_class,btr.trx_class) bill_action
+, billActionLookup.meaning trx_class 
+,COALESCE (btl.trx_date, btr.trx_date, null) trx_date
+, min(bcl.DATE_BILLED_FROM) bill_from_date 
+, max(bcl.DATE_BILLED_TO)   bill_to_date 
+, NVL(SUM(btl.trx_line_tax_amount), 0) tax
+, NVL(SUM(btl.trx_amount), 0) amount
+, NVL(SUM(btl.trx_amount), 0) + NVL(SUM(btl.trx_line_tax_amount), 0) total
+, x.customer_trx_id
+FROM 
+oks_bill_transactions btr 
+, oks_bill_txn_lines btl 
+, oks_bill_cont_lines bcl 
+, ar_lookups billActionLookup 
+,(select distinct ratrxline.customer_trx_id,
+         ratrxline.interface_line_attribute3
+  from ra_customer_trx_lines_all ratrxline
+  where ratrxline.sales_order = :1
+) x
+WHERE 
+bcl.cle_id = :2
+AND btr.ID = bcl.BTN_ID
+AND btl.btn_id = btr.id
+AND btl.BCL_ID = bcl.id
+AND billActionLookup.lookup_type = 'INV/CM'
+AND billActionLookup.lookup_code = COALESCE (btl.trx_class, btr.trx_class)
+AND (btl.trx_number <> -99 OR btr.trx_number <> -99)
+AND to_char(btl.bill_instance_number) = x.interface_line_attribute3
+GROUP BY btl.trx_number, btl.trx_date, billActionLookup.meaning , btl.trx_class,btr.trx_class
+,x.customer_trx_id, btr.trx_number, btr.trx_date
+
+UNION
+
+SELECT raTrxLineSelect.trx_number,
+       raTrxLineSelect.bill_action,
+       ralookups.meaning trx_class,
+       raTrxLineSelect.trx_date,	
+       min (raTrxLineSelect.bill_from_date) bill_from_date,
+       max (raTrxLineSelect.bill_to_date) bill_to_date,
+       nvl (sum (taxamt), 0) tax,
+       nvl (sum (decode(raTrxLineSelect.r, 1, lineamt, 0)), 0) amount,
+      (nvl (sum (decode(raTrxLineSelect.r, 1, lineamt, 0)), 0) + nvl (sum (taxamt), 0)) total,
+       raTrxLineSelect.customer_trx_id
+   FROM 
+   (
+    select uniqueOrderLineSelect.id,
+        ra.trx_number,
+        ra.trx_date,
+        ratax.extended_amount taxamt,
+        ral.extended_amount lineamt,
+        ral.customer_trx_id,
+        uniqueOrderLineSelect.bill_action,
+        uniqueOrderLineSelect.bill_from_date,
+        uniqueOrderLineSelect.bill_to_date,
+        rank() over (partition by ral.customer_trx_line_id order by ratax.customer_trx_line_id) r
+    from (
+        select /*+ no_merge */ distinct rel.object1_id1, subline.cle_id id,
+        'INV' bill_action,
+        bcl.date_billed_from bill_from_date,
+        bcl.date_billed_to bill_to_date
+          from okc_k_rel_objs rel,
+               okc_k_lines_b subline,
+               oks_bill_cont_lines bcl               
+         where subline.cle_id =  :3
+           and subline.lse_id in (9,18,25)
+           and subline.cle_id = bcl.cle_id
+           AND bcl.btn_id = - 44
+           AND bcl.bill_action = 'RI'
+           and subline.id = rel.cle_id
+           and rel.jtot_object1_code = 'OKX_ORDERLINE') uniqueOrderLineSelect,
+        
+        oe_order_lines_all oel,           
+        oe_order_headers_all oe,
+        ra_customer_trx_lines_all ral,
+        ra_customer_trx_all ra,
+        ra_customer_trx_lines_all ratax
+    where 
+    uniqueOrderLineSelect.object1_id1 = oel.line_id
+    and oel.header_id = oe.header_id
+    and to_char (oe.order_number) = ral.sales_order
+    and to_char (oel.line_id) = ral.interface_line_attribute6
+    and ral.customer_trx_id = ra.customer_trx_id
+    and ratax.link_to_cust_trx_line_id (+) = ral.customer_trx_line_id
+    and ratax.line_type (+) = 'TAX') raTrxLineSelect,
+    
+  ar_lookups ralookups
+
+  WHERE 
+  raTrxLineSelect.bill_action = ralookups.lookup_code
+  AND ralookups.lookup_type = 'INV/CM'
+  GROUP BY raTrxLineSelect.trx_number, raTrxLineSelect.bill_action, ralookups.meaning, 
+  raTrxLineSelect.trx_date, raTrxLineSelect.customer_trx_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillAction"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_ACTION"
+      Expression="BILL_ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxClass"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_CLASS"
+      Expression="TRX_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillFromDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_FROM_DATE"
+      Expression="BILL_FROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_DATE"
+      Expression="BILL_TO_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Tax"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TAX"
+      Expression="TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Total"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL"
+      Expression="TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTax"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTotal"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CustomerTrxId"
+      Expression="CustomerTrxId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="CustomerTrxId" />
+   </AttrArray>
+</ViewObject>

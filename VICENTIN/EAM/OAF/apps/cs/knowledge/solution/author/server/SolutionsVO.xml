@@ -1,0 +1,444 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SolutionsVO.xml 120.4 2006/05/11 16:58:26 mkettle noship $ -->
+
+<ViewObject
+   Name="SolutionsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.cs.knowledge.solution.author.server.SolutionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT Distinct
+       SetEO.SET_ID,
+       SetEO.NAME AS SOLUTION_NAME,
+       SetEO.LAST_UPDATE_DATE,
+       SetEO.SET_NUMBER,
+       SetEO.SET_TYPE_ID,
+       SetEO.VISIBILITY_ID,
+       SetEO.STATUS,
+       DECODE(SetEO.STATUS,'NOT',(SELECT Meaning
+                                  FROM FND_LOOKUP_VALUES step
+                                  WHERE step.lookup_type = 'CS_KB_STATUS'
+                                  AND step.LANGUAGE = userenv('LANG')
+                                  AND step.View_APPLICATION_ID = 170
+                                  AND step.SECURITY_GROUP_ID = fnd_global.lookup_security_group(step.LOOKUP_TYPE,
+                                                                    step.VIEW_APPLICATION_ID)
+                                  AND step.lookup_code = FlowDetail.step)
+                                ,(SELECT SolnStatus.MEANING
+                                  FROM FND_LOOKUP_VALUES  SolnStatus
+                                  WHERE SolnStatus.LOOKUP_CODE = SetEO.STATUS
+                                  AND SolnStatus.LOOKUP_TYPE='CS_KB_INTERNAL_CODES'
+                                  AND solnstatus.LANGUAGE = userenv('LANG')
+                                  AND solnstatus.View_APPLICATION_ID = 170
+                                  AND solnstatus.SECURITY_GROUP_ID = fnd_global.lookup_security_group(solnstatus.LOOKUP_TYPE,
+                                                                    solnstatus.VIEW_APPLICATION_ID))) AS SOLUTION_STATUS,
+       SetTypeEO.SET_TYPE_ID AS SET_TYPE_ID1,
+       SetTypeEO.NAME AS SOLUTION_TYPE_NAME,
+       VisibilityEO.VISIBILITY_ID AS VISIBILITY_ID1,
+       VisibilityEO.NAME AS VISIBILITY_NAME,
+       SetEO.ORIGINAL_AUTHOR,
+       SetEO.LAST_UPDATED_BY,
+       (SELECT Flow.Name
+        FROM CS_KB_WF_FLOWS_TL Flow
+        WHERE Flow.Flow_Id = FlowDetail.Flow_id
+        AND  Flow.LANGUAGE (+) = userenv('LANG') ) AS FLOW_NAME,
+       FlowDetail.Flow_id AS FLOW_ID,
+       SetEO.FLOW_DETAILS_ID,
+       nvl2(SetTypeEO.End_date_Active,
+            decode((select count(*)
+                    from CS_KB_SET_TYPES_B
+                    where set_type_id = SetTypeEO.SET_TYPE_ID
+                    and sysdate between nvl(start_date_active, sysdate-1)
+                                    and nvl(end_date_active, sysdate+1)), 0, 'N', 'Y')
+                    ,'Y' ) AS SOLN_TYPE_ACTIVE,
+(SELECT Meaning
+ FROM FND_LOOKUP_VALUES step
+ WHERE step.lookup_type = 'CS_KB_STATUS'
+ AND step.LANGUAGE = userenv('LANG')
+ AND step.View_APPLICATION_ID = 170
+ AND step.SECURITY_GROUP_ID = fnd_global.lookup_security_group(step.LOOKUP_TYPE,
+                                                               step.VIEW_APPLICATION_ID)
+ AND step.lookup_code = FlowDetail.step) AS FLOW_STEP,
+CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEo.Original_Author) AS ORIGINAL_AUTHOR_NAME,
+CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEo.Last_Updated_By) AS LAST_UPDATED_BY_NAME,
+decode(SetEO.Locked_By,
+               -1, ' ',
+              CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEO.Locked_By)  ) AS LOCKED_BY_NAME,
+SetEO.Locked_By AS LOCKED_BY,
+SetEO.Latest_Version_Flag,
+SetEO.Viewable_Version_Flag,
+SetEO.SET_TYPE_ID AS SET_TYPE_ID_VL
+FROM CS_KB_SETS_VL SetEO,
+     CS_KB_SET_TYPES_VL SetTypeEO,
+     CS_KB_VISIBILITIES_VL VisibilityEO,
+     CS_KB_SET_CATEGORIES SetCategoryEO,
+     CS_KB_CAT_GROUP_DENORM CategoryGroupDenormEO,
+     CS_KB_WF_FLOW_DETAILS FlowDetail
+WHERE SetEO.SET_TYPE_ID = SetTypeEO.SET_TYPE_ID
+AND SetEO.FLOW_DETAILS_ID = FlowDetail.FLOW_DETAILS_ID(+)
+AND SetEO.Visibility_id =  VisibilityEO.Visibility_Id
+AND VisibilityEO.position >= :1
+AND SetEO.set_id = SetCategoryEO.set_id
+AND SetCategoryEO.category_id = CategoryGroupDenormEO.child_category_id
+AND CategoryGroupDenormEO.category_group_id = :2
+AND CategoryGroupDenormEO.visibility_position >= :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="SetEO"
+      Entity="oracle.apps.cs.knowledge.solution.schema.server.SetEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="SetTypeEO"
+      Entity="oracle.apps.cs.knowledge.solution.schema.server.SetTypeEO"
+      Association="oracle.apps.cs.knowledge.solution.schema.server.SetToSetTypeAO"
+      AssociationEnd="oracle.apps.cs.knowledge.solution.schema.server.SetToSetTypeAO.SetTypeEO"
+      SourceUsage="oracle.apps.cs.knowledge.solution.author.server.SolutionsVO.SetEO"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetTypeEO.SetTypeId" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetEO.SetTypeId" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="VisibilityEO"
+      Entity="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO"
+      SourceUsage="oracle.apps.cs.knowledge.solution.author.server.SolutionsVO.SetTypeEO"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.RowId1" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.Name" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.Description" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetTypeEO.RowId1" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetTypeEO.Name" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetTypeEO.Description" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="SetCategoryEO"
+      Entity="oracle.apps.cs.knowledge.solution.schema.server.SetCategoryEO"
+      SourceUsage="oracle.apps.cs.knowledge.solution.author.server.SolutionsVO.VisibilityEO"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetCategoryEO.CreationDate" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetCategoryEO.CreatedBy" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.SetCategoryEO.LastUpdateDate" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.CreationDate" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.CreatedBy" />
+            <Item Value="oracle.apps.cs.knowledge.solution.schema.server.VisibilityEO.LastUpdateDate" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="CategoryGroupDenormEO"
+      Entity="oracle.apps.cs.knowledge.solution.schema.server.CategoryGroupDenormEO"
+      SourceUsage="oracle.apps.cs.knowledge.solution.author.server.SolutionsVO.SetCategoryEO"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="SetId"
+      IsQueriable="false"
+      IsNotNull="true"
+      EntityAttrName="SetId"
+      EntityUsage="SetEO"
+      AliasName="SET_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionName"
+      IsNotNull="true"
+      EntityAttrName="Name"
+      EntityUsage="SetEO"
+      AliasName="SOLUTION_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="SetEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetNumber"
+      EntityAttrName="SetNumber"
+      EntityUsage="SetEO"
+      AliasName="SET_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetTypeId"
+      EntityAttrName="SetTypeId"
+      EntityUsage="SetEO"
+      AliasName="SET_TYPE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VisibilityId"
+      EntityAttrName="VisibilityId"
+      EntityUsage="SetEO"
+      AliasName="VISIBILITY_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      EntityAttrName="Status"
+      EntityUsage="SetEO"
+      AliasName="STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionStatus"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOLUTION_STATUS"
+      Expression="DECODE(SetEO.STATUS,&#39;NOT&#39;,FlowStatus.MEANING                          ,SolnStatus.MEANING)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetTypeId1"
+      IsNotNull="true"
+      EntityAttrName="SetTypeId"
+      EntityUsage="SetTypeEO"
+      AliasName="SET_TYPE_ID1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionTypeName"
+      EntityAttrName="Name"
+      EntityUsage="SetTypeEO"
+      AliasName="SOLUTION_TYPE_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VisibilityId1"
+      IsUnique="true"
+      IsNotNull="true"
+      EntityAttrName="VisibilityId"
+      EntityUsage="VisibilityEO"
+      AliasName="VISIBILITY_ID1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VisibilityName"
+      IsNotNull="true"
+      EntityAttrName="Name"
+      EntityUsage="VisibilityEO"
+      AliasName="VISIBILITY_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalAuthor"
+      EntityAttrName="OriginalAuthor"
+      EntityUsage="SetEO"
+      AliasName="ORIGINAL_AUTHOR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="SetEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FLOW_NAME"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FLOW_ID"
+      Expression="NULL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowDetailsId"
+      EntityAttrName="FlowDetailsId"
+      EntityUsage="SetEO"
+      AliasName="FLOW_DETAILS_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolnTypeActiveFlag"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="SOLN_TYPE_ACVTIVE"
+      Expression="decode(SetTypeEO.End_date_Active, null, &#39;Y&#39;, decode((select count(*)
+                                                            
+                                                            
+                from           CS_KB_SET_TYPES_VL           
+                                                          where
+                           set_type_id                      
+                      =                SetTypeEO.SET_TYPE_ID
+                                                            
+                                                          and
+                        sysdate                             
+      between                                  nvl(start_date_active,
+                                                           sysdate-1)
+                                                            
+                                                            
+                                                            
+  and       nvl(end_date_active,                            
+                                                   sysdate+1)),
+                                                          0,
+       &#39;N&#39;,              &#39;Y&#39;))"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowStep"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FLOW_STEP"
+      Expression="(FlowStatus.Meaning)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalAuthorName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORIGINAL_AUTHOR_NAME"
+      Expression="CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEo.Original_Author)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedByName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATED_BY_NAME"
+      Expression="CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEo.Last_Updated_By)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedByName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCKED_BY_NAME"
+      Expression="CS_KNOWLEDGE_AUDIT_PVT.GET_USER_NAME(SetEO.Locked_By)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedBy"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOCKED_BY"
+      Passivate="true"
+      Expression="SetEO.Locked_By"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestVersionFlag1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LatestVersionFlag"
+      Expression="LatestVersionFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewableVersionFlag1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ViewableVersionFlag"
+      Expression="ViewableVersionFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetTypeIdVL"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SET_TYPE_ID_VL"
+      Expression="SetEO.SET_TYPE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="SolutionLinksVO"
+      ViewLink="oracle.apps.cs.knowledge.solution.author.server.SolutionToLinksVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="SolutionStatementTypesVO"
+      ViewLink="oracle.apps.cs.knowledge.solution.author.server.SolutionToSolutionStatementTypesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="SolutionTaskTemplatesVO"
+      ViewLink="oracle.apps.cs.knowledge.solution.author.server.SolutionToTaskTemplatesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="SolutionCategoriesVO"
+      ViewLink="oracle.apps.cs.knowledge.solution.author.server.SolutionToSolutionCategoriesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

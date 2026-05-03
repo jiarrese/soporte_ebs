@@ -1,0 +1,334 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: WfRolesVO.xml 120.1.12010000.4 2009/10/20 13:20:30 kkasibha ship $ -->
+
+<ViewObject
+   Name="WfRolesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.umx.accessRoles.server.WfRolesVORowImpl"
+   ComponentClass="oracle.apps.fnd.umx.accessRoles.server.WfRolesVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT wf.NAME                                                                               code,
+       wf.orig_system,
+       wf.display_name                                                                       griddata,
+       Decode(Sign(SYSDATE - Nvl(wf.start_date,SYSDATE - 1)),1,Decode(Sign(Nvl(wf.expiration_date,SYSDATE + 1) - SYSDATE),1,'ACTIVE',
+                                                                                                                          'INACTIVE'),
+                                                             -1,'INACTIVE',
+                                                             'ACTIVE') status,
+       cat.category_lookup_code                                                              category_code,
+       Decode(umx_access_roles_pvt.Hierarchyenabled(wf.orig_system),'Y','AddChildRoleAction',
+                                                                    '') add_switcher,
+       fa.application_name,
+       wf.owner_tag,
+       wf.partition_id,
+       case wf.orig_system when 'UMX' then Sign(Nvl(fga_selected_rows.can_update,0) + fga_all_rows.can_update)
+                           when  'FND_RESP' THEN Sign(Nvl(fga_selected_rows.can_update,0) + fga_all_rows.can_update) 
+                           ELSE 1 END can_update,
+                           
+       case wf.orig_system when 'UMX' then Sign(Nvl(fga_selected_rows.can_create_grant,0) + fga_all_rows.can_create_grant)
+                           when 'FND_RESP' then Sign(Nvl(fga_selected_rows.can_create_grant,0) + fga_all_rows.can_create_grant) 
+                           ELSE 1 END can_create_grant,
+                           
+       case wf.orig_system when 'UMX' then Sign(Nvl(fga_selected_rows.can_alter_hierarchy,0) + fga_all_rows.can_alter_hierarchy)
+                           when 'FND_RESP' then Sign(Nvl(fga_selected_rows.can_alter_hierarchy,0) + fga_all_rows.can_alter_hierarchy) 
+                           ELSE 1 END can_alter_hierarchy,
+                           
+       case wf.orig_system when 'UMX' then Sign(Nvl(fga_selected_rows.security_wizard,0) + fga_all_rows.security_wizard)
+                           when 'FND_RESP' then Sign(Nvl(fga_selected_rows.security_wizard,0) + fga_all_rows.security_wizard) 
+                           ELSE 1 END security_wizard
+FROM   wf_all_role_lov_vl wf,
+       umx_role_categories_v cat,
+       fnd_application_vl fa,
+       (SELECT   Sum(ulr.can_update)          can_update,
+                 Sum(ulr.can_create_grant)    can_create_grant,
+                 Sum(ulr.can_alter_hierarchy) can_alter_hierarchy,
+                 Sum(ulr.security_wizard)     security_wizard,
+                 ulrsr.role_name              admin_role
+        FROM     umx_lsa_role ulr,
+                 umx_lsa_role_set_roles ulrsr,
+                 fnd_user u,
+                 wf_user_roles wur
+        WHERE    u.user_id = fnd_global.user_id
+                 AND wur.user_name = u.user_name
+                 AND wur.role_name = ulr.admin_role
+                 AND ulrsr.role_set_id = ulr.role_set_id
+                 AND ulrsr.role_set_id <> 0
+        GROUP BY ulrsr.role_name) fga_selected_rows,
+       (SELECT Sum(can_update)          can_update,
+               Sum(can_create_grant)    can_create_grant,
+               Sum(can_alter_hierarchy) can_alter_hierarchy,
+               Sum(security_wizard)     security_wizard
+        FROM   (SELECT Sum(ulr.can_update)          can_update,
+                       Sum(ulr.can_create_grant)    can_create_grant,
+                       Sum(ulr.can_alter_hierarchy) can_alter_hierarchy,
+                       Sum(ulr.security_wizard)     security_wizard
+                FROM   umx_lsa_role ulr,
+                       fnd_user u,
+                       wf_user_roles wur
+                WHERE  u.user_id = fnd_global.user_id
+                       AND wur.user_name = u.user_name
+                       AND wur.role_name = ulr.admin_role
+                       AND ulr.role_set_id = 0
+                UNION
+                SELECT 0 can_update,
+                       0 can_create_grant,
+                       0 can_alter_hierarchy,
+                       0 security_wizard
+                FROM   dual)) fga_all_rows
+WHERE  wf.NAME = cat.wf_role_name (+)
+       AND wf.owner_tag = fa.application_short_name (+)
+       AND wf.NAME = fga_selected_rows.admin_role (+)
+AND ( Orig_system in ('UMX','FND_RESP' ) 
+             OR ( Orig_system in ( select lookup_code from fnd_lookup_values_vl where lookup_type = 'UMX_OTHER_CATEGORY_LOOKUP' )))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Code"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Code"
+      Expression="enabled_icon.gif"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orig_system"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GridData"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GridData"
+      Expression="CategoryCode1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Status"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CategoryCode"
+      Expression="CategoryCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Switcher"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Switcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADD_SWITCHER"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Application_Name"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerTag"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Owner_Tag"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartitionID"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTITION_ID"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryName"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CategoryName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentRoleName"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ParentRoleName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentRoleDisplayName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemoveSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RemoveSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NodeImage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NodeImage"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectionRendered"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusSwitcher"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CanUpdate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="CAN_UPDATE"
+      Expression="CAN_UPDATE"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CanCreateGrant"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="can_create_grant"
+      Expression="can_create_grant"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CanAlterHierarchy"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="can_alter_hierarchy"
+      Expression="can_alter_hierarchy"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityWizard"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="security_wizard"
+      Expression="security_wizard"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="T1ThirdLevelVO"
+      ViewLink="oracle.apps.fnd.umx.accessRoles.server.T1ThirdLevelVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

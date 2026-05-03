@@ -1,0 +1,273 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HvrRoDcsVO.xml 120.7 2006/09/19 16:31:40 swai noship $ -->
+
+<ViewObject
+   Name="HvrRoDcsVO"
+   OrderBy="frequency desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.eval.server.HvrRoDcsVORowImpl"
+   ComponentClass="oracle.apps.csd.eval.server.HvrRoDcsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+  dcb.diagnostic_code dc_code, 
+  dctl.name dc_name, 
+  dctl.description dc_desc, 
+  dcb.diagnostic_code_id dc_id,
+  ro.ro_diagnostic_code_id ro_dc_id,
+  ro.repair_line_id repair_line_id,
+  'Y' applicable,
+  ro.diagnostic_item_id,
+  mtl.concatenated_segments diagnostic_item_name,
+  mtl.description diagnostic_item_desc, 
+  nvl(freq.frequency, 0) frequency
+FROM 
+  csd_diagnostic_codes_b dcb,
+  csd_diagnostic_codes_tl dctl,
+  csd_ro_diagnostic_codes ro,
+  mtl_system_items_kfv mtl,
+  csd_dc_frequency_v freq
+WHERE trunc(sysdate) BETWEEN nvl(trunc(dcb.active_from),trunc(sysdate)) 
+                         AND nvl(trunc(dcb.active_to),  trunc(sysdate))
+  AND dcb.diagnostic_code_id = ro.diagnostic_code_id
+  AND dcb.diagnostic_code_id = dctl.diagnostic_code_id
+  AND dctl.language = userenv('LANG')
+  AND mtl.inventory_item_id = ro.diagnostic_item_id
+  AND mtl.organization_id = cs_std.get_item_valdn_orgzn_id
+  AND ro.repair_line_id = :1
+  AND ro.diagnostic_item_id = freq.diagnostic_item_id(+)
+  AND ro.diagnostic_code_id = freq.diagnostic_code_id (+)
+  AND freq.ro_inventory_item_id(+) = :2
+  
+UNION
+
+SELECT distinct 
+  dcb.diagnostic_code dc_code, 
+  dctl.name dc_name, 
+  dctl.description dc_desc, 
+  dcb.diagnostic_code_id dc_id,
+  null ro_dc_id,
+  null repair_line_id,
+  'N' applicable,
+  items.inventory_item_id diagnostic_item_id,
+  items.concatenated_segments diagnostic_item_name,
+  items.description diagnostic_item_desc,
+  nvl(freq.frequency, 0) frequency
+FROM 
+  csd_diagnostic_codes_b dcb,
+  csd_diagnostic_codes_tl dctl,
+  mtl_system_items_kfv items,
+  csd_dc_frequency_v freq  
+WHERE trunc(sysdate) BETWEEN nvl(trunc(dcb.active_from),trunc(sysdate)) 
+                         AND nvl(trunc(dcb.active_to),  trunc(sysdate))
+  AND dcb.diagnostic_code_id = dctl.diagnostic_code_id
+  AND dctl.language = userenv('LANG')
+  AND items.inventory_item_id = :3
+  AND freq.diagnostic_item_id (+) = :4
+  AND freq.diagnostic_code_id (+) = dcb.diagnostic_code_id
+  AND freq.ro_inventory_item_id (+) = :5
+  AND (dcb.diagnostic_code_id not in 
+        ( SELECT 
+            ro2.diagnostic_code_id
+          FROM 
+            csd_diagnostic_codes_b dcb2,
+            csd_ro_diagnostic_codes ro2
+          WHERE trunc(sysdate) BETWEEN nvl(trunc(dcb2.active_from),trunc(sysdate)) 
+                                   AND nvl(trunc(dcb2.active_to),  trunc(sysdate))
+            AND dcb2.diagnostic_code_id = ro2.diagnostic_code_id
+            AND ro2.diagnostic_item_id = items.inventory_item_id
+            AND ro2.repair_line_id = :6
+        )
+      )
+  AND items.organization_id = cs_std.get_item_valdn_orgzn_id
+  AND (dcb.diagnostic_code_id in 
+        ( SELECT DISTINCT 
+            dom1.diagnostic_code_id 
+          FROM 
+            csd_dc_domains_v dom1
+          WHERE dom1.category_set_id =         
+                                fnd_profile.value('CSD_DEFAULT_CATEGORY_SET')
+            AND dom1.category_id in 
+                ( SELECT DISTINCT 
+                    cat.category_id
+                  FROM 
+                    mtl_item_categories_v cat
+                  WHERE cat.inventory_item_id = items.inventory_item_id 
+                 ) 
+        )
+        OR
+        dcb.diagnostic_code_id in 
+         ( SELECT distinct 
+             dom2.diagnostic_code_id 
+           FROM 
+             csd_dc_domains_v dom2
+           WHERE dom2.inventory_item_id = items.inventory_item_id
+         )
+       )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.62" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DcCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DC_CODE"
+      Expression="DC_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DcName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DC_NAME"
+      Expression="DC_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DcDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DC_DESC"
+      Expression="DC_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DcId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DC_ID"
+      Expression="DC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoDcId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RO_DC_ID"
+      Expression="RO_DC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepairLineId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REPAIR_LINE_ID"
+      Expression="REPAIR_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Applicable"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLICABLE"
+      Expression="APPLICABLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiagnosticItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DIAGNOSTIC_ITEM_ID"
+      Expression="DIAGNOSTIC_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiagnosticItemName"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DIAGNOSTIC_ITEM_NAME"
+      Expression="DIAGNOSTIC_ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiagnosticItemDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DIAGNOSTIC_ITEM_DESC"
+      Expression="DIAGNOSTIC_ITEM_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FREQUENCY"
+      Expression="FREQUENCY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicableDisabled"
+      IsPersistent="false"
+      DefaultValue="False"
+      Type="java.lang.Boolean"
+      ColumnType="BOOLEAN"
+      AliasName="APPLICABLE_DISABLED"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FrequencyStr"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

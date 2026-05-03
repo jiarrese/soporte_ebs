@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PaToStatsVO.xml 120.2 2005/06/12 03:14:58 appldev  $ -->
+
+<ViewObject
+   Name="PaToStatsVO"
+   OrderBy="next_status_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.ci.server.PaToStatsVORowImpl"
+   ComponentClass="oracle.apps.pa.ci.server.PaToStatsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select ps.project_system_status_code,
+       ps.project_status_code next_status_code,
+       ps.project_status_name next_status_name,
+       ps.description, 
+       ps.status_type,
+       ps.start_date_active,    
+       ps.end_date_active, 
+       ps.predefined_flag, 
+       ps.enable_wf_flag, 
+       ps.workflow_item_type, 
+       ps.workflow_process, 
+       ps.wf_success_status_code,
+       ps.wf_failure_status_code,
+       osl.object_id,
+       ps.project_status_code status_code
+  from pa_obj_status_lists osl,
+       pa_status_list_items sli,
+       pa_project_statuses ps
+   where osl.status_type = 'CONTROL_ITEM'
+     and osl.object_type = 'PA_CI_TYPES'
+     and osl.object_id = :0
+     and osl.status_list_id = sli.status_list_id
+     and sli.project_status_code = ps.project_status_code
+     and ps.project_status_code <> :1
+     and ps.status_type = osl.status_type
+     and trunc(sysdate) between nvl(ps.start_date_active, trunc(sysdate)) and 	
+				nvl(ps.end_date_active, trunc(sysdate))
+     and((:2 = 'N' and 1=2) or 
+         (:3 = 'S' and ps.project_status_code in (select project_status_code from pa_project_statuses where status_type = 'CONTROL_ITEM' and project_system_status_code in (
+		                                          select next_allowable_status_code from pa_next_allow_statuses where status_code = :4))) or 
+         (:5 = 'U' and ps.project_status_code in (select next_allowable_status_code from pa_next_allow_statuses where status_code = :6)) or
+         (:7 = 'A' and ps.project_status_code in
+                            (select project_status_code 
+                               from pa_project_statuses
+     		              where status_type = 'CONTROL_ITEM' and
+  			            project_system_status_code in (
+                                       select next_allowable_status_code
+                                         from pa_next_allow_statuses where status_code = PA_CONTROL_ITEMS_UTILS.getsystemstatus(:8))
+                                                  ))
+		)
+     and ps.project_status_code not in 
+           (select wf_success_status_code
+   	      from pa_project_statuses
+	     where status_type = 'CONTROL_ITEM'
+ 	       and wf_success_status_code is not null
+ 	       and wf_failure_status_code is not null)
+     and ps.project_status_code not in 
+            (select wf_failure_status_code
+               from pa_project_statuses
+	      where status_type = 'CONTROL_ITEM'
+       	        and wf_success_status_code is not null 
+                and wf_failure_status_code is not null)
+     and decode(ps.project_system_status_code,'CI_CANCELED',nvl(pa_control_items_utils.CheckCIActionAllowed(
+	                  'CONTROL_ITEM',:9,'CONTROL_ITEM_ALLOW_CANCEL',null),'N'),'Y') = 'Y'				
+     and decode(ps.project_system_status_code,'CI_WORKING',nvl(pa_control_items_utils.CheckCIActionAllowed(
+	                  'CONTROL_ITEM',:10,'CONTROL_ITEM_ALLOW_REWORK',null),'N'),'Y') = 'Y'				
+     and nvl(pa_control_items_utils.CheckCIActionAllowed('CONTROL_ITEM',:11,'CONTROL_ITEM_ALLOW_UPDST',null),'N') = 'Y'				
+     and decode(ps.project_system_status_code,'CI_DRAFT',decode(:12,'CI_DRAFT','Y','N'),'Y') = 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.7" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ProjectSystemStatusCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PROJECT_SYSTEM_STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_SYSTEM_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NextStatusCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="NEXT_STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="NEXT_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NextStatusName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="NEXT_STATUS_NAME"
+      ColumnType="VARCHAR2"
+      Expression="NEXT_STATUS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="STATUS_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDateActive"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE_ACTIVE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE_ACTIVE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateActive"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE_ACTIVE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE_ACTIVE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PredefinedFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PREDEFINED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PREDEFINED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnableWfFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ENABLE_WF_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ENABLE_WF_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkflowItemType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="WORKFLOW_ITEM_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="WORKFLOW_ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkflowProcess"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="WORKFLOW_PROCESS"
+      ColumnType="VARCHAR2"
+      Expression="WORKFLOW_PROCESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WfSuccessStatusCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="WF_SUCCESS_STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="WF_SUCCESS_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WfFailureStatusCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="WF_FAILURE_STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="WF_FAILURE_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STATUSCODE"
+      ColumnType="VARCHAR2"
+      Expression="StatusCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

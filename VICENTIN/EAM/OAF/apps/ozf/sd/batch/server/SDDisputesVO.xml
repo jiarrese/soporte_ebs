@@ -1,0 +1,220 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SDDisputesVO.xml 120.7.12010000.7 2009/08/19 08:07:22 dkailash ship $-->
+
+<ViewObject
+   Name="SDDisputesVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ozf.sd.batch.server.SDDisputesVORowImpl"
+   ComponentClass="oracle.apps.ozf.sd.batch.server.SDDisputesVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+BatchHeaders.currency_code as CurrencyCode,
+LineDisputes.DISPUTE_CODE AS DisputeCode,
+LKUP.DESCRIPTION AS DisputeCodeMeaning, 
+decode ( COUNT (decode(review_flag,'Y',NULL,1)) , 0, 'TotallinesPlainText', 'TotallinesHyperLink'  ) AS SwitcherLogic ,
+COUNT (decode(review_flag,'Y',NULL,1)) as NumberOfLines , 
+SUM ( ozf_sd_util_pvt.sd_convert_currency(BatchLines.batch_line_id,NVL(BatchLines.LAST_SUB_CLAIM_AMOUNT, 0)) ) AS AmountClaimed, 
+SUM ( ozf_sd_util_pvt.sd_convert_currency(BatchLines.batch_line_id, NVL((CASE    
+	   WHEN((BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED is null) OR ( BatchLines.approved_currency_code <> BatchLines.CLAIM_AMOUNT_CURRENCY_CODE ) OR BatchLines.approved_amount < 0 OR BatchLines.QUANTITY_APPROVED < 0) then null
+	   WHEN (BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED IS NOT NULL AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN ((BatchLines.list_price-BatchLines.agreement_price) * BatchLines.QUANTITY_APPROVED)	
+	   WHEN (BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED IS NOT NULL AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN (BatchLines.discount_value * BatchLines.QUANTITY_APPROVED)	
+	   WHEN (BatchLines.QUANTITY_APPROVED is null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN  ((BatchLines.list_price - BatchLines.approved_amount) * BatchLines.QUANTITY_SHIPPED)	
+	   WHEN (BatchLines.QUANTITY_APPROVED is null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN  ( BatchLines.approved_amount *  BatchLines.QUANTITY_SHIPPED) 
+           WHEN (BatchLines.QUANTITY_APPROVED is not null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN  ((BatchLines.list_price - BatchLines.approved_amount) * BatchLines.QUANTITY_APPROVED)	
+          WHEN (BatchLines.QUANTITY_APPROVED is not null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN  ((BatchLines.approved_amount) * BatchLines.QUANTITY_APPROVED)
+          END),0)) ) AS AmountCalculated, 
+SUM ( ozf_sd_util_pvt.sd_convert_currency(BatchLines.batch_line_id,NVL(BatchLines.LAST_SUB_CLAIM_AMOUNT, 0)) ) - SUM ( ozf_sd_util_pvt.sd_convert_currency(BatchLines.batch_line_id, NVL((CASE    
+	   WHEN((BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED is null) OR ( BatchLines.approved_currency_code <> BatchLines.CLAIM_AMOUNT_CURRENCY_CODE ) OR BatchLines.approved_amount < 0 OR BatchLines.QUANTITY_APPROVED < 0) then null
+	   WHEN (BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED IS NOT NULL AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN ((BatchLines.list_price-BatchLines.agreement_price) * BatchLines.QUANTITY_APPROVED)	
+	   WHEN (BatchLines.approved_amount is null and BatchLines.QUANTITY_APPROVED IS NOT NULL AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN (BatchLines.discount_value * BatchLines.QUANTITY_APPROVED)	
+	   WHEN (BatchLines.QUANTITY_APPROVED is null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN  ((BatchLines.list_price - BatchLines.approved_amount) * BatchLines.QUANTITY_SHIPPED)	
+	   WHEN (BatchLines.QUANTITY_APPROVED is null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN  ( BatchLines.approved_amount *  BatchLines.QUANTITY_SHIPPED) 
+           WHEN (BatchLines.QUANTITY_APPROVED is not null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('NEWPRICE','%')) THEN  ((BatchLines.list_price - BatchLines.approved_amount) * BatchLines.QUANTITY_APPROVED)	
+          WHEN (BatchLines.QUANTITY_APPROVED is not null and BatchLines.approved_amount is not null AND BatchLines.DISCOUNT_TYPE IN ('AMT')) THEN  ((BatchLines.approved_amount) * BatchLines.QUANTITY_APPROVED) 
+          END),0)) ) AS Difference 
+FROM 
+OZF_SD_BATCH_LINES_ALL BatchLines, 
+OZF_LOOKUPS Lkup,
+OZF_SD_BATCH_LINE_DISPUTES LineDisputes,
+OZF_SD_BATCH_HEADERS BatchHeaders
+WHERE 
+BatchLines.BATCH_ID = :1 AND 
+BatchLines.PURGE_FLAG <> 'Y' AND
+BatchLines.STATUS_CODE='REJECTED' AND
+BatchLines.batch_id = LineDisputes.BATCH_ID   
+and BatchLines.BATCH_LINE_ID = LineDisputes.BATCH_LINE_ID 
+AND LineDisputes.DISPUTE_CODE = LKUP.LOOKUP_CODE (+) 
+AND LKUP.LOOKUP_TYPE in('OZF_SDB_REJECT_REASON_CODE','OZF_SDB_VALIDATION') 
+AND BatchHeaders.batch_id = BatchLines.Batch_id
+GROUP BY 
+LineDisputes.DISPUTE_CODE , LKUP.DESCRIPTION, 
+BatchHeaders.currency_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Currencycode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCYCODE"
+      Expression="CURRENCYCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disputecode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPUTECODE"
+      Expression="DISPUTECODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disputecodemeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPUTECODEMEANING"
+      Expression="DISPUTECODEMEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Switcherlogic"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SWITCHERLOGIC"
+      Expression="SWITCHERLOGIC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Numberoflines"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUMBEROFLINES"
+      Expression="NUMBEROFLINES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amountclaimed"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNTCLAIMED"
+      Expression="AMOUNTCLAIMED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amountcalculated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNTCALCULATED"
+      Expression="AMOUNTCALCULATED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Difference"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DIFFERENCE"
+      Expression="DIFFERENCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchLineDisputeId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCH_LINE_DISPUTE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCH_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amountclaimedstring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amountcalculatedstring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Differencestring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

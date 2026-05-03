@@ -1,0 +1,303 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: W3H_User_Functions_ChildVO.xml 120.6 2008/02/17 16:33:39 absandhw noship $ -->
+
+<ViewObject
+   Name="W3H_User_Functions_ChildVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.umx.w3h.server.W3H_User_Functions_ChildVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+
+select fr.responsibility_key,'No' Accessibility, 'R1' Reason,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_responsibility fr, fnd_resp_functions frf, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and (frf.responsibility_id=fr.responsibility_id and rule_type='F')
+and frm.function_id=frf.action_id  
+and wur.user_name= :2
+
+union all
+
+select fr.responsibility_key,'No' Accessibility, 'R2' Reason,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name 
+from fnd_resp_functions frf,wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and frf.responsibility_id=fr.responsibility_id and frf.rule_type='M'
+and fcm.menu_id=frf.action_id
+and frm.function_id=fcm.function_id
+and wur.user_name= :3
+
+union all
+
+select fr.responsibility_key,'No' Accessibility, 'R3' Reason,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_compiled_menu_functions fcm,fnd_responsibility fr,
+wf_user_role_assignments wur,fnd_form_functions frm 
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and fr.menu_id=fcm.menu_id
+and fcm.function_id=frm.function_id
+and fcm.grant_flag='N'
+and wur.user_name= :4
+
+union all
+
+/* Accessible through Grant */
+select fg.grantee_key,'Yes' Accessibility,
+decode(fg.grantee_type,'USER','R4',
+'GROUP',decode(wur.role_orig_system,'UMX','R6','R7'))
+Reason,
+to_char(fg.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(fg.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where fg.grantee_key=wur.role_name
+and UMX_W3H_UTL.isFunctionAccessible(wur.user_name,wur.role_name)='true'
+and (fg.start_date <= sysdate  
+and (sysdate <= fg.end_date or fg.end_date is null))
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and wur.user_name= :5
+
+union all
+
+select fg.grantee_key,'Yes' Accessibility, 'R5' Reason,
+to_char(fg.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(fg.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where fg.grantee_key=wur.role_name
+and (fg.start_date <= sysdate  
+and (sysdate <= fg.end_date or fg.end_date is null))
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and fg.grantee_type='GLOBAL'
+
+union all
+
+/* Not Accessible through Grant */
+select fg.grantee_key,'No' Accessibility,
+'R8'
+Reason,
+to_char(fg.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(fg.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where fg.grantee_key=wur.role_name
+and ((sysdate < fg.start_date  or sysdate > fg.end_date)
+or (UMX_W3H_UTL.isFunctionAccessible(wur.user_name,wur.role_name)='false'))
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and wur.user_name= :6
+
+union all
+
+select fg.grantee_key,'No' Accessibility,
+'R8'
+Reason,
+to_char(fg.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(fg.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where fg.grantee_key=wur.role_name
+and (sysdate < fg.start_date  or sysdate > fg.end_date)
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and fg.grantee_type='GLOBAL'
+
+union all
+
+/* This retrieves only those responsibilities through which Function is Accessible */
+select responsibility_key, 'Yes' Accessibility, 'R9' Reason,
+Function_Assignment_Start_Date,Function_Assignment_End_Date,function_name
+from
+(
+select fr.responsibility_key,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key 
+and UMX_W3H_UTL.isFunctionAccessible(wur.user_name,wur.role_name)='true'
+and fcm.menu_id=fr.menu_id 
+and frm.function_id=fcm.function_id
+and fcm.grant_flag='Y'
+and wur.user_name=:7
+
+minus
+( 
+select fr.responsibility_key,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_responsibility fr, fnd_resp_functions frf, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and (frf.responsibility_id=fr.responsibility_id and rule_type='F')
+and frm.function_id=frf.action_id 
+and wur.user_name=:8
+
+union all
+
+select fr.responsibility_key,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name 
+from fnd_resp_functions frf,wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and frf.responsibility_id=fr.responsibility_id and frf.rule_type='M'
+and fcm.menu_id=frf.action_id
+and frm.function_id=fcm.function_id
+and wur.user_name=:9
+)
+) 
+
+union all
+
+/* Checks for user/resp effective start_date and end_date */
+select fr.responsibility_key,'No' Accessibility, 
+'R10' Reason,
+to_char(wur.start_date,'DD-MON-YYYY') Function_Assignment_Start_Date,
+to_char(wur.end_date,'DD-MON-YYYY') Function_Assignment_End_Date,
+frm.function_name
+from fnd_responsibility fr, fnd_compiled_menu_functions fcm, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and fcm.menu_id=fr.menu_id
+and UMX_W3H_UTL.isFunctionAccessible(wur.user_name,wur.role_name)='false'
+and frm.function_id=fcm.function_id  
+and wur.user_name= :10
+
+
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResponsibilityKey"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONSIBILITY_KEY"
+      Expression="RESPONSIBILITY_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Accessibility"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCESSIBILITY"
+      Expression="ACCESSIBILITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reason"
+      IsPersistent="false"
+      Precision="59"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASON"
+      Expression="REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="59" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionAssignmentStartDate"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FUNCTION_ASSIGNMENT_START_DATE"
+      Expression="FUNCTION_ASSIGNMENT_START_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionAssignmentEndDate"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FUNCTION_ASSIGNMENT_END_DATE"
+      Expression="FUNCTION_ASSIGNMENT_END_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionName"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FUNCTION_NAME"
+      Expression="FUNCTION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comingfrom"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMINGFROM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChildName"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,249 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MassApplicantsVO.xml 120.0.12010000.7 2009/01/22 17:14:35 amikukum noship $ -->
+
+<ViewObject
+   Name="MassApplicantsVO"
+   OrderBy="FullName"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.communication.server.MassApplicantsVORowImpl"
+   ComponentClass="oracle.apps.irc.communication.server.MassApplicantsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  ppf.full_name      AS FullName                   ,
+        ppf.EMAIL_ADDRESS  AS EmailAddress               ,
+        AST.USER_STATUS    AS AssignmentStatus           ,
+        paf.assignment_id  AS AssignmentId,
+        NVL(
+        (SELECT hl.meaning
+        FROM    irc_communications ic,
+                hr_lookups hl
+        WHERE   ic.object_type = 'APPL'
+            AND ic.object_id   = paf.assignment_id
+            AND hl.lookup_type = 'IRC_COMM_DEFAULT_COMM_STATUS'
+            AND hl.lookup_code = ic.status
+        ),
+        (SELECT hl.meaning
+        FROM    irc_comm_properties icp,
+                hr_lookups hl
+        WHERE   icp.object_type = 'VACANCY'
+            AND icp.object_id   = paf.vacancy_id
+            AND hl.lookup_type  = 'IRC_COMM_DEFAULT_COMM_STATUS'
+            AND hl.lookup_code  = icp.default_comm_status
+        ) ) AS CommStatus,
+        NVL(
+        (SELECT ic.status
+        FROM    irc_communications ic
+        WHERE   ic.object_type = 'APPL'
+            AND ic.object_id   = paf.assignment_id
+        ),
+        (SELECT icp.default_comm_status
+        FROM    irc_comm_properties icp
+        WHERE   icp.object_type = 'VACANCY'
+            AND icp.object_id   = paf.vacancy_id
+        ) ) AS CommunicationStatus,
+	doc.file_name AS FileName,
+        doc.document_id AS DocumentId,
+        paf.effective_start_date AS DateApplied
+FROM    PER_ALL_PEOPLE_F ppf,
+        PER_ALL_ASSIGNMENTS_F paf,
+        IRC_ASSIGNMENT_STATUSES IAS,
+        PER_ASSIGNMENT_STATUS_TYPES_V AST,
+	IRC_DOCUMENTS doc,
+        IRC_NOTIFICATION_PREFERENCES INP
+WHERE  
+    paf.vacancy_id = :1
+    AND ppf.PERSON_ID = paf.PERSON_ID
+    AND trunc(sysdate) BETWEEN ppf.effective_start_date AND ppf.effective_end_date
+    AND IAS.ASSIGNMENT_ID = paf.assignment_id
+    AND IAS.ASSIGNMENT_STATUS_TYPE_ID = AST.ASSIGNMENT_STATUS_TYPE_ID(+)
+    AND ias.ASSIGNMENT_STATUS_ID          =
+      (SELECT MAX(ias3.ASSIGNMENT_STATUS_ID)
+                FROM    irc_assignment_statuses ias3
+                WHERE   ias3.assignment_id             = paf.assignment_id
+       )
+    AND paf.effective_start_date = 
+      ( 
+      SELECT
+        max(paf3.effective_start_date)
+      FROM
+        per_all_assignments_f paf3
+      WHERE paf.assignment_id = paf3.assignment_id 
+
+     ) 
+    AND doc.type(+) LIKE '%RESUME'
+    AND doc.end_date(+)                                                                                IS NULL
+    AND NVL(DOC.document_id,1) = NVL(
+                                        (  SELECT MAX(idoc1.document_id)
+                                           FROM    irc_documents idoc1
+                                           WHERE   idoc1.person_id  = inp.person_id
+                                           AND idoc1.type      IN ('RESUME', 'AUTO_RESUME')
+                                           AND idoc1.end_date  IS NULL
+                                           AND last_update_date =
+                                                       (SELECT MAX(idoc2.last_update_date)
+                                                        FROM    irc_documents idoc2
+                                                        WHERE   idoc2.person_id = inp.person_id
+                                                       AND idoc2.type     IN ('RESUME','AUTO_RESUME')
+                                                        AND idoc2.end_date IS NULL
+                                                        )
+                                       ) 
+                                       ,1
+                                    )
+  AND irc_utilities_pkg.GET_RECRUITMENT_PERSON_ID(PPF.PERSON_ID, trunc(SYSDATE)) = INP.person_id(+)
+  AND INP.PERSON_ID                                                  = DOC.PERSON_ID(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULLNAME"
+      Expression="FULLNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAILADDRESS"
+      Expression="EMAILADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENTSTATUS"
+      Expression="ASSIGNMENTSTATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNMENTID"
+      Expression="ASSIGNMENTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CommStatus"
+      Expression="nvl((select hl.meaning from irc_communications ic, hr_lookups
+hl                        where                             
+ ic.object_type = &#39;APPL&#39;                      and ic.object_id
+  = paf.assignment_id                      and hl.lookup_type
+= &#39;IRC_COMM_DEFAULT_COMM_STATUS&#39;                      and hl.lookup_code
+= ic.status                    ),                   (select hl.meaning
+from irc_comm_properties icp, hr_lookups hl                 
+    where                               icp.object_type = &#39;VACANCY&#39;
+                     and icp.object_id   = paf.vacancy_id   
+                   and hl.lookup_type  = &#39;IRC_COMM_DEFAULT_COMM_STATUS&#39;
+                     and hl.lookup_code  = icp.default_comm_status
+                   )                 )"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommunicationStatus"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CommunicationStatus"
+      Expression="nvl(       (select ic.status from irc_communications ic     
+  where ic.object_type = &#39;APPL&#39;                             
+and ic.object_id   = paf.assignment_id                      
+      ),                          (select icp.default_comm_status
+from irc_comm_properties icp       where                    
+                 icp.object_type = &#39;VACANCY&#39;                
+            and icp.object_id   = paf.vacancy_id            
+                 )                      )"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FileName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FILENAME"
+      Expression="FILENAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DOCUMENTID"
+      Expression="DOCUMENTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateApplied"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATEAPPLIED"
+      Expression="DATEAPPLIED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SelectFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

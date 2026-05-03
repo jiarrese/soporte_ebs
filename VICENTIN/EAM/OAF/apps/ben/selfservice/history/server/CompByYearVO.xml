@@ -1,0 +1,493 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CompByYearVO.xml 120.2 2005/06/11 15:06:57 appldev noship $ -->
+
+<ViewObject
+   Name="CompByYearVO"
+   OrderBy="year_perd desc, currency_cd asc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.history.server.CompByYearVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.history.server.CompByYearVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select year_perd                                    year_perd,
+       nvl(max(dtl.strt_sal_salary),
+           max(dtl.strt_oth_salary))                strtg_salary,
+       sum(dtl.salary_val)                          salary_val,
+       sum(dtl.salary_val) + 
+           nvl(max(nvl(dtl.strt_sal_salary,0)),
+               max(nvl(dtl.strt_oth_salary,0)))     ending_sal, 
+       sum(dtl.bonus_val)                           bonus_val,
+       sum(dtl.other_val)                           other_val,
+       sum(dtl.stock_shares)                        stock_shares,
+       sum(dtl.stock_val)                           stock_val,
+       dtl.currency_cd                              currency_cd,
+       initcap(dtl.frequency)                       frequency   
+from
+(
+SELECT  
+     to_char(ppp.change_date,'rrrr')                year_perd,
+     (select decode(count(*),0,
+                        pppStrt.proposed_salary_n,null)
+      from 
+        dual
+      where 
+        prevBases.pay_basis_id <> bases.pay_basis_id
+        or
+        pppStrt.pay_proposal_id = ppp.pay_proposal_id ) strt_sal_salary,
+     to_number(null)                                strt_oth_salary,
+     (select decode(count(*),0,
+                    (ppp.proposed_salary_n - pppPrev.proposed_salary_n),
+                     ppp.proposed_salary_n)
+      from 
+        dual
+      where 
+        prevBases.pay_basis_id <> bases.pay_basis_id
+        or
+        pppStrt.pay_proposal_id = ppp.pay_proposal_id ) salary_val,
+     0                                              bonus_val,
+     0                                              other_val,
+     0                                              stock_shares,
+     0                                              stock_val,
+     pet.input_currency_code                        currency_cd,
+     bases.pay_basis                                frequency
+FROM     
+    per_pay_proposals           ppp,
+    per_pay_proposals           pppPrev,
+    per_pay_proposals           pppStrt,
+    per_all_assignments_f       asg,
+    per_pay_bases               bases,
+    pay_element_types_f         pet,
+    pay_input_values_f          piv,
+    per_all_assignments_f       prevAsg,
+    per_pay_bases               prevBases
+WHERE  
+    /* bind in asgn id */
+     asg.assignment_id = :1
+ and asg.assignment_id = ppp.assignment_id
+ AND ppp.change_date  BETWEEN asg.effective_start_date
+                      AND     asg.effective_end_date
+ AND ppp.approved = 'Y'
+ AND asg.assignment_id = pppPrev.assignment_id
+ AND pppPrev.approved = 'Y'
+ -- and ppp.change_date <> pppPrev.change_date
+ AND pppPrev.change_date = (
+		SELECT nvl(MAX(pppMax.change_date),ppp.change_date)
+        FROM  per_pay_proposals pppMax
+        WHERE pppMax.assignment_id = ppp.assignment_id
+	      AND pppMax.approved = 'Y' 
+          and pppMax.change_date < ppp.change_date)     
+ AND asg.assignment_id = pppStrt.assignment_id
+ AND pppStrt.approved = 'Y'
+AND pppStrt.change_date = (
+		SELECT  nvl(MAX(pppMax.change_date),pppPrev.change_date)
+        FROM  per_pay_proposals pppMax
+        WHERE pppMax.assignment_id = ppp.assignment_id 
+	      AND pppMax.approved = 'Y' 
+          and pppMax.change_date < 
+              to_date(to_char(ppp.change_date,'rrrr') || '0101' ,'yyyymmdd'))
+ and bases.pay_basis_id = asg.pay_basis_id
+ AND bases.input_value_id  =  piv.input_value_id
+ AND ppp.change_date  BETWEEN piv.effective_start_date AND     
+                              piv.effective_end_date
+ AND piv.element_type_id = pet.element_type_id
+ AND ppp.change_date  BETWEEN pet.effective_start_date  AND 
+                              pet.effective_end_date
+ AND prevAsg.assignment_id = pppPrev.assignment_id   
+ AND pppPrev.change_date BETWEEN prevAsg.effective_start_date
+                         AND     prevAsg.effective_end_date  
+ AND prevAsg.pay_basis_id = prevBases.pay_basis_id 
+union all
+select
+    to_char(eev.effective_end_date,'rrrr')            year_perd,
+    to_number(null)                                   strt_sal_salary,
+    pppStrt.proposed_salary_n                         strt_oth_salary,
+    0                                                 salary_val,
+    to_number(eev.screen_entry_value,
+              '999999999999999999.99999999')          bonus_val,
+    0                                                 other_val,
+    0                                                 stock_shares,
+    0                                                 stock_val,
+    elt.input_currency_code                           currency_cd,
+    bases.pay_basis                                   frequency
+from
+    pay_element_entries_f        ee,
+    pay_element_entry_values_f   eev,
+    pay_element_types_f          elt,
+    pay_input_values_f           inp,
+    per_pay_proposals            pppStrt,
+    per_pay_bases                bases,
+    per_all_assignments_f        asg
+where
+    /* bind asgn id */
+    ee.assignment_id = :2
+and eev.element_entry_id = ee.element_entry_id
+and eev.screen_entry_value is not null
+and inp.input_value_id = eev.input_value_id
+and elt.element_type_id = inp.element_type_id
+and elt.processing_type <> 'R'
+and eev.input_value_id =
+  (Select max(abr.input_value_id) 
+     from ben_acty_base_rt_f     abr,
+          ben_pl_typ_f           plt,
+          ben_pl_f               pl
+    where abr.element_type_id = elt.element_type_id
+      and abr.input_value_id = eev.input_value_id
+      and abr.acty_typ_cd in ('CWBWS','CWBAHE')
+      and abr.nnmntry_uom is null
+      and abr.pl_id = pl.pl_id
+      and pl.pl_typ_id = plt.pl_typ_id
+      and plt.comp_typ_cd = 'ICM'
+      and ee.effective_start_date between 
+         abr.effective_start_date and abr.effective_end_date
+      and ee.effective_start_date between 
+         plt.effective_start_date and plt.effective_end_date
+      and ee.effective_start_date between  
+         pl.effective_start_date and pl.effective_end_date)
+AND asg.assignment_id = ee.assignment_id
+and pppStrt.assignment_id = asg.assignment_id
+AND pppStrt.approved = 'Y'
+AND pppStrt.change_date = (
+		SELECT MAX(pppMax.change_date)
+        FROM  per_pay_proposals pppMax
+        WHERE pppMax.assignment_id = asg.assignment_id 
+	      AND pppMax.approved = 'Y' 
+          and pppMax.change_date < eev.effective_start_date )      
+and bases.pay_basis_id = asg.pay_basis_id
+AND pppStrt.change_date between
+         asg.effective_start_date and asg.effective_end_date
+and ee.effective_start_date between 
+          elt.effective_start_date and elt.effective_end_date
+and ee.effective_start_date between 
+          inp.effective_start_date and inp.effective_end_date
+and ee.effective_start_date between 
+        eev.effective_start_date and eev.effective_end_date
+union all
+select
+    to_char(eev.effective_end_date,'rrrr')            year_perd,
+    to_number(null)                                   strt_sal_salary,
+    pppStrt.proposed_salary_n                         strt_oth_salary,
+    0                                                 salary_val,
+    0                                                 bonus_val,
+    0                                                 other_val,
+    decode (inp.uom,
+	        'I', to_number(eev.screen_entry_value,
+                           '999999999999999999.99999999'),
+            'N', to_number(eev.screen_entry_value,
+                           '999999999999999999.99999999'),
+            decode(decode(to_number(nvl(eev.screen_entry_value,'0'),
+                           '999999999999999999.99999999'),
+                          0,null,
+                          decode(eevGP.element_entry_value_id,
+                                eev.element_entry_value_id,null,
+                                decode(to_number(nvl(eevGP.screen_entry_value,'0'),
+                                  '999999999999999999.99999999'),
+                                       0,null,
+                                       1))),
+                   null,to_number(null),
+                   round(to_number(eev.screen_entry_value,
+                                   '999999999999999999.99999999')/
+                           to_number(eevGP.screen_entry_value,
+                                    '999999999999999999.99999999'),0))
+            )                                         stock_shares,
+    decode (inp.uom,
+		    'M', to_number(eev.screen_entry_value,
+                          '999999999999999999.99999999'),
+            decode(eevGP.element_entry_value_id,
+                  eev.element_entry_value_id,to_number(null),
+                  decode(to_number(nvl(eevGP.screen_entry_value,'0'),
+                           '999999999999999999.99999999'),
+                         0,to_number(null),
+                         to_number(eev.screen_entry_value,
+                                   '999999999999999999.99999999') *  
+                           to_number(eevGP.screen_entry_value,
+                                    '999999999999999999.99999999'))))
+                                                      stock_val,
+    elt.input_currency_code                           currency_cd,
+    bases.pay_basis                                   frequency
+from
+    pay_element_entries_f        ee,
+    pay_element_entry_values_f   eev,
+    pay_element_types_f          elt,
+    pay_input_values_f           inp,
+    pay_element_entry_values_f   eevGP,
+    per_pay_proposals            pppStrt,
+    per_pay_bases                bases,
+    per_all_assignments_f        asg
+where
+    /* bind asgn id */
+    ee.assignment_id = :3
+and eev.element_entry_id = ee.element_entry_id
+and eev.screen_entry_value is not null
+and inp.input_value_id = eev.input_value_id
+and elt.element_type_id = inp.element_type_id
+and elt.processing_type <> 'R'
+and eev.input_value_id =
+  (Select max(abr.input_value_id) 
+     from ben_acty_base_rt_f     abr,
+          ben_pl_typ_f           plt,
+          ben_pl_f               pl
+    where abr.element_type_id = elt.element_type_id
+      and abr.input_value_id = eev.input_value_id
+      and abr.acty_typ_cd in ('CWBWS','CWBAHE')
+      and abr.pl_id = pl.pl_id
+      and pl.pl_typ_id = plt.pl_typ_id
+      and plt.comp_typ_cd = 'ICM4'
+      and ee.effective_start_date between 
+         abr.effective_start_date and abr.effective_end_date
+      and ee.effective_start_date between 
+         plt.effective_start_date and plt.effective_end_date
+      and ee.effective_start_date between  
+         pl.effective_start_date and pl.effective_end_date)
+and eevGP.element_entry_value_id =
+   (Select nvl(max(eevGr.element_entry_value_id),eev.element_entry_value_id)
+     from  pay_element_entries_f        eeGr,
+           pay_element_entry_values_f   eevGr,
+           pay_input_values_f           inpGr,
+           ben_acty_base_rt_f           abrGr
+     where eeGr.assignment_id = ee.assignment_id 
+       and eevGr.element_entry_id = eeGr.element_entry_id
+       and eevGr.screen_entry_value is not null 
+       and inpGr.input_value_id = eevGr.input_value_id
+       and abrGr.element_type_id = inpGr.element_type_id
+       and abrGr.input_value_id = inpGr.input_value_id
+       and abrGr.acty_typ_cd = ('CWBGP')
+       and eeGr.effective_start_date between 
+           abrGr.effective_start_date and abrGr.effective_end_date
+       and eeGr.effective_start_date between 
+          inpGr.effective_start_date and inpGr.effective_end_date
+       and eeGr.effective_start_date between 
+           eevGr.effective_start_date and eevGr.effective_end_date
+       and eevGr.effective_start_date = eev.effective_start_date)
+and eevGP.effective_start_date = eev.effective_start_date
+AND asg.assignment_id = ee.assignment_id
+and pppStrt.assignment_id = asg.assignment_id
+AND pppStrt.approved = 'Y'
+AND pppStrt.change_date = (
+		SELECT MAX(pppMax.change_date)
+        FROM  per_pay_proposals pppMax
+        WHERE pppMax.assignment_id = asg.assignment_id 
+	      AND pppMax.approved = 'Y' 
+          and pppMax.change_date < eev.effective_start_date )      
+and bases.pay_basis_id = asg.pay_basis_id
+AND pppStrt.change_date between
+         asg.effective_start_date and asg.effective_end_date
+and ee.effective_start_date between 
+          elt.effective_start_date and elt.effective_end_date
+and ee.effective_start_date between 
+          inp.effective_start_date and inp.effective_end_date
+and ee.effective_start_date between 
+        eev.effective_start_date and eev.effective_end_date
+union all
+select
+    to_char(eev.effective_end_date,'rrrr')            year_perd,
+    to_number(null)                                   strt_sal_salary,
+    pppStrt.proposed_salary_n                         strt_oth_salary,
+    0                                                 salary_val,
+    0                                                 bonus_val,
+    to_number(eev.screen_entry_value,
+              '999999999999999999.99999999')          other_val,
+    0                                                 stock_shares,
+    0                                                 stock_val,
+    elt.input_currency_code                           currency_cd,
+    bases.pay_basis                                   frequency
+from
+    pay_element_entries_f        ee,
+    pay_element_entry_values_f   eev,
+    pay_element_types_f          elt,
+    pay_input_values_f           inp,
+    per_pay_proposals            pppStrt,
+    per_pay_bases                bases,
+    per_all_assignments_f        asg
+where
+    /* bind asgn id */
+    ee.assignment_id = :4
+and eev.element_entry_id = ee.element_entry_id
+and eev.screen_entry_value is not null
+and inp.input_value_id = eev.input_value_id
+and elt.element_type_id = inp.element_type_id
+and elt.processing_type <> 'R'
+and eev.input_value_id =
+  (Select max(abr.input_value_id) 
+     from ben_acty_base_rt_f     abr,
+          ben_pl_typ_f           plt,
+          ben_pl_f               pl
+    where abr.element_type_id = elt.element_type_id
+      and abr.input_value_id = eev.input_value_id
+      and abr.acty_typ_cd in ('CWBWS','CWBAHE')
+      and abr.nnmntry_uom is null
+      and abr.pl_id = pl.pl_id
+      and pl.pl_typ_id = plt.pl_typ_id
+      and plt.comp_typ_cd in ('ICM2','ICM3','ICM5','ICM6')
+      and ee.effective_start_date between 
+         abr.effective_start_date and abr.effective_end_date
+      and ee.effective_start_date between 
+         plt.effective_start_date and plt.effective_end_date
+      and ee.effective_start_date between  
+         pl.effective_start_date and pl.effective_end_date)
+AND asg.assignment_id = ee.assignment_id
+and pppStrt.assignment_id = asg.assignment_id
+AND pppStrt.approved = 'Y'
+AND pppStrt.change_date = (
+		SELECT MAX(pppMax.change_date)
+        FROM  per_pay_proposals pppMax
+        WHERE pppMax.assignment_id = asg.assignment_id 
+	      AND pppMax.approved = 'Y' 
+          and pppMax.change_date < eev.effective_start_date )      
+and bases.pay_basis_id = asg.pay_basis_id
+AND pppStrt.change_date between
+         asg.effective_start_date and asg.effective_end_date
+and ee.effective_start_date between 
+          elt.effective_start_date and elt.effective_end_date
+and ee.effective_start_date between 
+          inp.effective_start_date and inp.effective_end_date
+and ee.effective_start_date between 
+        eev.effective_start_date and eev.effective_end_date
+) dtl
+group by year_perd,currency_cd,frequency
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="YearPerd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      AliasName="YEAR_PERD"
+      ColumnType="VARCHAR2"
+      Expression="YEAR_PERD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StrtgSalary"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STRTG_SALARY"
+      ColumnType="NUMBER"
+      Expression="STRTG_SALARY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalaryVal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SALARY_VAL"
+      ColumnType="NUMBER"
+      Expression="SALARY_VAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndingSal"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENDING_SAL"
+      ColumnType="NUMBER"
+      Expression="ENDING_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BonusVal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BONUS_VAL"
+      ColumnType="NUMBER"
+      Expression="BONUS_VAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OtherVal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OTHER_VAL"
+      ColumnType="NUMBER"
+      Expression="OTHER_VAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StockShares"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STOCK_SHARES"
+      ColumnType="NUMBER"
+      Expression="STOCK_SHARES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StockVal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STOCK_VAL"
+      ColumnType="NUMBER"
+      Expression="STOCK_VAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CD"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="FREQUENCY"
+      ColumnType="VARCHAR2"
+      Expression="FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

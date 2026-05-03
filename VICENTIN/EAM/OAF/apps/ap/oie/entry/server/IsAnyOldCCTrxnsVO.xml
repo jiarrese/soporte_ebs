@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IsAnyOldCCTrxnsVO.xml 120.6 2006/10/12 17:41:50 abordia noship $ -->
+
+<ViewObject
+   Name="IsAnyOldCCTrxnsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ap.oie.entry.server.IsAnyOldCCTrxnsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 'Y' 
+from   ap_card_programs cp, 
+       ap_cards card, 
+       ap_credit_card_trxns trxns 
+where  card.employee_id = :1 
+and    card.card_program_id = cp.card_program_id 
+and    card.card_reference_id is not null
+and    cp.card_type_lookup_code = 'TRAVEL' 
+and    trxns.card_program_id = card.card_program_id 
+and    trxns.card_id = card.card_id 
+and    trxns.validate_code = 'Y' 
+and    trxns.payment_flag <> 'Y' 
+and    trxns.billed_amount is not null 
+and    trxns.report_header_id is null 
+and    nvl(trxns.CATEGORY, 'BUSINESS') not in ('DISPUTED','CREDIT','MATCHED','DEACTIVATED')
+and    TRUNC(sysdate - trxns.posted_date) > :2 
+and    rownum = 1
+union
+select 'Y'
+from   
+(
+SELECT
+P.FULL_NAME,
+P.PERSON_ID,
+AERH.DESCRIPTION,
+AERH.TOTAL TOTAL,
+TO_CHAR((AERH.TOTAL),FND_CURRENCY_CACHE.GET_FORMAT_MASK (AERH.DEFAULT_CURRENCY_CODE,30)) ||' '||AERH.DEFAULT_CURRENCY_CODE FORMATTED_TOTAL,
+AERH.DEFAULT_CURRENCY_CODE,
+AERH.WEEK_END_DATE,
+AERH.INVOICE_NUM,
+AERH.REPORT_HEADER_ID,
+ALC.displayed_field AS STATUS,
+DECODE (AERH.WORKFLOW_APPROVED_FLAG, 'R', 'DuplicateImageDisabled',
+                                     'T', 'DuplicateImageDisabled',
+        'DuplicateImageEnabled'),
+AERH.LAST_UPDATE_DATE
+FROM
+       PER_PEOPLE_X P,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_LOOKUP_CODES ALC
+WHERE
+    P.PERSON_ID = AERH.EMPLOYEE_ID
+AND AERH.VOUCHNO+0 =0
+AND AERH.SOURCE = 'NonValidatedWebExpense'
+AND AERH.WORKFLOW_APPROVED_FLAG IN ('S', 'R', 'T', 'W')
+AND    ALC.LOOKUP_TYPE = 'EXPENSE REPORT STATUS'
+AND    ALC.LOOKUP_CODE =Decode(AERH.Workflow_approved_flag,'S','SAVED',
+                                                            'R','REJECTED',
+                                                            'T','RETURNED',
+                                                            'W','WITHDRAWN')
+) aerv,
+ap_credit_card_trxns trxns
+where  aerv.report_header_id = trxns.report_header_id
+and    aerv.person_id = :3
+and    TRUNC(sysdate - trxns.posted_date) > :4
+and    rownum = 1
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Y"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="Y"
+      ColumnType="VARCHAR2"
+      Expression="Y"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

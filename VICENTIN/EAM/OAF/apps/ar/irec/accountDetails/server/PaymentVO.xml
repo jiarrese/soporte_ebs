@@ -1,0 +1,1418 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PaymentVO.xml 120.19.12010000.4 2010/01/05 08:46:39 nkanchan ship $ -->
+
+<ViewObject
+   Name="PaymentVO"
+   Extends="oracle.apps.ar.irec.accountDetails.server.InvoiceTableVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ar.irec.accountDetails.server.PaymentVORowImpl"
+   ComponentClass="oracle.apps.ar.irec.accountDetails.server.PaymentVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="25"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+       pmt.TRX_NUMBER, 
+       pmt.TRX_DATE, 
+       pmt.INVOICE_CURRENCY_CODE, 
+       pmt.CUSTOMER_ID, 
+       auasa.CUSTOMER_SITE_USE_ID, -- bug # 7678038
+       pmt.CUSTOMER_TRX_ID, 
+       pmt.CUST_TRX_TYPE_ID, 
+       pmt.CLASS1, 
+       pmt.STATUS, 
+       pmt.TERM_ID, 
+       pmt.CT_PURCHASE_ORDER, 
+       pmt.CT_PREVIOUS_CUSTOMER_TRX_ID, 
+       pmt.AMOUNT_DUE_ORIGINAL, 
+       pmt.AMOUNT_DUE_REMAINING, 
+       pmt.PAYMENT_SCHEDULE_ID, 
+       pmt.TERMS_SEQUENCE_NUMBER, 
+       pmt.DUE_DATE,
+       pmt.CLASS2,
+       pmt.AR_LOOKUP_CODE_STATUS_MEANING,
+       trx.INTERFACE_HEADER_CONTEXT,
+       trx.INTERFACE_HEADER_ATTRIBUTE1,
+       trx.INTERFACE_HEADER_ATTRIBUTE2,
+       trx.INTERFACE_HEADER_ATTRIBUTE3,
+       trx.INTERFACE_HEADER_ATTRIBUTE4,
+       trx.INTERFACE_HEADER_ATTRIBUTE5,
+       trx.INTERFACE_HEADER_ATTRIBUTE6,
+       trx.INTERFACE_HEADER_ATTRIBUTE7,
+       trx.INTERFACE_HEADER_ATTRIBUTE8,
+       trx.INTERFACE_HEADER_ATTRIBUTE9,
+       trx.INTERFACE_HEADER_ATTRIBUTE10,
+       trx.INTERFACE_HEADER_ATTRIBUTE11,
+       trx.INTERFACE_HEADER_ATTRIBUTE12,
+       trx.INTERFACE_HEADER_ATTRIBUTE13,
+       trx.INTERFACE_HEADER_ATTRIBUTE14,
+       trx.INTERFACE_HEADER_ATTRIBUTE15,
+       trx.ATTRIBUTE_CATEGORY,
+       trx.ATTRIBUTE1,
+       trx.ATTRIBUTE2,
+       trx.ATTRIBUTE3,
+       trx.ATTRIBUTE4,
+       trx.ATTRIBUTE5,
+       trx.ATTRIBUTE6,
+       trx.ATTRIBUTE7,
+       trx.ATTRIBUTE8,
+       trx.ATTRIBUTE9,
+       trx.ATTRIBUTE10,
+       trx.ATTRIBUTE11,
+       trx.ATTRIBUTE12,
+       trx.ATTRIBUTE13,
+       trx.ATTRIBUTE14,
+       trx.ATTRIBUTE15,
+       to_char(acct.cust_account_id) cust_account_id,
+       acct.account_name,
+       null selected_flag,
+       null ERROR_EXISTS,
+       trx.printing_option PRINTING_OPTION,
+       to_char(pmt.AMOUNT_IN_DISPUTE) AMOUNT_IN_DISPUTE,
+       to_char(pmt.AMOUNT_ADJUSTED_PENDING) AMOUNT_ADJUSTED_PENDING,
+       pmt.PRINTED,
+mo_global.get_ou_name(pmt.org_id) as org_name, to_char(trx.paying_customer_id) PAYING_CUSTOMER_ID,
+to_char(trx.paying_site_use_id) PAYING_SITE_USE_ID,
+       pmt.SHIP_DATE,
+       pmt.FREIGHT_AMOUNT,
+       pmt.TAX_AMOUNT,
+       pmt.PAYMENT_APPROVAL,
+       pmt.APPROVAL_STATUS,
+
+	trx.BILL_TO_SITE_USE_ID,
+	trx.SHIP_TO_SITE_USE_ID,
+billto_uses.Location bill_to_location,
+shipto_uses.Location ship_to_location,
+
+DECODE(pmt.count_applied_to_trx, 1, nvl(DECODE(applSched.payment_schedule_id,-3,fnd_message.get_string('AR', 'AR_NLS_AAP_ADJUSTMENT'), 
+       -1, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'ON_ACC'),
+          -2, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'SHORT_TERM_DEBT'),
+          -4, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'CLAIM_INV'),
+          -5, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'CB'),
+          -6, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'CC_REFUND'),
+          -7, ARI_UTILITIES.get_lookup_meaning('ACTIVITY_APPS', 'PREPY')), applSched.trx_number), 0, null, -1) as APPLIED_TO_TRX_NUMBER,
+
+       appl.apply_date,
+
+       to_char(pmt.CASH_RECEIPT_ID) CASH_RECEIPT_ID,
+
+-- count of applied to transactions.
+       pmt.count_applied_to_trx,
+
+-- mulitple
+       pmt.multiple,
+
+       applSched.class as APPL_TRX_DETAILS_CLASS,
+
+       DECODE(applSched.class, 'PMT', applSched.cash_receipt_id, applSched.customer_trx_id) as appl_customer_trx_id,
+       applSched.terms_sequence_number as appl_terms_sequence_number,
+applSched.payment_schedule_id as applied_ps_id,
+decode(:1,'Y','Y','N', ari_utilities.check_external_user_access(:2 , applSched.customer_id , applSched.customer_site_use_id)) show_trx_number_link
+FROM (
+SELECT ArPaymentSchedulesV.TRX_NUMBER, 
+       ArPaymentSchedulesV.TRX_DATE, 
+       ArPaymentSchedulesV.INVOICE_CURRENCY_CODE, 
+       ArPaymentSchedulesV.CUSTOMER_ID, 
+       ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID, 
+       ArPaymentSchedulesV.CUSTOMER_TRX_ID, 
+       ArPaymentSchedulesV.CUST_TRX_TYPE_ID, 
+       ArPaymentSchedulesV.CLASS AS CLASS1, 
+       ArPaymentSchedulesV.STATUS, 
+       ArPaymentSchedulesV.TERM_ID, 
+       ct.PURCHASE_ORDER AS CT_PURCHASE_ORDER, 
+       ct.previous_customer_trx_id as CT_PREVIOUS_CUSTOMER_TRX_ID, 
+       ArPaymentSchedulesV.AMOUNT_DUE_ORIGINAL, 
+
+-- Bugfix 2462693
+-- Only consider UNAPPLIED funds as "REMAINING"
+      (select -sum(app.amount_applied)
+       from AR_PAYMENT_SCHEDULES ps, ar_receivable_applications app
+       where ps.customer_id = ArPaymentSchedulesV.customer_id
+       AND    decode( (ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID), 
+                     NULL, nvl(ps.customer_site_use_id,-10), ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID)
+         = nvl(ps.customer_site_use_id,-10)
+       AND ps.invoice_currency_code = ArPaymentSchedulesV.INVOICE_CURRENCY_CODE
+       AND app.cash_receipt_id = ps.cash_receipt_id
+       AND nvl( app.confirmed_flag, 'Y' ) = 'Y'
+       AND app.status = 'UNAPP'
+       AND app.cash_receipt_id = ArPaymentSchedulesV.CASH_RECEIPT_ID) AS AMOUNT_DUE_REMAINING,
+
+       ArPaymentSchedulesV.PAYMENT_SCHEDULE_ID, 
+       ArPaymentSchedulesV.TERMS_SEQUENCE_NUMBER, 
+       ArPaymentSchedulesV.DUE_DATE,
+       ArPaymentSchedulesV.CLASS AS CLASS2,
+       ARI_UTILITIES.get_lookup_meaning('PAYMENT_SCHEDULE_STATUS', ArPaymentSchedulesV.STATUS) as AR_LOOKUP_CODE_STATUS_MEANING,
+
+       (SELECT receivable_application_id FROM (SELECT receivable_application_id, cash_receipt_id FROM AR_RECEIVABLE_APPLICATIONS
+        WHERE display = 'Y'
+        ORDER BY apply_date DESC) WHERE ArPaymentSchedulesV.cash_receipt_id = cash_receipt_id AND rownum = 1) as last_receivable_application_id,
+
+       ArPaymentSchedulesV.CASH_RECEIPT_ID,
+
+-- count of applied to transactions.
+(SELECT count(*)  FROM
+(SELECT ra.cash_receipt_id FROM ar_receivable_applications ra
+WHERE  ra.display = 'Y')
+WHERE cash_receipt_id = ArPaymentSchedulesV.CASH_RECEIPT_ID
+) AS count_applied_to_trx,
+
+-- mulitple
+ARI_UTILITIES.get_lookup_meaning('ARI_POPLIST_PROMPTS','POPLIST_PROMPTS_MULTIPLE') multiple,
+to_char(ArPaymentSchedulesV.AMOUNT_IN_DISPUTE) AMOUNT_IN_DISPUTE,
+to_char(ArPaymentSchedulesV.AMOUNT_ADJUSTED_PENDING) AMOUNT_ADJUSTED_PENDING,
+decode(ct.PRINTING_PENDING, 'N', fnd_message.get_string('AR', 'AR_ALL_YES'), fnd_message.get_string('AR', 'AR_ALL_NO')) PRINTED,
+ArPaymentSchedulesV.org_id,
+ct.SHIP_DATE_ACTUAL SHIP_DATE,
+ArPaymentSchedulesV.FREIGHT_ORIGINAL FREIGHT_AMOUNT,
+ArPaymentSchedulesV.TAX_ORIGINAL TAX_AMOUNT,
+ArPaymentSchedulesV.PAYMENT_APPROVAL,al.meaning APPROVAL_STATUS
+
+FROM AR_PAYMENT_SCHEDULES ArPaymentSchedulesV, ra_customer_trx ct, ar_lookups al
+
+WHERE ArPaymentSchedulesV.CLASS = 'PMT' AND  
+ArPaymentSchedulesV.customer_trx_id = ct.customer_trx_id(+) AND 
+al.lookup_type='ARI_PMT_APPROVAL_STATUS' and al.lookup_code=nvl(ArPaymentSchedulesV.PAYMENT_APPROVAL,'PENDING') AND
+( trunc( ArPaymentSchedulesV.TRX_DATE ) >= nvl2( :3 , trunc ( add_months(SYSDATE, :4 ) ), trunc ( ArPaymentSchedulesV.TRX_DATE )))
+) pmt, ar_receivable_applications appl, ra_customer_trx trx, AR_PAYMENT_SCHEDULES applSched, hz_cust_accounts acct,
+ar_irec_user_acct_sites_all auasa,
+hz_cust_site_uses billto_uses,
+hz_cust_site_uses shipto_uses
+WHERE 
+pmt.last_receivable_application_id = appl.receivable_application_id(+)  AND
+acct.cust_account_id = pmt.CUSTOMER_ID 
+AND pmt.customer_id = auasa.customer_id
+AND (pmt.CUSTOMER_SITE_USE_ID = auasa.CUSTOMER_SITE_USE_ID
+OR (auasa.CUSTOMER_SITE_USE_ID = -1 AND pmt.CUSTOMER_SITE_USE_ID IS NULL))   --  bug 7678038
+AND auasa.USER_ID = FND_GLOBAL.USER_ID
+AND(TRUNC(pmt.trx_date)) >= trunc(decode( nvl(FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'), 0), 0, pmt.trx_date, (sysdate-FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'))))
+AND appl.APPLIED_CUSTOMER_TRX_ID = trx.CUSTOMER_TRX_ID(+) 
+and billto_uses.site_use_id(+) = trx.bill_to_site_use_id
+and shipto_uses.site_use_id (+)=trx.ship_to_site_use_id
+and shipto_uses.site_use_code(+)='SHIP_TO'
+AND appl.applied_payment_schedule_id = applSched.payment_schedule_id(+) 
+AND auasa.session_id = :5  
+ ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY_CODE"
+      Expression="INVOICE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_ID"
+      Expression="CUSTOMER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerSiteUseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_SITE_USE_ID"
+      Expression="CUSTOMER_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_TRX_ID"
+      Expression="CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustTrxTypeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUST_TRX_TYPE_ID"
+      Expression="CUST_TRX_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Class1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CLASS1"
+      Expression="CLASS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TERM_ID"
+      Expression="TERM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtPurchaseOrder"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CT_PURCHASE_ORDER"
+      Expression="CT_PURCHASE_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtPreviousCustomerTrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CT_PREVIOUS_CUSTOMER_TRX_ID"
+      Expression="CT_PREVIOUS_CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueOriginal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_DUE_ORIGINAL"
+      Expression="AMOUNT_DUE_ORIGINAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueRemaining"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_DUE_REMAINING"
+      Expression="AMOUNT_DUE_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentScheduleId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAYMENT_SCHEDULE_ID"
+      Expression="PAYMENT_SCHEDULE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermsSequenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TERMS_SEQUENCE_NUMBER"
+      Expression="TERMS_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Class2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CLASS2"
+      Expression="CLASS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArLookupCodeStatusMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AR_LOOKUP_CODE_STATUS_MEANING"
+      Expression="AR_LOOKUP_CODE_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderContext"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderContext"
+      Expression="InterfaceHeaderContext"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute1"
+      Expression="InterfaceHeaderAttribute1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute2"
+      Expression="InterfaceHeaderAttribute2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute3"
+      Expression="InterfaceHeaderAttribute3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute4"
+      Expression="InterfaceHeaderAttribute4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute5"
+      Expression="InterfaceHeaderAttribute5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute6"
+      Expression="InterfaceHeaderAttribute6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute7"
+      Expression="InterfaceHeaderAttribute7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute8"
+      Expression="InterfaceHeaderAttribute8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute9"
+      Expression="InterfaceHeaderAttribute9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute10"
+      Expression="InterfaceHeaderAttribute10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute11"
+      Expression="InterfaceHeaderAttribute11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute12"
+      Expression="InterfaceHeaderAttribute12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute13"
+      Expression="InterfaceHeaderAttribute13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute14"
+      Expression="InterfaceHeaderAttribute14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderAttribute15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InterfaceHeaderAttribute15"
+      Expression="InterfaceHeaderAttribute15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AttributeCategory"
+      Expression="AttributeCategory"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute1"
+      Expression="Attribute1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute2"
+      Expression="Attribute2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute3"
+      Expression="Attribute3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute4"
+      Expression="Attribute4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute5"
+      Expression="Attribute5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute6"
+      Expression="Attribute6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute7"
+      Expression="Attribute7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute8"
+      Expression="Attribute8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute9"
+      Expression="Attribute9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute10"
+      Expression="Attribute10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute11"
+      Expression="Attribute11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute12"
+      Expression="Attribute12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute13"
+      Expression="Attribute13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute14"
+      Expression="Attribute14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute15"
+      Expression="Attribute15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AccountNumber"
+      Expression="AccountNumber"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute 
+      Name="AccountName" 
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String" 
+      ColumnType="VARCHAR2"
+      AliasName="ACCOUNT_NAME" 
+      Expression="ACCOUNT_NAME"
+      SQLType="VARCHAR">
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240"/>
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SelectedFlag"
+      Expression="SelectedFlag"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ErrorExists"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ERROR_EXISTS"
+      Expression="ERROR_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrintingOption"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRINTING_OPTION"
+      Expression="PRINTING_OPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountInDispute"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AmountInDispute"
+      Expression="AmountInDispute"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountAdjustedPending"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AmountAdjustedPending"
+      Expression="AmountAdjustedPending"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Printed"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRINTED"
+      Expression="PRINTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayingCustomerId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PayingCustomerId"
+      Expression="PayingCustomerId"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayingSiteUseId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PayingSiteUseId"
+      Expression="PayingSiteUseId"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SHIP_DATE"
+      Expression="SHIP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FREIGHT_AMOUNT"
+      Expression="FREIGHT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX_AMOUNT"
+      Expression="TAX_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentApproval"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PaymentApproval"
+      Expression="PaymentApproval"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ApprovalStatus"
+      Expression="ApprovalStatus"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToSiteUseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BILL_TO_SITE_USE_ID"
+      Expression="BILL_TO_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToSiteUseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_TO_SITE_USE_ID"
+      Expression="SHIP_TO_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute 
+     Name="BillToLocation" 
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="40" 
+      Type="java.lang.String" 
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_LOCATION" 
+      Expression="BILL_TO_LOCATION"
+      SQLType="VARCHAR">
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40"/>
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute 
+       Name="ShipToLocation" 
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String" 
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION" 
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR">
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40"/>
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LkpCodeStatusMeaningModified"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="LKP_CODE_STATUS_MEANING_MODIFIED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionDetailsClass"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="TRANSACTION_DETAILS_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IrSalesOrder"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="IR_SALES_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueOriginalFormatted"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="AMOUNT_DUE_ORIGINAL_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueRemainingFormatted"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="AMOUNT_DUE_REMAINING_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedToTrxNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLIED_TO_TRX_NUMBER"
+      Expression="AppliedToTrxNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplyDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="APPLY_DATE"
+      Expression="ApplyDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CashReceiptId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CASH_RECEIPT_ID"
+      Expression="CashReceiptId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CountAppliedToTrx"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CountAppliedToTrx"
+      Expression="COUNT_APPLIED_TO_TRX"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Multiple"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Multiple"
+      Expression="MULTIPLE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplTrxDetailsClass"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ApplTrxDetailsClass"
+      Expression="APPL_TRX_DETAILS_CLASS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplCustomerTrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPL_CUSTOMER_TRX_ID"
+      Expression="APPL_CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplTermsSequenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPL_TERMS_SEQUENCE_NUMBER"
+      Expression="APPL_TERMS_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedToTrxSelection"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="APPLIED_TO_TRX_SELECTION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplTrxDetailsRegionCode"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="APPL_TRX_DETAILS_REGION_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplyDateFormatted"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="$none$"
+      AliasName="APPLY_DATE_FORMATTED"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedPSId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="applied_ps_id"
+      Expression="applied_ps_id"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowTrxNumberLink"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ShowTrxNumberLink"
+      Expression="ShowTrxNumberLink"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="PaymentScheduleId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="RaCustomerTrxVO"
+      ViewLink="oracle.apps.ar.irec.accountDetails.server.PaymentVOToRaCustomerTrxByCustomerTrxId"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

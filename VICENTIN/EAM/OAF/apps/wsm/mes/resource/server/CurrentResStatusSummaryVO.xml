@@ -1,0 +1,633 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CurrentResStatusSummaryVO.xml 120.4 2006/08/10 09:06:30 mprathap noship $-->
+
+<ViewObject
+   Name="CurrentResStatusSummaryVO"
+   OrderBy="Department_id, resource_id"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.wsm.mes.resource.server.CurrentResStatusSummaryVORowImpl"
+   ComponentClass="oracle.apps.wsm.mes.resource.server.CurrentResStatusSummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+/* resource, no EAL record */
+select WUC.user_id,
+       BR.organization_id,
+       BD.department_id,
+       BD.department_code,
+       BR.resource_id,
+       BR.resource_code,
+       null as instance_id,
+       null as serial_number,
+       null as INSTANCE,
+       null as GEN_OBJECT_ID,
+       null as REPORTED_BY,
+       null as EVENT_DATE,
+       null as EVENT_TYPE,
+       null as DOWN_CODE,
+       null as EXPECTED_UP_DATE,
+       NULL as NEXT_MT_DATE,
+       NULL as MT_WORK_ORDER,
+       WSM_MES_UTILITIES_PVT.get_current_job_op(
+              BR.organization_id,
+              BD.department_id,
+              BR.resource_id,
+              null,
+              null) AS CURRENT_JOB_OP
+from   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPARTMENT_RESOURCES  BDR,
+       WSM_USER_CONTEXTS         WUC
+where  BR.RESOURCE_TYPE        = 1
+and    BR.organization_id      = BD.organization_id
+and    BDR.department_id       = BD.department_id
+and    BDR.resource_id         = BR.resource_id
+and    WUC.SERIAL_NUMBER       IS NULL
+and    WUC.ORGANIZATION_ID     = BD.organization_id
+and    WUC.ORGANIZATION_ID     = BR.organization_id
+and    not exists (
+         select BDRI.instance_id
+         from   BOM_DEPT_RES_INSTANCES    BDRI
+         where  BDRI.department_id =  nvl(BDR.share_from_dept_id,BDR.department_id)
+         and    BDRI.resource_id   = BDR.resource_id
+         and    rownum = 1
+       )
+and    not exists (
+         select  resource_id
+         from    EAM_ASSET_LOG EAL1
+         where   EAL1.resource_id   = BDR.resource_id
+         and     EAL1.department_id = nvl(BDR.share_from_dept_id,BDR.department_id)
+         and     EAL1.equipment_gen_object_id is null
+         and     rownum = 1)
+and    ((WUC.context_type = 2 AND (
+          WUC.DEPARTMENT_ID IS NULL OR (
+           WUC.DEPARTMENT_ID = BD.department_id AND (
+            WUC.RESOURCE_ID IS NULL OR (
+             WUC.RESOURCE_ID = BR.RESOURCE_ID)))))
+        OR
+        (WUC.context_type = 1 AND (
+         WUC.DEPARTMENT_ID IS NULL OR (
+          WUC.DEPARTMENT_ID = BD.department_id AND (
+           WUC.STANDARD_OP_ID IS NULL OR (
+            BR.RESOURCE_ID in (
+             select RESOURCE_ID
+             from   BOM_STD_OP_RESOURCES BSOR
+             where  BSOR.standard_operation_id = WUC.STANDARD_OP_ID
+            )))))))
+
+UNION
+
+/* resource, with EAL record */
+select WUC.user_id,
+       BR.organization_id,
+       BD.department_id,
+       BD.department_code,
+       BR.resource_id,
+       BR.resource_code,
+       null as instance_id,
+       null as serial_number,
+       null as INSTANCE,
+       null as GEN_OBJECT_ID,
+       pap.full_name  as REPORTED_BY,
+       EAL.EVENT_DATE,
+       MLU.MEANING    as EVENT_TYPE,
+       decode(EAL.DOWN_CODE, null, null,
+              (select meaning
+               from   MFG_LOOKUPS MLU2
+           where  MLU2.lookup_type = 'BOM_RESOURCE_DOWNCODES'
+                   and    MLU2.lookup_code = EAL.DOWN_CODE))
+                      as DOWN_CODE,
+       EAL.EXPECTED_UP_DATE,
+       NULL as NEXT_MT_DATE,
+       NULL as MT_WORK_ORDER,
+       WSM_MES_UTILITIES_PVT.get_current_job_op(
+              BR.organization_id,
+              BD.department_id,
+              BR.resource_id,
+              null,
+              null) AS CURRENT_JOB_OP
+from   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPARTMENT_RESOURCES  BDR,
+       WSM_USER_CONTEXTS         WUC,
+       EAM_ASSET_LOG             EAL,
+       PER_ALL_PEOPLE_F          PAP,
+       MFG_LOOKUPS               MLU
+where  BR.RESOURCE_TYPE        = 1
+and    BR.organization_id      = BD.organization_id
+and    BDR.department_id       = BD.department_id
+and    BDR.resource_id         = BR.resource_id
+and    WUC.SERIAL_NUMBER       IS NULL
+and    WUC.ORGANIZATION_ID     = BD.organization_id
+and    WUC.ORGANIZATION_ID     = BR.organization_id
+and    not exists (
+         select BDRI.instance_id
+         from   BOM_DEPT_RES_INSTANCES    BDRI
+         where  BDRI.department_id = nvl(BDR.share_from_dept_id,BDR.department_id)
+         and    BDRI.resource_id   = BDR.resource_id
+         and    rownum = 1
+       )
+and    ((WUC.context_type = 2 AND (
+          WUC.DEPARTMENT_ID IS NULL OR (
+           WUC.DEPARTMENT_ID = BD.department_id AND (
+            WUC.RESOURCE_ID IS NULL OR (
+             WUC.RESOURCE_ID = BR.RESOURCE_ID)))))
+        OR
+        (WUC.context_type = 1 AND (
+         WUC.DEPARTMENT_ID IS NULL OR (
+          WUC.DEPARTMENT_ID = BD.department_id AND (
+           WUC.STANDARD_OP_ID IS NULL OR (
+            BR.RESOURCE_ID in (
+             select RESOURCE_ID
+             from   BOM_STD_OP_RESOURCES BSOR
+             where  BSOR.standard_operation_id = WUC.STANDARD_OP_ID
+            )))))))
+and   EAL.DEPARTMENT_ID    = nvl(BDR.share_from_dept_id,BDR.DEPARTMENT_ID)
+and   EAL.RESOURCE_ID      = BDR.RESOURCE_ID
+and   EAL.EMPLOYEE_ID      = PAP.PERSON_ID(+)
+and     trunc(eal.event_date) between 
+           nvl(pap.effective_start_date,trunc(eal.event_date))
+           and nvl(pap.effective_end_date,trunc(eal.event_date))
+and   EAL.EVENT_DATE = (
+        select max(event_date)
+        from   EAM_ASSET_LOG   EAM2
+        where  EAM2.department_id  = nvl(BDR.share_from_dept_id,BDR.department_id)
+        and    EAM2.resource_id             = BDR.resource_id
+        and    EAM2.equipment_gen_object_id IS NULL)
+and   MLU.lookup_type = 'WSM_OPERATIONAL_EVENTS'
+and   MLU.lookup_code = EAL.EVENT_ID
+
+UNION
+
+/* resource instance, no EAL record */
+select WUC.user_id,
+       BR.organization_id,
+       BD.department_id,
+       BD.department_code,
+       BR.resource_id,
+       BR.resource_code,
+       BDRI.instance_id,
+       BDRI.serial_number,
+       MSI.concatenated_segments
+       || decode(BDRI.serial_number, null, null, ':')
+       || BDRI.serial_number  as INSTANCE,
+       MSN.gen_object_id,
+       null as REPORTED_BY,
+       null as EVENT_DATE,
+       null as EVENT_TYPE,
+       null as DOWN_CODE,
+       null as EXPECTED_UP_DATE,
+       EAM_UTILITY_GRP.get_next_maintenance_date(
+              BR.organization_id,
+              BR.resource_id,
+              MSN.gen_object_id)
+                         as NEXT_MT_DATE,
+       'MtWorkOrderIcon' as MT_WORK_ORDER,
+       WSM_MES_UTILITIES_PVT.get_current_job_op(
+              BR.organization_id,
+              BD.department_id,
+              BR.resource_id,
+              BDRI.instance_id,
+              BDRI.serial_number) AS CURRENT_JOB_OP
+from   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPT_RES_INSTANCES    BDRI,
+       BOM_RESOURCE_EQUIPMENTS   BRE,
+       MTL_SYSTEM_ITEMS_KFV      MSI,
+       MTL_SERIAL_NUMBERS        MSN,
+       WSM_USER_CONTEXTS         WUC,
+       BOM_DEPARTMENT_RESOURCES  BDR
+where  BR.RESOURCE_TYPE       = 1
+and    BR.organization_id     = BD.organization_id
+and    BDR.department_id      = BD.department_id
+and    BDR.resource_id = BR.resource_id
+and    BDRI.resource_id       = BR.resource_id
+and    BDRI.department_id     = nvl(BDR.share_from_dept_id,BDR.department_id)
+and    BRE.instance_id        = BDRI.instance_id
+and    MSI.inventory_item_id  = BRE.inventory_item_id
+and    MSI.organization_id    = BRE.organization_id
+and    MSN.inventory_item_id  = BRE.inventory_item_id
+and    MSN.serial_number      = BDRI.serial_number
+and    WUC.ORGANIZATION_ID    = BD.organization_id
+and    WUC.ORGANIZATION_ID    = BR.organization_id
+and    ((WUC.context_type = 2 AND (
+          WUC.DEPARTMENT_ID IS NULL OR (
+           WUC.DEPARTMENT_ID = BD.department_id AND (
+            WUC.RESOURCE_ID IS NULL OR (
+             WUC.RESOURCE_ID = BR.RESOURCE_ID AND (
+              WUC.SERIAL_NUMBER IS NULL
+              OR
+              WUC.SERIAL_NUMBER = BDRI.SERIAL_NUMBER))))))
+         OR
+         (WUC.context_type = 1 AND (
+           WUC.DEPARTMENT_ID IS NULL OR (
+            WUC.DEPARTMENT_ID = BD.department_id AND (
+             WUC.STANDARD_OP_ID IS NULL OR (
+              BR.RESOURCE_ID in (
+               select RESOURCE_ID
+               from   BOM_STD_OP_RESOURCES BSOR
+               where  BSOR.standard_operation_id = WUC.STANDARD_OP_ID
+              )))))))
+and    not exists (
+         select  resource_id
+         from    EAM_ASSET_LOG EAL3
+         where   EAL3.resource_id             = BDRI.resource_id
+         and     EAL3.department_id           = nvl(BDR.share_from_dept_id,BDR.department_id)
+         and     EAL3.equipment_gen_object_id = MSN.gen_object_id
+         and     rownum = 1)
+
+UNION
+
+/* resource instance, with EAL record */
+select WUC.user_id,
+       BR.organization_id,
+       BD.department_id,
+       BD.department_code,
+       BR.resource_id,
+       BR.resource_code,
+       BDRI.instance_id,
+       BDRI.serial_number,
+       MSI.concatenated_segments
+       || decode(BDRI.serial_number, null, null, ':')
+       || BDRI.serial_number  as INSTANCE,
+       MSN.gen_object_id,
+       PAP.full_name  as REPORTED_BY,
+       EAL.EVENT_DATE,
+       MLU.MEANING    as EVENT_TYPE,
+       decode(EAL.DOWN_CODE, null, null,
+             (select meaning
+          from   MFG_LOOKUPS MLU2
+              where  MLU2.lookup_type = 'BOM_RESOURCE_DOWNCODES'
+              and    MLU2.lookup_code = EAL.DOWN_CODE))
+                      as DOWN_CODE,
+       EAL.EXPECTED_UP_DATE,
+       EAM_UTILITY_GRP.get_next_maintenance_date(
+              BR.organization_id,
+              BR.resource_id,
+              MSN.gen_object_id)
+                         as NEXT_MT_DATE,
+       'MtWorkOrderIcon' as MT_WORK_ORDER,
+       WSM_MES_UTILITIES_PVT.get_current_job_op(
+              BR.organization_id,
+              BD.department_id,
+              BR.resource_id,
+              BDRI.instance_id,
+              BDRI.serial_number) AS CURRENT_JOB_OP
+from   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPT_RES_INSTANCES    BDRI,
+       BOM_RESOURCE_EQUIPMENTS   BRE,
+       MTL_SYSTEM_ITEMS_KFV      MSI,
+       MTL_SERIAL_NUMBERS        MSN,
+       WSM_USER_CONTEXTS         WUC,
+       EAM_ASSET_LOG             EAL,
+       PER_ALL_PEOPLE_F          PAP,
+       MFG_LOOKUPS               MLU,
+       BOM_DEPARTMENT_RESOURCES  BDR
+where  BR.RESOURCE_TYPE       = 1
+and    BR.organization_id     = BD.organization_id
+and    BDRI.resource_id       = BR.resource_id
+and    BDRI.department_id     = nvl(BDR.share_from_dept_id,BDR.department_id)
+and    BDR.department_id = BD.department_id
+and    BDR.resource_id            = BR.resource_id
+and    BRE.instance_id        = BDRI.instance_id
+and    MSI.inventory_item_id  = BRE.inventory_item_id
+and    MSI.organization_id    = BRE.organization_id
+and    MSN.inventory_item_id  = BRE.inventory_item_id
+and    MSN.serial_number      = BDRI.serial_number
+and    WUC.ORGANIZATION_ID    = BD.organization_id
+and    WUC.ORGANIZATION_ID    = BR.organization_id
+and    ((WUC.context_type = 2 AND (
+          WUC.DEPARTMENT_ID IS NULL OR (
+           WUC.DEPARTMENT_ID = BD.department_id AND (
+            WUC.RESOURCE_ID IS NULL OR (
+             WUC.RESOURCE_ID = BR.RESOURCE_ID AND (
+              WUC.SERIAL_NUMBER IS NULL
+              OR
+              WUC.SERIAL_NUMBER = BDRI.SERIAL_NUMBER))))))
+         OR
+         (WUC.context_type = 1 AND (
+           WUC.DEPARTMENT_ID IS NULL OR (
+            WUC.DEPARTMENT_ID = BD.department_id AND (
+             WUC.STANDARD_OP_ID IS NULL OR (
+              BR.RESOURCE_ID in (
+               select RESOURCE_ID
+               from   BOM_STD_OP_RESOURCES BSOR
+               where  BSOR.standard_operation_id = WUC.STANDARD_OP_ID
+              )))))))
+and   EAL.department_id           = BDRI.DEPARTMENT_ID
+and   EAL.resource_id             = BDRI.RESOURCE_ID
+and   EAL.equipment_gen_object_id = MSN.GEN_OBJECT_ID
+and   EAL.EVENT_DATE = (
+        select max(event_date)
+        from   EAM_ASSET_LOG   EAM4
+        where  EAM4.department_id           = BDRI.department_id
+        and    EAM4.resource_id             = BDRI.resource_id
+        and    EAM4.equipment_gen_object_id = MSN.gen_object_id)
+and   EAL.employee_id  = PAP.person_id(+)
+and     trunc(eal.event_date) between 
+           nvl(pap.effective_start_date,trunc(eal.event_date))
+           and nvl(pap.effective_end_date,trunc(eal.event_date))
+and   MLU.lookup_type = 'WSM_OPERATIONAL_EVENTS'
+and   MLU.lookup_code = EAL.EVENT_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="UserId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USER_ID"
+      ColumnType="VARCHAR2"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DEPARTMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="DEPARTMENT_CODE"
+      ColumnType="VARCHAR2"
+      Expression="DEPARTMENT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="RESOURCE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INSTANCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SerialNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SERIAL_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="SERIAL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Instance"
+      IsPersistent="false"
+      Precision="71"
+      Type="java.lang.String"
+      AliasName="INSTANCE"
+      ColumnType="VARCHAR2"
+      Expression="INSTANCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="71" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GenObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GEN_OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="GEN_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportedBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="REPORTED_BY"
+      ColumnType="VARCHAR2"
+      Expression="REPORTED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EVENT_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EVENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EVENT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="EVENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DownCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="DOWN_CODE"
+      ColumnType="VARCHAR2"
+      Expression="DOWN_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpectedUpDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EXPECTED_UP_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EXPECTED_UP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NextMtDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="NEXT_MT_DATE"
+      ColumnType="VARCHAR2"
+      Expression="NEXT_MT_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selected"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StrMtDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MtWorkOrder"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="MtWorkOrder"
+      ColumnType="VARCHAR2"
+      Expression="MT_WORK_ORDER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentJobOp"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CurrentJobOp"
+      ColumnType="VARCHAR2"
+      Expression="CURRENT_JOB_OP"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpSeqNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RtgOpSeqNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusType"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobOpLink"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

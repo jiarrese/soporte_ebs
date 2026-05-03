@@ -1,0 +1,93 @@
+<?xml version="1.0" ?>
+<!-- $Header: wms_otm_build.xml 120.0.12010000.1 2008/12/19 13:24:44 ckakunje noship $                              -->
+<!---                                                                                               -->
+<!-- Modification History                                                                           -->
+<!-- 12/18/2008 CKakunje(chida.kakunje) Build file for central deployment of WMSSendDockDoorToOtm   -->
+<!---                                                                                               -->
+<project name="WmsModifyDD" default="main" basedir=".">
+
+  <property file="${stage.dir}/EbsBpelGlobal.properties"/>
+  
+  <property file="${basedir}/wms_otm.properties"/>
+
+  <!--Properties Declaration -->
+  <property name="bpelDomain"        value="${bpel.domain}" />
+  <property name="bpelHome"          value="${bpel.dir}"/>
+  
+  <property name="oldDbConnName"     value="eis/DB/OracleConnection"/>
+  <property name="newDbConnName"     value="${EbsDbAdapter}${bpel.domain}"/>
+  <property name="oldOtmURL"         value="http://123.45.67.890"/>
+  <property name="newOtmURL"         value="${otm.servlet.url}"/>
+
+  <property name="sendDockDoorData"      value="wms_bpel_SendDockDoorToOtm"/>
+  <property name="oldSendDockDoorData"   value="bpel_WmsSendDockDoorToOtm"/>
+
+  <property name="GLogXML_wsdl"        value="GLogXML.wsdl"/>
+  <property name="oldOtmURLInGlog"     value="http://otm-saffron-55-oas.us.oracle.com"/>
+
+  
+  <target name="main">
+  <echo>In wms_build.xml: bpelDomain: ${bpelDomain} bpel home: ${bpelHome}  DbAdapter: ${newDbConnName} OtmURL: ${newOtmURL}</echo> 
+
+    <!-- Step 1 -->
+    <mkdir dir="${basedir}/EbsModifiedBpelJars"/>
+    <mkdir dir="${basedir}/backup"/>
+    
+    <antcall target="wms" />
+  </target>
+
+   
+   <!-- Copy the WmsProcessDockDoor.class to ${bpelHome}/system/classes/oracle/apps/wms/bpel/util  -->
+   <target name="copyclass">
+     <copy file="${basedir}/WmsProcessDockDoor.class" todir="${bpelHome}/system/classes/oracle/apps/wms/bpel/util"
+         overwrite="true" />
+  </target>
+  
+
+  <target name="wms" depends="copyclass" >
+    <!-- Step 1  Create temp work Folder -->
+    <mkdir dir="${basedir}/${sendDockDoorData}"/> 
+
+    <!-- Step 2 Unjar the process jar file-->
+    <unjar src="${basedir}/${sendDockDoorData}.jar" dest="${basedir}/${sendDockDoorData}"/>
+
+    <!-- Step 3 Set the correct connection params and endpoint url -->
+
+    <!--Replcae ${oldDbConnName}"  with  ${newDbConnName}  in ${basedir}/${sendDockDoorData}/bpel.xml -->
+    <replace file="${basedir}/${sendDockDoorData}/bpel.xml" token="${oldDbConnName}" value="${newDbConnName}" />
+
+    <!-- Replcae ${oldOtmURL}"  with  ${newOtmURL}  in ${basedir}/${sendDockDoorData}/bpel.xml  -->
+    <replace file="${basedir}/${sendDockDoorData}/bpel.xml" token="${oldOtmURL}" value="${newOtmURL}" />
+
+    <!-- Replcae ${oldOtmURLInGlog}"  with  ${newOtmURL}  in ${basedir}/${sendDockDoorData}/${GLogXML_wsdl} -->
+    <replace file="${basedir}/${sendDockDoorData}/${GLogXML_wsdl}" token="${oldOtmURLInGlog}" value="${newOtmURL}" />
+
+    <!-- not needed as the replace ant tasks works 
+       java classname="oracle.apps.wsh.bpel.util.WshUpdateBpelDD">
+      <arg value="${basedir}/${sendDockDoorData}/bpel.xml"/>
+      <arg value="${oldDbConnName}"/>
+      <arg value="${newDbConnName}"/>
+      <arg value="${oldOtmURL}"/>
+      <arg value="${newOtmURL}"/>
+	  <arg value="${basedir}/${sendDockDoorData}/${GLogXML_wsdl}"/>
+    </java-->
+  
+    
+    <!-- Step 4 Create Jar file for the process with modified files -->
+    <move file="${sendDockDoorData}.jar" todir="${basedir}/backup"/>
+ 
+    <jar destfile="${basedir}/${sendDockDoorData}.jar"
+         basedir="${basedir}/${sendDockDoorData}" manifest="${basedir}/${sendDockDoorData}/META-INF/MANIFEST.MF"/>
+
+    <!-- Step 5 Delete temp work folder-->
+    <delete dir="${basedir}/${sendDockDoorData}"/>
+
+     <!-- Step 6 Copy process jar to bpelDomain folder -->
+     <copy file="${basedir}/${sendDockDoorData}.jar" todir="${bpelHome}/domains/${bpelDomain}/deploy"
+         overwrite="true" />
+
+     <!-- Step 7 Move modified process jar to EbsModifiedBpelJars folder-->
+     <move file="${sendDockDoorData}.jar" todir="${basedir}/EbsModifiedBpelJars"/>
+    <!-- End SendDockDoor Process -->
+  </target>
+</project>

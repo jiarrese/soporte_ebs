@@ -1,0 +1,1427 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CompDtlReptVO.xml 120.6 2006/05/09 23:50:49 krmahade noship $ -->
+
+<ViewObject
+   Name="CompDtlReptVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.reports.server.CompDtlReptVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.reports.server.CompDtlReptVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DECODE (bpil.per_in_ler_stat_cd || TO_CHAR (bcpr.comp_posting_date),
+               'STRTD', dummy.mesg ,
+               TO_CHAR (NVL (bcpr.comp_posting_date, bcpr.lf_evt_ocrd_dt))
+              ) status,
+       DECODE (bpil.per_in_ler_stat_cd || TO_CHAR (bcpr.comp_posting_date),
+               'STRTD', to_date ('31/12/4712','DD/MM/YYYY'),
+               NVL (bcpr.comp_posting_date, bcpr.lf_evt_ocrd_dt)
+              ) transactiondate,
+       DECODE (dummy.name_profile,
+               'BN', bcpi.brief_name,
+               'CN', bcpi.custom_name,
+               bcpi.full_name
+              ) employeename,
+       bgTl.name businessgroup,
+       bcpi.legislation_code country,
+       bcpdgrp.NAME compplan,
+       bcpdgrp.pl_id compplanid,
+       bcpdact.NAME localplan,
+       bcpdact.pl_id localplanid,
+       bcpdopt.NAME componentname,
+       bcpdopt.oipl_id componentid,
+       bcpr.ws_val compamt,
+       DECODE (bcpdAbr.ws_nnmntry_uom,
+               NULL,bcpr.currency,
+               hr_general.decode_lookup ('BEN_NNMNTRY_UOM',
+                                          bcpdAbr.ws_nnmntry_uom)
+               ) compuom,
+       DECODE (bcpdAbr.ws_nnmntry_uom,
+               NULL, (bcpr.ws_val / xchg.xchg_rate),
+               to_number(NULL)
+              ) convertedamt,
+       DECODE (bcpdAbr.ws_nnmntry_uom,
+               NULL, bcpdgrp.pl_uom,
+               NULL
+              ) conversionuom,
+       ROUND(DECODE (bcpdAbr.ws_nnmntry_uom,
+               NULL, xchg.xchg_rate,
+               to_number(NULL)
+              ),2) conversionexchgrate,
+       bcpr.elig_sal_val eligiblesal,
+       ROUND (  (  bcpr.ws_val
+                 / DECODE (bcpr.elig_sal_val, 0, to_number(NULL), bcpr.elig_sal_val)
+                )
+              * 100,
+              2
+             ) compamtper,
+       bcpi.base_salary basesal,
+       INITCAP (bcpi.base_salary_frequency) basesalfreq,
+       DECODE (bcpdAbr.ws_sub_acty_typ_cd,
+               'ICM7', (bcpr.ws_val*bcpdAbr.pl_annulization_factor/bcpi.pay_annulization_factor) + bcpi.base_salary
+              ) newsal,
+       bcpr.misc1_val miscrate1,
+       bcpr.misc2_val miscrate2,
+       bcpr.misc3_val miscrate3,
+       bcpr.rec_val recommendedval,
+       bcpr.stat_sal_val statedsal,
+       bcpr.tot_comp_val totalcomp,
+       bcpr.oth_comp_val othercomp,
+       DECODE (bcpr.ws_mn_val,
+               NULL, '',
+               bcpr.ws_mn_val || ' - ' || bcpr.ws_mx_val
+              ) compamtlmts,
+       DECODE (bcpr.rec_mn_val,
+               NULL, '',
+               bcpr.rec_mn_val || ' - ' || bcpr.rec_mx_val
+              ) recrange,
+       grdTl.name grade,
+       DECODE (bcpi.grd_min_val,
+               NULL, '',
+               bcpi.grd_min_val || ' - ' || bcpi.grd_max_val
+              ) graderange,
+       bcpi.grd_mid_point grademidpoint,
+       pjTl.name job,
+       pjd.segment1 jobsegment1,
+       pjd.segment2 jobsegment2,
+       pjd.segment3 jobsegment3,
+       (SELECT TO_NUMBER (paei.aei_information1)
+          FROM per_assignment_extra_info paei
+         WHERE paei.assignment_id = bcpi.assignment_id
+           AND paei.information_type = 'CWBRANK'
+           AND paei.aei_information3 IS NULL
+           AND paei.aei_information2 = bcpimgr.person_id) ranking,
+       (SELECT hlk.meaning
+          FROM ben_transaction bt, hr_lookups hlk
+         WHERE bt.transaction_id = bcpi.assignment_id
+           AND bt.transaction_type =
+                     'CWBPERF'
+                  || TO_CHAR (bcpdgrp.perf_revw_strt_dt, 'yyyy/mm/dd')
+                  || bcpdgrp.emp_interview_typ_cd
+           AND hlk.lookup_type = 'PERFORMANCE_RATING'
+           AND hlk.lookup_code = bt.attribute3
+           AND hlk.enabled_flag = 'Y'
+           AND SYSDATE BETWEEN NVL (hlk.start_date_active, SYSDATE)
+                           AND NVL (hlk.end_date_active, SYSDATE)) rating,
+       bcpi.start_date hiredate,
+       orgTl.name Organization,
+       DECODE (dummy.name_profile,
+               'BN', bcpi.supervisor_brief_name,
+               'CN', bcpi.supervisor_custom_name,
+               bcpi.supervisor_full_name
+              ) wkshtmgr,
+       bcpi.custom_segment1 customseg1,
+       bcpi.custom_segment2 customseg2,
+       bcpi.custom_segment3 customseg3,
+       bcpi.custom_segment4 customseg4,
+       bcpi.custom_segment5 customseg5,
+       bcpi.custom_segment6 customseg6,
+       bcpi.custom_segment7 customseg7,
+       bcpi.custom_segment8 customseg8,
+       bcpi.custom_segment9 customseg9,
+       bcpi.custom_segment10 customseg10,
+       bcpi.custom_segment11 customseg11,
+       bcpi.custom_segment12 customseg12,
+       bcpi.custom_segment13 customseg13,
+       bcpi.custom_segment14 customseg14,
+       bcpi.custom_segment15 customseg15,
+       bcpi.cpi_attribute1 cpiattribute1,
+       bcpi.cpi_attribute2 cpiattribute2,
+       bcpi.cpi_attribute3 cpiattribute3,
+       bcpi.cpi_attribute4 cpiattribute4,
+       bcpi.cpi_attribute5 cpiattribute5,
+       bcpi.full_name employeefullname,
+       bcpi.employee_number empnumber,
+       bcpi.email_address email,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 1) level1mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 2) level2mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 3) level3mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 4) level4mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 5) level5mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 6) level6mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 7) level7mgr,
+       ben_cwb_utils.get_manager_name (bcpi.group_per_in_ler_id, 8) level8mgr,
+       bcpr.ws_mn_val wsminval,
+       bcpr.ws_mx_val wsmaxval,
+       bcpr.rec_mn_val recminval,
+       bcpr.rec_mx_val recmaxval,
+       bcpi.grd_min_val grademinval,
+       bcpi.grd_max_val grademaxval,
+       NVL (bcpdAbr.ws_nnmntry_uom,
+            bcpr.currency
+           ) compuomcode,
+       bcpdAbr.pl_uom pluomcode,
+       bcpi.custom_segment16 customseg16,
+       bcpi.custom_segment17 customseg17,
+       bcpi.custom_segment18 customseg18,
+       bcpi.custom_segment19 customseg19,
+       bcpi.custom_segment20 customseg20,
+       to_char(nvl(bcpdGrp.wthn_yr_start_dt, bcpdGrp.yr_perd_start_dt),'DD-Mon-YYYY') || ' - ' || to_char(nvl(bcpdGrp.wthn_yr_end_dt, bcpdGrp.yr_perd_end_dt),'DD-Mon-YYYY') PlanPeriod,
+       nvl(bcpdGrp.wthn_yr_start_dt, bcpdGrp.yr_perd_start_dt) PeriodStartDt
+  FROM ben_cwb_person_info bcpimgr,
+       ben_cwb_group_hrchy bcgh,
+       ben_cwb_person_rates bcpr,
+       ben_per_in_ler bpil,
+       ben_cwb_person_info bcpi,
+       ben_cwb_pl_dsgn bcpdAbr,
+       ben_cwb_pl_dsgn bcpdgrp,
+       ben_cwb_pl_dsgn bcpdact,
+       ben_cwb_pl_dsgn bcpdopt,
+       ben_cwb_xchg xchg,
+       per_job_definitions pjd,
+       per_jobs pj,
+       per_jobs_tl pjTl,
+       hr_all_organization_units_tl bgTl,
+       hr_all_organization_units_tl orgTl,
+       per_grades_tl grdTl,
+       (SELECT ben_cwb_utils.get_profile ('BEN_DISPLAY_EMPLOYEE_NAME')
+                                                                      name_profile,
+               fnd_message.get_string ('BEN',
+                                       'BEN_92789_TRANSACTION_PENDING') mesg
+          FROM DUAL) dummy
+ WHERE bcpimgr.person_id = :1
+   AND bcpimgr.group_per_in_ler_id = bcgh.mgr_per_in_ler_id
+   AND bcgh.lvl_num BETWEEN 1 AND NVL (:2, bcgh.lvl_num) 
+   AND bcpr.elig_flag = 'Y'
+   AND bcpr.group_per_in_ler_id = bcgh.emp_per_in_ler_id
+   AND xchg.group_pl_id = bcpr.group_pl_id
+   AND xchg.lf_evt_ocrd_dt = bcpr.lf_evt_ocrd_dt
+   AND xchg.currency = bcpr.currency
+   AND bcpi.group_per_in_ler_id = bcgh.emp_per_in_ler_id
+   AND bcpi.group_per_in_ler_id = bpil.per_in_ler_id
+   AND bcpi.job_id = pjTl.job_id (+)
+   AND pjTl.language(+) = USERENV('LANG')
+   AND bcpi.job_id = pj.job_id(+)
+   AND pj.job_definition_id = pjd.job_definition_id(+)
+   AND bcpi.business_group_id = bgTl.organization_id (+)
+   AND bgTl.language(+) = userenv('LANG')
+   AND bcpi.organization_id = orgTl.organization_id (+)
+   AND orgTl.language(+) = userenv('LANG')
+   AND bcpi.grade_id = grdTl.grade_id (+)
+   AND grdTl.language(+) = userenv('LANG')
+   AND bcpdAbr.group_pl_id = bcpr.group_pl_id
+   AND bcpdAbr.lf_evt_ocrd_dt = bcpr.lf_evt_ocrd_dt
+   AND bcpdAbr.pl_id = bcpr.pl_id
+   AND bcpdAbr.group_oipl_id = bcpr.group_oipl_id
+   AND bcpdAbr.oipl_id = bcpr.oipl_id
+   AND bcpdAbr.ws_abr_id IS NOT null
+   AND bcpdgrp.pl_id = bcpr.group_pl_id
+   AND bcpdgrp.lf_evt_ocrd_dt = bcpr.lf_evt_ocrd_dt
+   AND bcpdgrp.oipl_id = -1
+   AND bcpdact.pl_id = bcpr.pl_id
+   AND bcpdact.lf_evt_ocrd_dt = bcpr.lf_evt_ocrd_dt
+   AND bcpdact.oipl_id = -1
+   AND bcpdopt.pl_id(+) = bcpr.group_pl_id
+   AND bcpdopt.oipl_id(+) = bcpr.group_oipl_id
+   AND bcpdopt.lf_evt_ocrd_dt(+) = bcpr.lf_evt_ocrd_dt
+   AND bcpdopt.oipl_id(+) <> -1
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Transactiondate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TRANSACTIONDATE"
+      ColumnType="DATE"
+      Expression="TRANSACTIONDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Employeename"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      AliasName="EMPLOYEENAME"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEENAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Businessgroup"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="BUSINESSGROUP"
+      ColumnType="VARCHAR2"
+      Expression="BUSINESSGROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Country"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="COUNTRY"
+      ColumnType="VARCHAR2"
+      Expression="COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compplan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="COMPPLAN"
+      ColumnType="VARCHAR2"
+      Expression="COMPPLAN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compplanid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPPLANID"
+      ColumnType="NUMBER"
+      Expression="COMPPLANID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Localplan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LOCALPLAN"
+      ColumnType="VARCHAR2"
+      Expression="LOCALPLAN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Localplanid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOCALPLANID"
+      ColumnType="NUMBER"
+      Expression="LOCALPLANID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Componentname"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="COMPONENTNAME"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENTNAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Componentid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPONENTID"
+      ColumnType="NUMBER"
+      Expression="COMPONENTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compamt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPAMT"
+      ColumnType="NUMBER"
+      Expression="COMPAMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compuom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="COMPUOM"
+      ColumnType="VARCHAR2"
+      Expression="COMPUOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Convertedamt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONVERTEDAMT"
+      ColumnType="NUMBER"
+      Expression="CONVERTEDAMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Conversionuom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CONVERSIONUOM"
+      ColumnType="VARCHAR2"
+      Expression="CONVERSIONUOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Conversionexchgrate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONVERSIONEXCHGRATE"
+      ColumnType="NUMBER"
+      Expression="CONVERSIONEXCHGRATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Eligiblesal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIGIBLESAL"
+      ColumnType="NUMBER"
+      Expression="ELIGIBLESAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compamtper"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPAMTPER"
+      ColumnType="NUMBER"
+      Expression="COMPAMTPER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Basesal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASESAL"
+      ColumnType="NUMBER"
+      Expression="BASESAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Basesalfreq"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="BASESALFREQ"
+      ColumnType="VARCHAR2"
+      Expression="BASESALFREQ"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Newsal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NEWSAL"
+      ColumnType="NUMBER"
+      Expression="NEWSAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Miscrate1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISCRATE1"
+      ColumnType="NUMBER"
+      Expression="MISCRATE1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Miscrate2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISCRATE2"
+      ColumnType="NUMBER"
+      Expression="MISCRATE2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Miscrate3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MISCRATE3"
+      ColumnType="NUMBER"
+      Expression="MISCRATE3"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recommendedval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECOMMENDEDVAL"
+      ColumnType="NUMBER"
+      Expression="RECOMMENDEDVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Statedsal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STATEDSAL"
+      ColumnType="NUMBER"
+      Expression="STATEDSAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totalcomp"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTALCOMP"
+      ColumnType="NUMBER"
+      Expression="TOTALCOMP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Othercomp"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OTHERCOMP"
+      ColumnType="NUMBER"
+      Expression="OTHERCOMP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compamtlmts"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="85"
+      Type="java.lang.String"
+      AliasName="COMPAMTLMTS"
+      ColumnType="VARCHAR2"
+      Expression="COMPAMTLMTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="85" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recrange"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="85"
+      Type="java.lang.String"
+      AliasName="RECRANGE"
+      ColumnType="VARCHAR2"
+      Expression="RECRANGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="85" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grade"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="GRADE"
+      ColumnType="VARCHAR2"
+      Expression="GRADE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Graderange"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="85"
+      Type="java.lang.String"
+      AliasName="GRADERANGE"
+      ColumnType="VARCHAR2"
+      Expression="GRADERANGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="85" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grademidpoint"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRADEMIDPOINT"
+      ColumnType="NUMBER"
+      Expression="GRADEMIDPOINT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Job"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="JOB"
+      ColumnType="VARCHAR2"
+      Expression="JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Jobsegment1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="JOBSEGMENT1"
+      ColumnType="VARCHAR2"
+      Expression="JOBSEGMENT1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Jobsegment2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="JOBSEGMENT2"
+      ColumnType="VARCHAR2"
+      Expression="JOBSEGMENT2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Jobsegment3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="JOBSEGMENT3"
+      ColumnType="VARCHAR2"
+      Expression="JOBSEGMENT3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ranking"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RANKING"
+      ColumnType="NUMBER"
+      Expression="Ranking"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rating"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RATING"
+      ColumnType="VARCHAR2"
+      Expression="RATING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Hiredate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="HIREDATE"
+      ColumnType="DATE"
+      Expression="HIREDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Organization"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Wkshtmgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      AliasName="WKSHTMGR"
+      ColumnType="VARCHAR2"
+      Expression="WKSHTMGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG1"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG2"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG3"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG4"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG5"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG6"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG7"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG8"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG9"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CUSTOMSEG10"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMSEG10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG11"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG11"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG12"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG12"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG13"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG13"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG14"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG14"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG15"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG15"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cpiattribute1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CPIATTRIBUTE1"
+      ColumnType="VARCHAR2"
+      Expression="CPIATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cpiattribute2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CPIATTRIBUTE2"
+      ColumnType="VARCHAR2"
+      Expression="CPIATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cpiattribute3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CPIATTRIBUTE3"
+      ColumnType="VARCHAR2"
+      Expression="CPIATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cpiattribute4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CPIATTRIBUTE4"
+      ColumnType="VARCHAR2"
+      Expression="CPIATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cpiattribute5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="CPIATTRIBUTE5"
+      ColumnType="VARCHAR2"
+      Expression="CPIATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Employeefullname"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EMPLOYEEFULLNAME"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEEFULLNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Empnumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EMPNUMBER"
+      ColumnType="VARCHAR2"
+      Expression="EMPNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Email"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EMAIL"
+      ColumnType="VARCHAR2"
+      Expression="EMAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level1mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL1MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL1MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level2mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL2MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL2MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level3mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL3MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL3MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level4mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL4MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL4MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level5mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL5MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL5MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level6mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL6MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL6MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level7mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL7MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL7MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Level8mgr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEVEL8MGR"
+      ColumnType="VARCHAR2"
+      Expression="LEVEL8MGR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Wsminval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WSMINVAL"
+      ColumnType="NUMBER"
+      Expression="WSMINVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Wsmaxval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WSMAXVAL"
+      ColumnType="NUMBER"
+      Expression="WSMAXVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recminval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECMINVAL"
+      ColumnType="NUMBER"
+      Expression="RECMINVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recmaxval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECMAXVAL"
+      ColumnType="NUMBER"
+      Expression="RECMAXVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grademinval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRADEMINVAL"
+      ColumnType="NUMBER"
+      Expression="GRADEMINVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grademaxval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRADEMAXVAL"
+      ColumnType="NUMBER"
+      Expression="GRADEMAXVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compuomcode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="COMPUOMCODE"
+      ColumnType="VARCHAR2"
+      Expression="COMPUOMCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pluomcode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PLUOMCODE"
+      ColumnType="VARCHAR2"
+      Expression="PLUOMCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg16"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG16"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG16"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg17"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG17"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG17"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg18"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG18"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG18"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg19"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG19"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG19"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customseg20"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMSEG20"
+      ColumnType="NUMBER"
+      Expression="CUSTOMSEG20"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Planperiod"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="PLANPERIOD"
+      ColumnType="VARCHAR2"
+      Expression="PLANPERIOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodstartdt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="PERIODSTARTDT"
+      ColumnType="DATE"
+      Expression="PERIODSTARTDT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

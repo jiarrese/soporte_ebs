@@ -1,0 +1,346 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AdvanceSearchDFTemplatesVO.xml 120.16 2006/05/05 17:52:59 vramamur ship $ -->
+
+<ViewObject
+   Name="AdvanceSearchDFTemplatesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.zx.taxservice.rule.server.AdvanceSearchDFTemplatesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DFTemplateTLEO.DET_FACTOR_TEMPL_CODE, 
+       DFTemplateTLEO.DET_FACTOR_TEMPL_ID, 
+       DFTemplateTLEO.TEMPLATE_USAGE_CODE, 
+       DFTemplateTLEO.DET_FACTOR_TEMPL_NAME,
+       SetsOfBooks.NAME AS LEDGER,
+       DECODE ( RECORD_TYPE_CODE, 
+	(SELECT DISTINCT DFTemplateTLEO.RECORD_TYPE_CODE FROM  ZX_CONDITION_GROUPS_VL ConditionGroup 
+	WHERE  ConditionGroup.DET_FACTOR_TEMPL_CODE   = DFTemplateTLEO.DET_FACTOR_TEMPL_CODE AND 
+DFTemplateTLEO.TEMPLATE_USAGE_CODE='TAX_RULES'), 'DeleteDisabled',     
+	(SELECT   DISTINCT DFTemplateTLEO.RECORD_TYPE_CODE  FROM  ZX_EVNT_CLS_MAPPINGS   EvntMappings 
+	WHERE  EvntMappings.DET_FACTOR_TEMPL_CODE =  DFTemplateTLEO.DET_FACTOR_TEMPL_CODE  AND 
+	DFTemplateTLEO.TEMPLATE_USAGE_CODE=  'TAX_REGIME_DETERMINATION'), 'DeleteDisabled',  
+	(SELECT DISTINCT  DFTemplateTLEO.RECORD_TYPE_CODE FROM  ZX_EVNT_CLS_OPTIONS  EvntOptions 
+	WHERE   EvntOptions.DET_FACTOR_TEMPL_CODE = DFTemplateTLEO.DET_FACTOR_TEMPL_CODE 
+	AND DFTemplateTLEO.TEMPLATE_USAGE_CODE= 'TAX_REGIME_DETERMINATION'),  'DeleteDisabled', 
+	'USER_DEFINED',  'DeleteEnabled',  'DeleteDisabled'  ) AS DELETE_SWITCHER, 
+       DECODE ( RECORD_TYPE_CODE, 
+	(SELECT DISTINCT DFTemplateTLEO.RECORD_TYPE_CODE FROM  ZX_CONDITION_GROUPS_VL ConditionGroup 
+	WHERE  ConditionGroup.DET_FACTOR_TEMPL_CODE   = DFTemplateTLEO.DET_FACTOR_TEMPL_CODE AND 
+DFTemplateTLEO.TEMPLATE_USAGE_CODE='TAX_RULES'), 'UpdateDisabled', 
+	(SELECT   DISTINCT DFTemplateTLEO.RECORD_TYPE_CODE  FROM ZX_EVNT_CLS_MAPPINGS   EvntMappings 
+	WHERE  EvntMappings.DET_FACTOR_TEMPL_CODE =  DFTemplateTLEO.DET_FACTOR_TEMPL_CODE AND 
+	DFTemplateTLEO.TEMPLATE_USAGE_CODE=  'TAX_REGIME_DETERMINATION'), 'UpdateDisabled', 
+	(SELECT DISTINCT  DFTemplateTLEO.RECORD_TYPE_CODE  FROM ZX_EVNT_CLS_OPTIONS EvntOptions  
+	WHERE   EvntOptions.DET_FACTOR_TEMPL_CODE = DFTemplateTLEO.DET_FACTOR_TEMPL_CODE 
+	AND DFTemplateTLEO.TEMPLATE_USAGE_CODE= 'TAX_REGIME_DETERMINATION'),  'UpdateDisabled', 
+	'USER_DEFINED',  'UpdateEnabled',  'UpdateDisabled'  ) AS UPDATE_SWITCHER
+FROM ZX_DET_FACTOR_TEMPL_VL DFTemplateTLEO,GL_SETS_OF_BOOKS SetsOfBooks
+WHERE DFTemplateTLEO. DET_FACTOR_TEMPL_CODE LIKE :1 AND 
+upper(DFTemplateTLEO.DET_FACTOR_TEMPL_NAME) LIKE :2 AND 
+EXISTS ( SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEO,
+           FND_LOOKUPS DFClassLookup,
+	   ZX_DETERMINING_FACTORS_VL Drivers WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEO.DET_FACTOR_TEMPL_ID AND
+           upper(DFClassLookup.MEANING) LIKE :3 AND
+           DFClassLookup.lookup_type = 'ZX_DETERMINING_FACTOR_CLASS' AND
+  	   DFClassLookup.lookup_code = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE 
+AND   SYSDATE BETWEEN DFClassLookup.START_DATE_ACTIVE 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.ENABLED_FLAG, 'N') = 'Y'
+AND    Drivers.DETERMINING_FACTOR_CLASS_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE AND 
+	   Drivers.DETERMINING_FACTOR_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CODE AND
+	   upper(Drivers.DETERMINING_FACTOR_NAME) like :4 
+	AND EXISTS (
+	SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEOSub,
+           FND_LOOKUPS DFClassLookup  WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_ID AND
+           DFTemplDetailEO.DET_FACTOR_TEMPL_DTL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_DTL_ID AND
+           upper(nvl(DFClassLookup.MEANING,'%')) LIKE :5 AND
+  	   DFClassLookup.lookup_code(+) = DFTemplDetailEOSub.DETERMINING_FACTOR_CQ_CODE 
+AND   SYSDATE BETWEEN NVL(DFClassLookup.START_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   DFClassLookup.ENABLED_FLAG (+) = 'Y'
+AND   DFClassLookup.lookup_type(+) =   
+DECODE(DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE,
+	       	'GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+		'USER_DEFINED_GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+	       	'PARTY_FISCAL_CLASS',
+        	  	'ZX_GEO_PARTY_CQ', 	
+	       	'LEGAL_PARTY_FISCAL_CLASS',
+        	  	'ZX_LEGAL_PARTY_CQ', 	
+	       	'REGISTRATION',
+			'ZX_REGISTRATION_CQ',
+	       	'PARTY',
+			'ZX_PARTY_CQ',
+	        'ACCOUNTING_FLEXFIELD',
+        	  (DECODE(DETERMINING_FACTOR_CQ_CODE,null,'' ,
+			'ZX_ACCOUNT_FLEX_CQ')),
+        	'PRODUCT_GENERIC_CLASSIFICATION',
+	          	'ZX_PROD_TRX_CATEG',
+        	'DOCUMENT',
+	          	'ZX_PROD_TRX_CATEG',
+        	'TRX_GENERIC_CLASSIFICATION',
+			'ZX_PROD_TRX_CATEG',
+        	'PRODUCT_FISCAL_CLASS',
+			'ZX_PROD_TRX_CATEG','')
+	 )
+ )  AND
+EXISTS ( SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEO,
+           FND_LOOKUPS DFClassLookup,
+	   ZX_DETERMINING_FACTORS_VL Drivers WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEO.DET_FACTOR_TEMPL_ID AND
+           upper(DFClassLookup.MEANING) LIKE :6 AND
+           DFClassLookup.lookup_type = 'ZX_DETERMINING_FACTOR_CLASS' AND
+  	   DFClassLookup.lookup_code = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE 
+AND   SYSDATE BETWEEN DFClassLookup.START_DATE_ACTIVE 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.ENABLED_FLAG, 'N') = 'Y'
+AND   Drivers.DETERMINING_FACTOR_CLASS_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE AND 
+	   Drivers.DETERMINING_FACTOR_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CODE AND
+	   upper(Drivers.DETERMINING_FACTOR_NAME) like :7
+	AND EXISTS (
+	SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEOSub,
+           FND_LOOKUPS DFClassLookup  WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_ID AND
+           DFTemplDetailEO.DET_FACTOR_TEMPL_DTL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_DTL_ID AND
+           upper(nvl(DFClassLookup.MEANING,'%')) LIKE :8 AND
+  	   DFClassLookup.lookup_code(+) = DFTemplDetailEOSub.DETERMINING_FACTOR_CQ_CODE 
+AND   SYSDATE BETWEEN NVL(DFClassLookup.START_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   DFClassLookup.ENABLED_FLAG (+) = 'Y'
+AND   DFClassLookup.lookup_type(+) =   
+		DECODE(DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE,
+	       	'GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+		'USER_DEFINED_GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+	       	'PARTY_FISCAL_CLASS',
+        	  	'ZX_GEO_PARTY_CQ', 	
+	       	'LEGAL_PARTY_FISCAL_CLASS',
+        	  	'ZX_LEGAL_PARTY_CQ', 	
+	       	'REGISTRATION',
+			'ZX_REGISTRATION_CQ',
+	       	'PARTY',
+			'ZX_PARTY_CQ',
+	        'ACCOUNTING_FLEXFIELD',
+        	  (DECODE(DETERMINING_FACTOR_CQ_CODE,null,'' ,
+			'ZX_ACCOUNT_FLEX_CQ')),
+        	'PRODUCT_GENERIC_CLASSIFICATION',
+	          	'ZX_PROD_TRX_CATEG',
+        	'DOCUMENT',
+	          	'ZX_PROD_TRX_CATEG',
+        	'TRX_GENERIC_CLASSIFICATION',
+			'ZX_PROD_TRX_CATEG',
+        	'PRODUCT_FISCAL_CLASS',
+			'ZX_PROD_TRX_CATEG','')
+	 )
+ )  AND
+EXISTS ( SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEO,
+           FND_LOOKUPS DFClassLookup,
+	   ZX_DETERMINING_FACTORS_VL Drivers WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEO.DET_FACTOR_TEMPL_ID AND
+           upper(DFClassLookup.MEANING) LIKE :9 AND
+           DFClassLookup.lookup_type = 'ZX_DETERMINING_FACTOR_CLASS' AND
+  	   DFClassLookup.lookup_code = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE 
+AND   SYSDATE BETWEEN DFClassLookup.START_DATE_ACTIVE 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.ENABLED_FLAG, 'N') = 'Y'
+AND   Drivers.DETERMINING_FACTOR_CLASS_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE AND 
+	   Drivers.DETERMINING_FACTOR_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CODE AND
+	   upper(Drivers.DETERMINING_FACTOR_NAME) like :10
+	AND EXISTS (
+	SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEOSub,
+           FND_LOOKUPS DFClassLookup  WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_ID AND
+           DFTemplDetailEO.DET_FACTOR_TEMPL_DTL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_DTL_ID AND
+           upper(nvl(DFClassLookup.MEANING,'%')) LIKE :11 AND
+  	   DFClassLookup.lookup_code(+) = DFTemplDetailEOSub.DETERMINING_FACTOR_CQ_CODE 
+AND   SYSDATE BETWEEN NVL(DFClassLookup.START_DATE_ACTIVE ,SYSDATE)
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   DFClassLookup.ENABLED_FLAG (+) = 'Y'
+AND   DFClassLookup.lookup_type(+) =   
+DECODE(DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE,
+	       	'GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+		'USER_DEFINED_GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+	       	'PARTY_FISCAL_CLASS',
+        	  	'ZX_GEO_PARTY_CQ', 	
+	       	'LEGAL_PARTY_FISCAL_CLASS',
+        	  	'ZX_LEGAL_PARTY_CQ', 	
+	       	'REGISTRATION',
+			'ZX_REGISTRATION_CQ',
+	       	'PARTY',
+			'ZX_PARTY_CQ',
+	        'ACCOUNTING_FLEXFIELD',
+        	  (DECODE(DETERMINING_FACTOR_CQ_CODE,null,'' ,
+			'ZX_ACCOUNT_FLEX_CQ')),
+        	'PRODUCT_GENERIC_CLASSIFICATION',
+	          	'ZX_PROD_TRX_CATEG',
+        	'DOCUMENT',
+	          	'ZX_PROD_TRX_CATEG',
+        	'TRX_GENERIC_CLASSIFICATION',
+			'ZX_PROD_TRX_CATEG',
+        	'PRODUCT_FISCAL_CLASS',
+			'ZX_PROD_TRX_CATEG','')
+	 )
+ )  AND
+EXISTS ( SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEO,
+           FND_LOOKUPS DFClassLookup,
+	   ZX_DETERMINING_FACTORS_VL Drivers WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEO.DET_FACTOR_TEMPL_ID AND
+           upper(DFClassLookup.MEANING) LIKE :12 AND
+           DFClassLookup.lookup_type = 'ZX_DETERMINING_FACTOR_CLASS' AND
+  	   DFClassLookup.lookup_code = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE 
+AND   SYSDATE BETWEEN DFClassLookup.START_DATE_ACTIVE 
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   NVL(DFClassLookup.ENABLED_FLAG, 'N') = 'Y'
+AND   Drivers.DETERMINING_FACTOR_CLASS_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE AND 
+	   Drivers.DETERMINING_FACTOR_CODE = DFTemplDetailEO.DETERMINING_FACTOR_CODE AND
+	   upper(Drivers.DETERMINING_FACTOR_NAME) like :13 
+	AND EXISTS (
+	SELECT DET_FACTOR_TEMPL_DTL_ID FROM  ZX_DET_FACTOR_TEMPL_DTL DFTemplDetailEOSub,
+           FND_LOOKUPS DFClassLookup  WHERE
+           DFTemplateTLEO.DET_FACTOR_TEMPL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_ID AND
+           DFTemplDetailEO.DET_FACTOR_TEMPL_DTL_ID = DFTemplDetailEOSub.DET_FACTOR_TEMPL_DTL_ID AND
+           upper(nvl(DFClassLookup.MEANING,'%')) LIKE :14 AND
+  	   DFClassLookup.lookup_code(+) = DFTemplDetailEOSub.DETERMINING_FACTOR_CQ_CODE
+AND   SYSDATE BETWEEN NVL(DFClassLookup.START_DATE_ACTIVE ,SYSDATE)
+AND   NVL(DFClassLookup.END_DATE_ACTIVE, SYSDATE) 
+AND   DFClassLookup.ENABLED_FLAG (+) = 'Y'
+AND   DFClassLookup.lookup_type(+) =   
+	   DECODE(DFTemplDetailEO.DETERMINING_FACTOR_CLASS_CODE,
+	       	'GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+		'USER_DEFINED_GEOGRAPHY',
+			'ZX_PLACE_OF_SUPPLY_TYPE',
+	       	'PARTY_FISCAL_CLASS',
+        	  	'ZX_GEO_PARTY_CQ', 	
+	       	'LEGAL_PARTY_FISCAL_CLASS',
+        	  	'ZX_LEGAL_PARTY_CQ', 	
+	       	'REGISTRATION',
+			'ZX_REGISTRATION_CQ',
+	       	'PARTY',
+			'ZX_PARTY_CQ',
+	        'ACCOUNTING_FLEXFIELD',
+        	  (DECODE(DETERMINING_FACTOR_CQ_CODE,null,'' ,
+			'ZX_ACCOUNT_FLEX_CQ')),
+        	'PRODUCT_GENERIC_CLASSIFICATION',
+	          	'ZX_PROD_TRX_CATEG',
+        	'DOCUMENT',
+	          	'ZX_PROD_TRX_CATEG',
+        	'TRX_GENERIC_CLASSIFICATION',
+			'ZX_PROD_TRX_CATEG',
+        	'PRODUCT_FISCAL_CLASS',
+			'ZX_PROD_TRX_CATEG','')
+	 )
+ )  AND
+DFTemplateTLEO.LEDGER_ID=SetsOfBooks.SET_OF_BOOKS_ID(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="DetFactorTemplTLEO"
+      Entity="oracle.apps.zx.schema.server.DetFactorTemplTLEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="DetFactorTemplDetailEO"
+      Entity="oracle.apps.zx.schema.server.DetFactorTemplDetailEO"
+      Association="oracle.apps.zx.schema.server.DFTemplToDFTemplDetailAO"
+      AssociationEnd="oracle.apps.zx.schema.server.DFTemplToDFTemplDetailAO.DetFactorTemplDetailEO"
+      SourceUsage="oracle.apps.zx.taxservice.rule.server.AdvanceSearchDFTemplatesVO.DetFactorTemplTLEO"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.zx.schema.server.DetFactorTemplDetailEO.DetFactorTemplId" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.zx.schema.server.DetFactorTemplTLEO.DetFactorTemplId" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="DetFactorTemplCode"
+      IsNotNull="true"
+      EntityAttrName="DetFactorTemplCode"
+      EntityUsage="DetFactorTemplTLEO"
+      AliasName="DET_FACTOR_TEMPL_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetFactorTemplId"
+      IsNotNull="true"
+      EntityAttrName="DetFactorTemplId"
+      EntityUsage="DetFactorTemplTLEO"
+      AliasName="DET_FACTOR_TEMPL_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TemplateUsageCode"
+      IsNotNull="true"
+      EntityAttrName="TemplateUsageCode"
+      EntityUsage="DetFactorTemplTLEO"
+      AliasName="TEMPLATE_USAGE_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetFactorTemplName"
+      IsNotNull="true"
+      EntityAttrName="DetFactorTemplName"
+      EntityUsage="DetFactorTemplTLEO"
+      AliasName="DET_FACTOR_TEMPL_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ledger"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LEDGER"
+      Expression="LEDGER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETE_SWITCHER"
+      Expression="DELETE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_SWITCHER"
+      Expression="UPDATE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

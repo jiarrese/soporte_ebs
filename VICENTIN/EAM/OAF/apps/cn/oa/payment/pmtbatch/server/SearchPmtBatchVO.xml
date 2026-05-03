@@ -1,0 +1,299 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SearchPmtBatchVO.xml 120.6 2006/06/15 10:03:50 sjustina noship $ -->
+
+<ViewObject
+   Name="SearchPmtBatchVO"
+   OrderBy="PERIOD_NAME,TOTAL,NAME"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cn.oa.payment.pmtbatch.server.SearchPmtBatchVORowImpl"
+   ComponentClass="oracle.apps.cn.oa.payment.pmtbatch.server.SearchPmtBatchVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT PmtBatchEO.PAYRUN_ID,
+       PmtBatchEO.NAME,
+       PmtBatchEO.ORG_ID, 
+       PmtBatchEO.PAY_PERIOD_ID,
+       PmtBatchEO.STATUS,
+       PmtBatchEO.INCENTIVE_TYPE_CODE,
+       hou.name orgname,
+       cnpg.name paygroupname,
+       cnps.period_name,
+cn_api.get_lkup_meaning(PmtBatchEO.status,'PAYRUN_STATUS') PayRunMeaning,
+cn_api.get_lkup_meaning(PmtBatchEO.incentive_type_code , 'PAYMENT_INCENTIVE_TYPE') IncMeaning,
+decode(PmtBatchEO.status,'PAID','Y','N') PmtBatchPaid,
+Nvl(SUM(cnpw.pmt_amount_calc), 0)+ 
+Nvl(SUM(cnpw.pmt_amount_adj_rec), 0)+
+Nvl(SUM(cnpw.pmt_amount_adj_nrec), 0)+ 
+Nvl(SUM(cnpw.pmt_amount_recovery), 0)+ 
+Nvl(SUM(cnpw.pmt_amount_adj), 0) total,
+PmtBatchEO.pay_date,
+decode(decode(PmtBatchEO.status,'PAID','Y','N'),decode(nvl(v3.payrun_id,0),0,'Y','N'),
+decode(nvl(v3.payrun_id,0),0,'Y','N'),decode(nvl(v3.payrun_id,0),0,'Y','N'))
+as final_details_status,
+decode(decode(PmtBatchEO.status,'PAID','Y','N')||decode(nvl(v3.payrun_id,0),0,'Y','N'),
+'YY','Y','YN','Y','NY','Y','NN','N')
+as final_check_status
+FROM CN_PAYRUNS_ALL PmtBatchEO,
+cn_pay_groups cnpg,		      
+cn_period_statuses cnps,		      
+cn_payment_worksheets cnpw,	          
+hr_operating_units hou,
+(SELECT DISTINCT m1.resource_id,
+	              greatest(pr.start_date,m1.start_date_active) start_date,
+	              least(pr.end_date,Nvl(m1.end_date_active,pr.end_date)) end_date,
+	              cp2.payrun_id
+	              FROM jtf_rs_resource_extns re1,
+	              cn_period_statuses pr, jtf_rs_group_usages u1,
+	              jtf_rs_rep_managers m1, cn_payruns cp2
+	              WHERE re1.user_id = fnd_global.user_id
+	              AND pr.period_id = cp2.pay_period_id
+	              AND u1.usage = 'COMP_PAYMENT'
+	              AND ((m1.start_date_active <= pr.end_date) AND
+	                   (pr.start_date <= Nvl(m1.end_date_active,pr.start_date)))
+	              AND u1.group_id = m1.group_id
+	              AND m1.resource_id = re1.resource_id
+	              AND m1.parent_resource_id = m1.resource_id
+	              AND m1.hierarchy_type IN ('MGR_TO_MGR','REP_TO_REP')
+	              AND m1.category <> 'TBH'
+	               ) v3	
+WHERE		     
+PmtBatchEO.pay_group_id = cnpg.pay_group_id	
+AND  cnpg.period_set_id = cnps.period_set_id		
+AND  cnpg.period_type_id = cnps.period_type_id		
+AND  PmtBatchEO.pay_period_id = cnps.period_id		
+AND  PmtBatchEO.payrun_id = cnpw.payrun_id(+)		
+AND  cnpw.quota_id(+) is NULL	    
+AND  PmtBatchEO.org_id = cnpw.org_id(+)	    
+AND  PmtBatchEO.org_id = cnpg.org_id	    
+AND  PmtBatchEO.org_id = cnps.org_id	    
+AND  hou.organization_id = PmtBatchEO.org_id
+and v3.payrun_id(+) = PmtBatchEO.payrun_id
+GROUP BY
+PmtBatchEO.org_id,
+hou.name,               
+PmtBatchEO.payrun_id,
+PmtBatchEO.name,					cnpg.name,			 
+cnps.period_name,
+PmtBatchEO.status,	 
+PmtBatchEO.incentive_type_code,
+PmtBatchEO.pay_period_id,
+PmtBatchEO.pay_date,
+decode(decode(PmtBatchEO.status,'PAID','Y','N'),decode(nvl(v3.payrun_id,0),0,'Y','N'),
+decode(nvl(v3.payrun_id,0),0,'Y','N'),decode(nvl(v3.payrun_id,0),0,'Y','N')),
+decode(decode(PmtBatchEO.status,'PAID','Y','N')||decode(nvl(v3.payrun_id,0),0,'Y','N'),
+'YY','Y','YN','Y','NY','Y','NN','N')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.5" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="PmtBatchEO"
+      Entity="oracle.apps.cn.oa.payment.schema.server.PmtBatchEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="PayrunId"
+      IsUpdateable="while_insert"
+      EntityAttrName="PayrunId"
+      EntityUsage="PmtBatchEO"
+      AliasName="PAYRUN_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="Name"
+      EntityUsage="PmtBatchEO"
+      AliasName="NAME"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="OrgId"
+      EntityUsage="PmtBatchEO"
+      AliasName="ORG_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayPeriodId"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="PayPeriodId"
+      EntityUsage="PmtBatchEO"
+      AliasName="PAY_PERIOD_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      EntityAttrName="Status"
+      EntityUsage="PmtBatchEO"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncentiveTypeCode"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="IncentiveTypeCode"
+      EntityUsage="PmtBatchEO"
+      AliasName="INCENTIVE_TYPE_CODE"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orgname"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORGNAME"
+      ColumnType="VARCHAR2"
+      Expression="ORGNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Paygroupname"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PAYGROUPNAME"
+      ColumnType="VARCHAR2"
+      Expression="PAYGROUPNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PERIOD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Payrunmeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PAYRUNMEANING"
+      ColumnType="VARCHAR2"
+      Expression="PAYRUNMEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Incmeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="INCMEANING"
+      ColumnType="VARCHAR2"
+      Expression="INCMEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pmtbatchpaid"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PMTBATCHPAID"
+      ColumnType="VARCHAR2"
+      Expression="PMTBATCHPAID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Total"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MultiSelect"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayDate"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="PayDate"
+      EntityUsage="PmtBatchEO"
+      AliasName="PAY_DATE"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Action"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinalDetailsStatus"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="FinalDetailsStatus"
+      ColumnType="VARCHAR2"
+      Expression="FinalDetailsStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinalCheckStatus"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="FinalCheckStatus"
+      ColumnType="VARCHAR2"
+      Expression="FinalCheckStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="PayrunId" />
+   </AttrArray>
+</ViewObject>

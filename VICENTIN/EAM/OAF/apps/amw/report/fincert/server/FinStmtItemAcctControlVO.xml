@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!--$Header: FinStmtItemAcctControlVO.xml 120.1 2005/07/07 14:47:22 appldev noship $  -->
+<ViewObject
+   Name="FinStmtItemAcctControlVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.report.fincert.server.FinStmtItemAcctControlVORowImpl"
+   ComponentClass="oracle.apps.amw.report.fincert.server.FinStmtItemAcctControlVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct
+  associations.PK1 organization_id,
+  associations.PK2 process_id,
+  associations.PK3 risk_id,
+  associations.CONTROL_ID,
+  controls.NAME control_name,
+  (select MEANING from AMW_LOOKUPS where LOOKUP_TYPE = 'AMW_CONTROL_TYPE' and LOOKUP_CODE = controls.CONTROL_TYPE) type,
+  controls.DESCRIPTION,
+  aau.NAME organization_name,
+  (select papf.FULL_NAME
+     from PER_ALL_PEOPLE_F papf, FND_USER fu
+    where fu.USER_ID = op.LAST_UPDATED_BY 
+      and fu.EMPLOYEE_ID = papf.PERSON_ID 
+      and trunc(sysdate) between papf.EFFECTIVE_START_DATE and papf.EFFECTIVE_END_DATE 
+      and papf.EMPLOYEE_NUMBER is not null)  evaluated_by,
+  to_char(op.authored_date, 'DD-MON-YY') evaluated_on,
+  aovtl.opinion_value_name evaluation,
+  aovb.opinion_value_code evaluation_code,
+  op_det.SUMMARY_TXT evaluation_summary,
+  op_det.DESCRIPTION_TXT evaluation_description,     
+  (select value.OPINION_VALUE_NAME
+    from AMW_OPINION_DETAILS detail,
+         AMW_OPINION_COMPONTS_B component,
+         AMW_OPINION_VALUES_VL value
+   where op.OPINION_ID = detail.OPINION_ID and
+         detail.OPINION_COMPONENT_ID = component.OPINION_COMPONENT_ID and
+         component.OPINION_COMPONENT_CODE = 'DESIGN' and
+         value.OPINION_VALUE_ID = detail.OPINION_VALUE_ID) design_effectiveness,
+  (select value.OPINION_VALUE_NAME
+    from AMW_OPINION_DETAILS detail,
+         AMW_OPINION_COMPONTS_B component,
+         AMW_OPINION_VALUES_VL value
+   where op.OPINION_ID = detail.OPINION_ID and
+         detail.OPINION_COMPONENT_ID = component.OPINION_COMPONENT_ID and
+         component.OPINION_COMPONENT_CODE = 'OPERATING' and
+         value.OPINION_VALUE_ID = detail.OPINION_VALUE_ID) operating_effectiveness          
+from
+  AMW_CONTROL_ASSOCIATIONS associations,
+  AMW_CONTROLS_ALL_VL controls,
+  AMW_AUDIT_UNITS_V aau,
+  AMW_PROCESS_ORGANIZATION_VL aor,
+  amw_opinions_log op, 
+  AMW_OBJECT_OPINION_TYPES aoot, 
+  AMW_OPINION_TYPES_B aot, 
+  FND_OBJECTS fo, 
+  AMW_OPINION_VALUES_B aovb, 
+  AMW_OPINION_VALUES_TL aovtl,
+  amw_opinion_log_details op_det 
+where
+  associations.pk1 = aor.organization_id and
+  associations.pk2 = aor.process_id and
+  associations.OBJECT_TYPE = 'RISK_ORG' and
+  associations.CONTROL_ID = controls.CONTROL_ID and
+  aau.ORGANIZATION_ID = associations.PK1 and
+  aovtl.LANGUAGE = userenv('LANG') and      
+  aovtl.OPINION_VALUE_ID = op_det.opinion_value_id and 
+  op.OBJECT_OPINION_TYPE_ID = aoot.OBJECT_OPINION_TYPE_ID and 
+  aoot.OPINION_TYPE_ID = aot.OPINION_TYPE_ID and 
+  aoot.OBJECT_ID = fo.OBJECT_ID and 
+  aot.opinion_type_code = 'EVALUATION' and 
+  fo.obj_name = 'AMW_ORG_CONTROL' and 
+  op.PK1_VALUE (+) = associations.CONTROL_ID and 
+  op.pk3_value (+) = associations.PK1 and 
+  op.authored_date = (select max(authored_date) 
+                        from amw_opinions_log 
+                       where object_opinion_type_id = op.object_opinion_type_id 
+                         and PK1_VALUE(+) = associations.CONTROL_ID
+                         and pk3_value(+) = aor.organization_id                                                   
+                         and authored_date <= :1
+                      ) and 
+  aovb.OPINION_VALUE_ID = op_det.opinion_value_id and 
+  op_det.opinion_log_id = op.opinion_log_id and 
+  op_det.opinion_component_id = ( select OPINION_COMPONENT_ID 
+                                    from AMW_OPINION_COMPONTS_B aocb 
+                                   where aocb.OBJECT_OPINION_TYPE_ID = op.OBJECT_OPINION_TYPE_ID 
+                                     and aocb.OPINION_COMPONENT_CODE = 'OVERALL')
+  and associations.approval_date <= :3
+  and nvl(associations.deletion_approval_date, sysdate+1) > :4
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROCESS_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROCESS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RiskId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RISK_ID"
+      ColumnType="VARCHAR2"
+      Expression="RISK_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONTROL_ID"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CONTROL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TYPE"
+      ColumnType="VARCHAR2"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluatedBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVALUATED_BY"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluatedOn"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="EVALUATED_ON"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATED_ON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Evaluation"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVALUATION"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluationCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EVALUATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluationSummary"
+      IsPersistent="false"
+      Precision="1500"
+      Type="java.lang.String"
+      AliasName="EVALUATION_SUMMARY"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATION_SUMMARY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1500" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluationDescription"
+      IsPersistent="false"
+      Precision="3000"
+      Type="java.lang.String"
+      AliasName="EVALUATION_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATION_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DesignEffectiveness"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DESIGN_EFFECTIVENESS"
+      ColumnType="VARCHAR2"
+      Expression="DESIGN_EFFECTIVENESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingEffectiveness"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OPERATING_EFFECTIVENESS"
+      ColumnType="VARCHAR2"
+      Expression="OPERATING_EFFECTIVENESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

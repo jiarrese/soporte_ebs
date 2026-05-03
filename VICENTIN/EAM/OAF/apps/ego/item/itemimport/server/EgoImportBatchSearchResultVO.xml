@@ -1,0 +1,483 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoImportBatchSearchResultVO.xml 120.17 2007/04/07 17:21:23 nshariff ship $ -->
+
+<ViewObject
+   Name="EgoImportBatchSearchResultVO"
+   OrderBy="BATCH_ID DESC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ego.item.itemimport.server.EgoImportBatchSearchResultVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+  impbat.BATCH_ID ,
+  impbatTL.NAME AS BATCH_NAME ,
+  impbat.BATCH_TYPE AS BATCH_TYPE ,
+  (SELECT DISPLAY_NAME FROM FND_OBJECTS_VL WHERE OBJ_NAME = impbat.BATCH_TYPE) AS BATCH_TYPE_DESCRIPTION ,
+  sys.ORIG_SYSTEM_NAME AS SOURCE_SYSTEM_NAME ,
+  impbat.SOURCE_SYSTEM_ID ,
+  impbat.ASSIGNEE ,
+  impbat.CREATION_DATE AS CREATED_ON ,
+  impbat.CREATED_BY AS CREATED_BY ,
+  (
+    CASE
+      WHEN ( (crimp.PHASE_CODE IN ('P', 'I', 'R') and (crimp.REQUESTED_START_DATE <= SYSDATE) )
+            OR crmatch.PHASE_CODE IN ('P', 'I', 'R')
+           )
+      THEN 'P'
+      ELSE BATCH_STATUS
+    END
+  ) BATCH_STATUS,
+  TO_CHAR(NULL) AS BATCH_STATUS_DESCRIPTION, 
+  crimp.PHASE_CODE AS IMPORT_STATUS,
+  crmatch.PHASE_CODE AS MATCH_STATUS,
+  TO_NUMBER(NULL) AS NUMBER_OF_ITEM_RECORDS,
+  TO_NUMBER(NULL) AS NUMBER_OF_ITEM_IMPORTS ,
+  'N' AS SELECT_ALLOWED ,
+  'SUMMARY_NOT_ALLOWED' AS SUMMARY_ALLOWED,
+  'UPDATE_NOT_ALLOWED' AS UPDATE_ALLOWED,
+  'DELETE_NOT_ALLOWED' AS DELETE_ALLOWED,
+  'STRUCTURE_NOT_ALLOWED' AS STRUCTURE_ALLOWED,
+  (SELECT PARTY_ID || '#' || PARTY_NAME FROM EGO_USER_V WHERE USER_ID = impbat.ASSIGNEE) AS ASSIGNEE_NAME,
+  (SELECT PARTY_NAME FROM EGO_USER_V WHERE USER_ID = impbat.CREATED_BY) AS CREATOR_NAME,
+  TO_NUMBER(NULL) AS ASSIGNEE_ID ,
+  DECODE(impbat.SOURCE_SYSTEM_ID, EGO_IMPORT_PVT.Get_PDH_Source_System_Id, 'H', 'S') AS SOURCE_SYSTEM_TYPE ,
+  impbat.LAST_MATCH_REQUEST_ID AS MATCHING_REQUEST_ID,
+  impbat.LAST_IMPORT_REQUEST_ID AS IMPORT_REQUEST_ID,
+  FND_GLOBAL.USER_ID AS USER_ID,
+  (
+  SELECT
+    COUNT(*) || '#' || SUM(DECODE(PROCESS_FLAG, 7, 1, 0))
+  FROM MTL_SYSTEM_ITEMS_INTERFACE msii, MTL_PARAMETERS m
+  WHERE msii.SET_PROCESS_ID = impbat.BATCH_ID
+    AND m.MASTER_ORGANIZATION_ID = impbat.ORGANIZATION_ID
+    AND msii.ORGANIZATION_ID = m.ORGANIZATION_ID
+  ) AS ITEM_COUNT_CODE,
+  (
+    CASE WHEN crimp.PHASE_CODE = 'P' AND crimp.REQUESTED_START_DATE > SYSDATE
+         THEN 'Y'
+         ELSE 'N'
+    END 
+   ) AS IS_IMPORT_SCHEDULED,
+  NVL(opt.ENABLED_FOR_DATA_POOL, 'N') AS ENABLED_FOR_DATA_POOL,
+  ( 
+    CASE WHEN crimp.STATUS_CODE = 'D' 
+         THEN 'Y'
+         ELSE 'N'
+     END
+   ) AS IS_IMPORT_CANCELED
+FROM EGO_IMPORT_BATCHES_B impbat,
+  EGO_IMPORT_BATCHES_TL impbatTL,
+  HZ_ORIG_SYSTEMS_TL sys,
+  FND_CONCURRENT_REQUESTS crimp, 
+  FND_CONCURRENT_REQUESTS crmatch,
+  EGO_IMPORT_OPTION_SETS opt
+WHERE impbat.BATCH_ID = impbatTL.BATCH_ID
+  AND impbatTL.LANGUAGE = USERENV('LANG')
+  AND impbat.BATCH_TYPE = :1
+  AND impbat.SOURCE_SYSTEM_ID = sys.ORIG_SYSTEM_ID
+  AND sys.LANGUAGE = USERENV('LANG')
+  AND impbat.ORGANIZATION_ID = :2
+  AND impbat.LAST_MATCH_REQUEST_ID = crmatch.REQUEST_ID (+)
+  AND impbat.LAST_IMPORT_REQUEST_ID = crimp.REQUEST_ID (+)
+  AND opt.BATCH_ID = impbat.BATCH_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_ID"
+      Expression="BATCH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_NAME"
+      Expression="BATCH_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_TYPE"
+      Expression="BATCH_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchTypeDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_TYPE_DESCRIPTION"
+      Expression="BATCH_TYPE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_NAME"
+      Expression="SOURCE_SYSTEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_ID"
+      Expression="SOURCE_SYSTEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Assignee"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNEE"
+      Expression="ASSIGNEE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedOn"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CREATED_ON"
+      Expression="CREATED_ON"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CREATED_BY"
+      Expression="CREATED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchStatus"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_STATUS"
+      Expression="BATCH_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchStatusDescription"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_STATUS_DESCRIPTION"
+      Expression="BATCH_STATUS_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMPORT_STATUS"
+      Expression="IMPORT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCH_STATUS"
+      Expression="MATCH_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfItemRecords"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUMBER_OF_ITEM_RECORDS"
+      Expression="NUMBER_OF_ITEM_RECORDS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfItemImports"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUMBER_OF_ITEM_IMPORTS"
+      Expression="NUMBER_OF_ITEM_IMPORTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectAllowed"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_ALLOWED"
+      Expression="SELECT_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SummaryAllowed"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUMMARY_ALLOWED"
+      Expression="SUMMARY_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateAllowed"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_ALLOWED"
+      Expression="UPDATE_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteAllowed"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETE_ALLOWED"
+      Expression="DELETE_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureAllowed"
+      IsPersistent="false"
+      Precision="21"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_ALLOWED"
+      Expression="STRUCTURE_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="21" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssigneeName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNEE_NAME"
+      Expression="ASSIGNEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatorName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREATOR_NAME"
+      Expression="CreatorName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssigneeId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNEE_ID"
+      Expression="AssigneeId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_TYPE"
+      Expression="SourceSystemType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchingRequestId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MATCHING_REQUEST_ID"
+      Expression="MATCHING_REQUEST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportRequestId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="IMPORT_REQUEST_ID"
+      Expression="IMPORT_REQUEST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="USER_ID"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCountCode"
+      IsPersistent="false"
+      Precision="245"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_COUNT_CODE"
+      Expression="ITEM_COUNT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="245" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsImportScheduled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_IMPORT_SCHEDULED"
+      Expression="IS_IMPORT_SCHEDULED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnabledForDataPool"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENABLED_FOR_DATA_POOL"
+      Expression="ENABLED_FOR_DATA_POOL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsImportCanceled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="IS_IMPORT_CANCELED"
+      Expression="IS_IMPORT_CANCELED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedRow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="SELECTEDROW"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

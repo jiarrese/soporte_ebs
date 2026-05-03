@@ -1,0 +1,470 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: AmwCertCtrlExpVO.xml 120.6 2007/04/05 10:19:02 srbalasu ship $-->
+
+<ViewObject
+   Name="AmwCertCtrlExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.execution.certification.process.server.AmwCertCtrlExpVORowImpl"
+   ComponentClass="oracle.apps.amw.execution.certification.process.server.AmwCertCtrlExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT distinct aca.control_id as ctrl_id, 
+       aes.organization_id as org_id, 
+       aov.pk2_value as proj_id,
+	   aes.process_id,
+	   controltable.name as ctrl_name,
+	   orgtable.name as org_name,
+	   'N' as select_flag,
+       amw_controls_page_pkg.get_lookup_value ('AMW_CONTROL_TYPE', controltable.control_type) as ctrl_type,
+	   amw_controls_page_pkg.get_lookup_value ('AMW_CONTROL_LOCATION', controltable.control_location) as ctrl_location,
+	   amw_controls_page_pkg.get_lookup_value ('AMW_AUTOMATION_TYPE', controltable.automation_type) as automation_type,
+       aov.author as eval_by,
+       aov.authored_date as eval_on,
+	  (SELECT valuestable.opinion_value_name
+	     FROM amw_opinion_log_details details,amw_opinion_values_tl valuestable,amw_opinion_componts_b compb
+	    WHERE aov.opinion_log_id = details.opinion_log_id
+	      AND details.opinion_component_id = compb.opinion_component_id
+	      AND compb.object_opinion_type_id = aov.object_opinion_type_id
+	      AND compb.opinion_component_code = 'OPERATING'
+	      AND valuestable.language = userenv('LANG')
+	      AND details.opinion_value_id = valuestable.opinion_value_id ) as op_eff,
+	  (SELECT valuestable.opinion_value_name
+	     FROM amw_opinion_log_details details,amw_opinion_values_tl valuestable,amw_opinion_componts_b compb
+	    WHERE aov.opinion_log_id = details.opinion_log_id
+	      AND details.opinion_component_id = compb.opinion_component_id
+	      AND compb.object_opinion_type_id = aov.object_opinion_type_id
+	      AND compb.opinion_component_code = 'DESIGN'
+	      AND valuestable.language = userenv('LANG')
+	      AND details.opinion_value_id = valuestable.opinion_value_id ) as des_eff,
+	   aov.audit_result as eval,        	
+	   procorg.display_name as process_name,
+	   controltable.description as ctrl_desc,
+       aov.audit_result_image_name as eval_img,
+	   decode( NVL ( aov.audit_result , 'N' ), 'N', 'NoEvalResult', 'ShowEvalResult' ) as eval_result_switcher,
+	   controltable.control_rev_id as ctrl_rev_id,
+	   controltable.approval_status as approval_status,
+	   controltable.latest_revision_flag as latest_revision_flag,
+	   aov.audit_result_code as audit_result_code,
+       aca.pk1 as cert_id,
+       decode(audit_result_image_name, null, 'false', 'true')  as eval_image_name_exist,
+       aes.process_org_rev_id process_org_rev_id   
+  FROM AMW_EXECUTION_SCOPE aes, ---AMW_CURR_APPROVED_REV_ORG_V apo,
+       AMW_RISK_ASSOCIATIONS ara, 
+       AMW_CONTROL_ASSOCIATIONS aca,
+       AMW_OPINIONS_log_V aov,
+       amw_controls_all_vl controltable,
+       amw_audit_units_v orgtable,
+       AMW_PROCESS_ORGANIZATION_VL procorg
+ WHERE aes.entity_type = 'BUSIPROC_CERTIFICATION'
+   AND aes.entity_id = :1
+   AND aes.level_id > 3
+   AND ara.object_type = 'PROCESS_ORG'
+   AND ara.pk1 = aes.organization_id
+   AND ara.pk2 = aes.process_id
+   AND aca.object_type = 'RISK_ORG'
+   AND aca.pk1 = ara.pk1
+   AND aca.pk2 = ara.pk2
+   AND aca.pk3 = ara.risk_id
+   AND aov.object_name = 'AMW_ORG_CONTROL'
+   AND aov.opinion_type_code = 'EVALUATION'
+   AND aov.pk3_value = aes.organization_id
+   AND aov.pk1_value = aca.control_id
+   -- modifed by dliao for the bug 5471151: cancelled engagment should be considerred
+   AND aov.pk2_value not in (select audit_project_id from amw_audit_projects where audit_project_status = 'CANC')
+   AND aov.authored_date = (select max(aov2.authored_date) from AMW_OPINIONS_log_V aov2
+							 where aov2.object_opinion_type_id = aov.object_opinion_type_id
+							   and aov2.pk3_value = aov.pk3_value 
+                                                           and aov2.pk1_value = aov.pk1_value
+                               and aov2.pk2_value not in (select audit_project_id from amw_audit_projects 
+							                               where audit_project_status = 'CANC'))
+   /** new join conditions **/
+   and controltable.control_id = aca.control_id
+   and controltable.curr_approved_flag = 'Y'
+   and aes.organization_id = orgtable.organization_id
+   AND procorg.process_org_rev_id(+) = aes.process_org_rev_id
+   AND aca.pk1              = NVL(:2, aca.pk1)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CtrlId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTRL_ID"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORG_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROCESS_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROCESS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtrlName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CTRL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtrlType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CTRL_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtrlLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CTRL_LOCATION"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AutomationType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="AUTOMATION_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="AUTOMATION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="EVAL_BY"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalOn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EVAL_ON"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_ON"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpEff"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OP_EFF"
+      ColumnType="VARCHAR2"
+      Expression="OP_EFF"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DesEff"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DES_EFF"
+      ColumnType="VARCHAR2"
+      Expression="DES_EFF"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Eval"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL"
+      ColumnType="VARCHAR2"
+      Expression="EVAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PROCESS_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PROCESS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtrlDesc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CTRL_DESC"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalImg"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_IMG"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_IMG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResultSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="EVAL_RESULT_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_RESULT_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtrlRevId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTRL_REV_ID"
+      ColumnType="VARCHAR2"
+      Expression="CTRL_REV_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="APPROVAL_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="APPROVAL_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestRevisionFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="LATEST_REVISION_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="LATEST_REVISION_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditResultCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="AUDIT_RESULT_CODE"
+      ColumnType="VARCHAR2"
+      Expression="AUDIT_RESULT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CERT_ID"
+      ColumnType="VARCHAR2"
+      Expression="CERT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalImageNameExist"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="EVAL_IMAGE_NAME_EXIST"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_IMAGE_NAME_EXIST"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessOrgRevId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROCESS_ORG_REV_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROCESS_ORG_REV_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="CtrlId" />
+      <Item Value="OrgId" />
+      <Item Value="CertId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="AmwCertProcedureExpVO"
+      ViewLink="oracle.apps.amw.execution.certification.process.server.AmwCertCtrlProcedureVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

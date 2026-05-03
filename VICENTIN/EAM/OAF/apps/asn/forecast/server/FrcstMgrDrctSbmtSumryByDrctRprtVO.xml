@@ -1,0 +1,607 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FrcstMgrDrctSbmtSumryByDrctRprtVO.xml 120.10 2006/08/16 21:03:38 smadapus noship $ -->
+
+<ViewObject
+   Name="FrcstMgrDrctSbmtSumryByDrctRprtVO"
+   OrderBy="Directreport"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.forecast.server.FrcstMgrDrctSbmtSumryByDrctRprtVORowImpl"
+   ComponentClass="oracle.apps.asn.forecast.server.FrcstMgrDrctSbmtSumryByDrctRprtVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    RES.source_name Directreport
+    ,DECODE(FLOOR(LENGTH(RES.source_name)/14), 0,
+   RES.source_name, SUBSTRB(RES.source_name, 1, 15)
+   || '...') Directreporttrunc
+    ,'Y' Repflag
+    ,RES.resource_id Drctsalesforceid
+    ,GRPM.group_id Drctsalesgroupid
+    ,AIF.forecast_id Drctforecastid
+    ,AIF.submission_date Submissiondate
+    ,TO_CHAR(AIF.submission_date) Submissiondatetrunc
+    ,AIF.best_forecast_amount* R.conversion_rate BestForecastAmount
+    ,AIF.forecast_amount* R.conversion_rate ForecastAmount
+    ,AIF.worst_forecast_amount* R.conversion_rate WorstForecastAmount
+    ,(AIF.best_forecast_amount - AIF.opp_best_forecast_amount)* R.conversion_rate Totaljdjbest
+    ,(AIF.forecast_amount - AIF.opp_forecast_amount)* R.conversion_rate Totaljdjforecast
+    ,(AIF.worst_forecast_amount - AIF.opp_worst_forecast_amount)* R.conversion_rate Totaljdjworst
+    ,AIF.pipeline_amount* R.conversion_rate Pipeline
+    ,AIF.weighted_pipeline_amount* R.conversion_rate Weighted
+    ,AIF.won_pipeline_amount* R.conversion_rate Won
+    ,'Y' Frcstvlattrib
+    ,'true' Readonlyflag
+    ,:1 CurrencyCode
+    ,TO_NUMBER(:2) Forecastcategoryid
+    ,TO_NUMBER(:3) Credittypeid
+    ,:4 Periodsetname
+    ,:5 Periodname
+    ,TO_NUMBER(:6) Salesforceid
+    ,TO_NUMBER(:7) Salesgroupid
+    ,TO_DATE(TO_CHAR(:8,'DD-MM-RRRR HH:MI:SS'), 'DD-MM-RRRR HH:MI:SS') Periodstartdate
+    ,TO_DATE(TO_CHAR(:9,'DD-MM-RRRR HH:MI:SS'), 'DD-MM-RRRR HH:MI:SS') Periodenddate
+    ,TO_NUMBER(:10) Forecastid
+    ,decode (AIF.forecast_id, null, 'NOTSBMT', decode(R.conversion_status_flag, 0, 'VALID', 'NOCURR'))  Showicon
+    ,AIF.currency_code Submittedcurrency
+    ,SGTL.group_name Salesgroup
+    ,'N' Expandicon
+FROM
+    as_internal_forecasts AIF
+    ,as_period_rates R
+    ,jtf_rs_resource_extns RES
+    ,jtf_rs_group_members GRPM
+    ,jtf_rs_groups_tl SGTL
+WHERE
+        GRPM.group_id = :11
+    AND NVL(GRPM.delete_flag,'N') = 'N'
+    AND RES.resource_id = GRPM.resource_id
+    -- outer join to AIF
+
+    AND AIF.sales_group_id (+) = GRPM.group_id
+    AND AIF.salesforce_id (+)= GRPM.resource_id
+
+    AND AIF.forecast_category_id (+) = :12
+    AND AIF.credit_type_id (+) = :13
+    AND AIF.period_name (+) = :14
+    AND AIF.status_code (+) = 'SUBMITTED'
+    AND AIF.end_date_active (+) IS NULL
+    AND GRPM.group_id = SGTL.group_id
+    AND SGTL.language= USERENV('LANG')
+-- currency conversion
+    AND R.from_currency(+) = AIF.currency_code
+    AND R.to_currency(+) = :15
+    AND R.period_name(+) = AIF.period_name
+    AND R.period_set_name(+) = :16
+    AND R.conversion_status_flag(+) = 0
+--  not to display if resource is manager and rep
+--  of same group.
+    AND RES.resource_id <> :17
+   AND EXISTS
+    (
+      SELECT 1 FROM
+      jtf_rs_roles_b ROL
+      ,jtf_rs_role_relations REL
+     WHERE
+      GRPM.group_member_id = REL.role_resource_id
+    AND REL.role_resource_type = 'RS_GROUP_MEMBER'
+    AND NVL(REL.delete_flag,'N') = 'N'
+    AND trunc(sysdate) BETWEEN REL.start_date_active AND NVL(REL.end_date_active, trunc(sysdate))
+    AND REL.role_id = ROL.role_id
+    AND ROL.role_type_code = 'SALES'
+    AND ROL.member_flag = 'Y'
+    AND ROL.active_flag = 'Y'
+    )
+
+
+UNION ALL
+
+SELECT
+    RES.source_name Directreport
+    ,DECODE(FLOOR(LENGTH(RES.source_name)/14), 0,  
+    RES.source_name, SUBSTRB(RES.source_name, 1, 15)
+    || '...') Directreporttrunc
+    ,'N' Repflag
+    ,RES.resource_id Drctsalesforceid
+    ,SGD.group_id Drctsalesgroupid
+    ,AIF.forecast_id Drctforecastid
+    ,AIF.submission_date Submissiondate
+    ,TO_CHAR(AIF.submission_date) Submissiondatetrunc
+    ,AIF.best_forecast_amount* R.conversion_rate BestForecastAmount
+    ,AIF.forecast_amount* R.conversion_rate ForecastAmount
+    ,AIF.worst_forecast_amount* R.conversion_rate WorstForecastAmount
+    ,(AIF.best_forecast_amount - AIF.opp_best_forecast_amount)* R.conversion_rate Totaljdjbest
+    ,(AIF.forecast_amount - AIF.opp_forecast_amount)* R.conversion_rate Totaljdjforecast
+    ,(AIF.worst_forecast_amount - AIF.opp_worst_forecast_amount)* R.conversion_rate Totaljdjworst
+    ,AIF.pipeline_amount* R.conversion_rate Pipeline
+    ,AIF.weighted_pipeline_amount* R.conversion_rate Weighted
+    ,AIF.won_pipeline_amount* R.conversion_rate Won
+    ,'Y' Frcstvlattrib
+    ,'true' Readonlyflag
+    ,:18 CurrencyCode
+    ,TO_NUMBER(:19) Forecastcategoryid
+    ,TO_NUMBER(:20) Credittypeid
+    ,:21 Periodsetname
+    ,:22 Periodname
+    ,TO_NUMBER(:23) Salesforceid
+    ,TO_NUMBER(:24) Salesgroupid
+    ,TO_DATE(TO_CHAR(:25,'DD-MM-RRRR HH:MI:SS'), 'DD-MM-RRRR HH:MI:SS') Periodstartdate
+    ,TO_DATE(TO_CHAR(:26,'DD-MM-RRRR HH:MI:SS'), 'DD-MM-RRRR HH:MI:SS') Periodenddate
+    ,TO_NUMBER(:27) Forecastid
+    ,decode (AIF.forecast_id, null, 'NOTSBMT', decode(R.conversion_status_flag, 0, 'VALID', 'NOCURR'))  Showicon
+    ,AIF.currency_code Submittedcurrency
+    ,SGTL.group_name Salesgroup
+    ,'Y' Expandicon
+FROM
+    as_internal_forecasts AIF
+    ,as_period_rates R
+    ,jtf_rs_groups_denorm SGD
+    ,jtf_rs_resource_extns RES
+    ,jtf_rs_group_members GRPM
+    ,jtf_rs_roles_b ROL
+    ,jtf_rs_role_relations REL
+    ,jtf_rs_groups_tl SGTL
+WHERE
+        SGD.parent_group_id = :28
+    AND SGD.immediate_parent_flag = 'Y'
+    AND TRUNC(sysdate) BETWEEN SGD.start_date_active AND NVL(SGD.end_date_active, TRUNC(sysdate))
+    AND GRPM.group_id = SGD.group_id
+    AND GRPM.group_member_id = REL.role_resource_id
+    AND NVL(GRPM.delete_flag,'N') = 'N'
+    AND REL.role_resource_type = 'RS_GROUP_MEMBER'
+    AND NVL(REL.delete_flag,'N') = 'N'
+    AND trunc(sysdate) between REL.start_date_active and 
+              NVL(REL.end_date_active, trunc(sysdate))
+    AND REL.role_id = ROL.role_id
+    AND ROL.role_type_code = 'SALES'
+    AND ROL.manager_flag = 'Y'
+    AND ROL.active_flag = 'Y'
+    AND RES.resource_id = GRPM.resource_id
+    -- outer join to AIF
+    AND AIF.sales_group_id(+) = SGD.group_id
+    AND AIF.salesforce_id(+) IS NULL    
+    AND AIF.forecast_category_id(+) = :29
+    AND AIF.credit_type_id(+) = :30
+    AND AIF.period_name(+) = :31
+    AND AIF.status_code(+) = 'SUBMITTED'
+    AND AIF.end_date_active(+) IS NULL
+    AND SGD.group_id = SGTL.group_id
+    AND SGTL.language = USERENV('LANG')
+    -- currency conversion
+    AND R.from_currency(+) = AIF.currency_code
+    AND R.to_currency(+) = :32
+    AND R.period_name(+) = AIF.period_name
+    AND R.period_set_name(+) = :33
+    AND R.conversion_status_flag (+) = 0
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Directreport"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DIRECTREPORT"
+      Expression="DIRECTREPORT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Directreporttrunc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DIRECTREPORTTRUNC"
+      Expression="DIRECTREPORTTRUNC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repflag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPFLAG"
+      Expression="REPFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Drctsalesforceid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DRCTSALESFORCEID"
+      Expression="DRCTSALESFORCEID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Drctsalesgroupid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DRCTSALESGROUPID"
+      Expression="DRCTSALESGROUPID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Drctforecastid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DRCTFORECASTID"
+      Expression="DRCTFORECASTID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Submissiondate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SUBMISSIONDATE"
+      Expression="SUBMISSIONDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Submissiondatetrunc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBMISSIONDATETRUNC"
+      Expression="SUBMISSIONDATETRUNC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestForecastAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BESTFORECASTAMOUNT"
+      Expression="BESTFORECASTAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FORECASTAMOUNT"
+      Expression="FORECASTAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorstForecastAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WORSTFORECASTAMOUNT"
+      Expression="WORSTFORECASTAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totaljdjbest"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTALJDJBEST"
+      Expression="TOTALJDJBEST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totaljdjforecast"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTALJDJFORECAST"
+      Expression="TOTALJDJFORECAST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totaljdjworst"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTALJDJWORST"
+      Expression="TOTALJDJWORST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pipeline"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PIPELINE"
+      Expression="PIPELINE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Weighted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WEIGHTED"
+      Expression="WEIGHTED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Won"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WON"
+      Expression="WON"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frcstvlattrib"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FRCSTVLATTRIB"
+      Expression="FRCSTVLATTRIB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Readonlyflag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="READONLYFLAG"
+      Expression="READONLYFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCYCODE"
+      Expression="CURRENCYCODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Forecastcategoryid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FORECASTCATEGORYID"
+      Expression="FORECASTCATEGORYID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Credittypeid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CREDITTYPEID"
+      Expression="CREDITTYPEID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodsetname"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERIODSETNAME"
+      Expression="PERIODSETNAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodname"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERIODNAME"
+      Expression="PERIODNAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salesforceid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SALESFORCEID"
+      Expression="SALESFORCEID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salesgroupid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SALESGROUPID"
+      Expression="SALESGROUPID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodstartdate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PERIODSTARTDATE"
+      Expression="PERIODSTARTDATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodenddate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PERIODENDDATE"
+      Expression="PERIODENDDATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Forecastid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FORECASTID"
+      Expression="FORECASTID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Showicon"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHOWICON"
+      Expression="SHOWICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Submittedcurrency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBMITTEDCURRENCY"
+      Expression="SUBMITTEDCURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salesgroup"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SALESGROUP"
+      Expression="SALESGROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Expandicon"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPANDICON"
+      Expression="EXPANDICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Drctsalesforceid" />
+      <Item Value="Drctsalesgroupid" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="FrcstMgrDrctSbmtPrdtCtgTtlVO"
+      ViewLink="oracle.apps.asn.forecast.server.FrcstMgrDrctSbmtPrdtCtgTtlToSumryByDrctRprtVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="FrcstvlattribFrcstMgrDrctSbmtSumryByDrctRprtVO1"
+      ViewLink="oracle.apps.asn.forecast.server.FrcstMgrDrctSbmtSumryByDrctRprtToSumryByDrctRprtVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="FrcstvlattribFrcstMgrDrctSbmtSumryByDrctRprtVO2"
+      ViewLink="oracle.apps.asn.forecast.server.FrcstMgrDrctSbmtSumryByDrctRprtToSumryByDrctRprtVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

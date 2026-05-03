@@ -1,0 +1,358 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InvoicesLineExpVO.xml 120.11 2007/09/14 13:03:32 dkagrawa noship $ -->
+
+<ViewObject
+   Name="InvoicesLineExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.selfservice.customer.server.InvoicesLineExpVORowImpl"
+   ComponentClass="oracle.apps.okl.selfservice.customer.server.InvoicesLineExpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT LN.SEQUENCE_NUMBER sequence_num
+     , CN.CONTRACT_NUMBER contract
+      ,ps.DUE_DATE DUE_DATE
+      ,PS.TRX_DATE INVOICE_DATE     
+     , ILT.NAME line_name
+     , OKL_BILLING_UTIL_PVT.INVOICE_AMOUNT_ORIG(RCT.CUSTOMER_TRX_ID) INVOICE_AMOUNT
+     , HD.CURRENCY_CODE currency_code
+     , st.tax_amount tax
+     , OKL_BILLING_UTIL_PVT.INVOICE_AMOUNT_REMAINING(RCT.CUSTOMER_TRX_ID) OUTSTANDING_BALANCE
+     , kle.name asset_number
+     , DECODE(OKL_BILLING_UTIL_PVT.INVOICE_AMOUNT_REMAINING(RCT.CUSTOMER_TRX_ID), 0, 'Y','N') ENABLE_CHECKBOX
+     , lkup.meaning Payment_Type
+      ,RCT.CUSTOMER_TRX_ID CUSTOMER_TRX_ID
+      ,TO_NUMBER(RCT.TRX_NUMBER) Line_Identifier
+      ,HD.CONSOLIDATED_INVOICE_NUMBER INVOICE_NUMBER
+      ,RCT.ORG_ID ORG_ID
+      ,ca.cUst_Account_Id CUST_ACCOUNT_ID
+      ,'Y' IS_CONSL_INVOICE
+      ,RCT_LINES.InterFace_Line_Attribute14 TLD_ID
+      ,HD.ID INVOICE_ID
+      ,RCT_LINES.CUSTOMER_TRX_LINE_ID LINE_ID
+FROM OKL_INVC_LINE_TYPES_V ILT
+   , AR_PAYMENT_SCHEDULES_ALL PS
+   , OKL_CNSLD_AR_STRMS_B ST
+   , OKL_CNSLD_AR_LINES_B LN
+   , OKL_CNSLD_AR_HDRS_ALL_B HD
+   , OKC_K_HEADERS_ALL_B CN
+   , HZ_CUST_ACCOUNTS CA
+   , OKL_STRM_TYPE_V STB
+   , FND_LOOKUPS LKUP
+   , RA_CUSTOMER_TRX_ALL RCT
+   , RA_CUSTOMER_TRX_LINES_ALL RCT_LINES
+   , OKC_K_LINES_TL kle
+WHERE PS.CLASS IN ('INV', 'CM')
+  AND ST.RECEIVABLES_INVOICE_ID = PS.CUSTOMER_TRX_ID
+  AND ST.RECEIVABLES_INVOICE_ID = RCT.CUSTOMER_TRX_ID
+  AND RCT.CUSTOMER_TRX_ID = RCT_LINES.CUSTOMER_TRX_ID
+  AND RCT_LINES.INTERFACE_LINE_CONTEXT = 'OKL_CONTRACTS'
+  AND LN.ID = ST.LLN_ID
+  AND HD.ID = LN.CNR_ID
+  AND CN.ID(+) = ST.KHR_ID
+  AND LN.ID = ST.LLN_ID
+  AND ILT.ID(+) = LN.ILT_ID
+  AND CA.CUST_ACCOUNT_ID = HD.IXX_ID
+  AND PS.CUSTOMER_ID = CA.CUST_ACCOUNT_ID
+  AND ST.sty_id = STB.id
+  AND LKUP.LOOKUP_CODE = STB.STREAM_TYPE_PURPOSE
+  AND LKUP.LOOKUP_TYPE = 'OKL_STREAM_TYPE_PURPOSE'
+  AND kle.id = st.kle_id
+  AND CA.ACCOUNT_NUMBER = :1
+  AND HD.id = :2
+UNION
+SELECT CUST_LINES.LINE_NUMBER sequence_num
+      ,CUST_LINES.InterFace_Line_Attribute6 CONTRACT_NUMBER
+      ,aps.DUE_DATE DUE_DATE
+      ,APS.TRX_DATE INVOICE_DATE      
+      ,CUST_LINES.InterFace_Line_Attribute8 LINE_NAME
+      ,OKL_BILLING_UTIL_PVT.INVOICE_LINE_AMOUNT_ORIG(CUST.CUSTOMER_TRX_ID, CUST_LINES.CUSTOMER_TRX_LINE_ID) INVOICE_AMOUNT
+      ,APS.invoice_currency_code CURRENCY
+      ,(SELECT SUM(Extended_Amount)
+        FROM   ra_Customer_trx_Lines_All trxl
+        WHERE  trxl.Link_To_cUst_trx_Line_Id = CUST_LINES.Customer_trx_Line_Id
+               AND trxl.Line_Type = 'TAX') TAX
+      ,OKL_BILLING_UTIL_PVT.INVOICE_LINE_AMOUNT_REMAINING(CUST.CUSTOMER_TRX_ID, CUST_LINES.CUSTOMER_TRX_LINE_ID) OUTSTANDING_BALANCE
+      ,kle.name asset_number
+      ,DECODE(OKL_BILLING_UTIL_PVT.INVOICE_LINE_AMOUNT_REMAINING(CUST.CUSTOMER_TRX_ID, CUST_LINES.CUSTOMER_TRX_LINE_ID), 0, 'Y','N') ENABLE_CHECKBOX
+      ,lkup.meaning Payment_type
+      ,CUST.CUSTOMER_TRX_ID CUSTOMER_TRX_ID
+      ,CUST_LINES.LINE_NUMBER Line_Identifier
+      ,CUST.TRX_NUMBER INVOICE_NUMBER
+      ,APS.ORG_ID ORG_ID
+      ,CUST.Bill_To_Customer_Id CUST_ACCOUNT_ID
+      ,'N' IS_CONSL_INVOICE
+      ,CUST_LINES.InterFace_Line_Attribute14 TLD_ID
+      ,CUST.CUSTOMER_TRX_ID INVOICE_ID
+      ,CUST_LINES.CUSTOMER_TRX_LINE_ID LINE_ID
+FROM  AR_PAYMENT_SCHEDULES_ALL APS
+     ,RA_CUSTOMER_TRX_ALL CUST
+     ,RA_CUSTOMER_TRX_LINES_ALL CUST_LINES
+     ,HZ_CUST_ACCOUNTS CA
+     ,OKL_TXD_AR_LN_DTLS_B TXD
+     ,Okl_txl_ar_Inv_lns_b til
+     ,OKC_K_LINES_TL kle
+     ,Okl_strm_Type_v sTb 
+	 ,FND_LOOKUPS LKUP
+WHERE CUST.CUSTOMER_TRX_ID = CUST_LINES.CUSTOMER_TRX_ID
+  AND CUST_LINES.CUSTOMER_TRX_ID = APS.CUSTOMER_TRX_ID      
+  AND CUST.CUSTOMER_TRX_ID = APS.CUSTOMER_TRX_ID
+  AND CA.CUST_ACCOUNT_ID = CUST.BILL_TO_CUSTOMER_ID
+  AND CUST_LINES.INTERFACE_LINE_ATTRIBUTE1 IS NULL
+  AND CUST_LINES.INTERFACE_LINE_CONTEXT = 'OKL_CONTRACTS'  
+  AND CUST_LINES.LINE_TYPE = 'LINE'
+  AND TXD.ID = CUST_LINES.INTERFACE_LINE_ATTRIBUTE14
+  AND CUST.Bill_To_Customer_Id = CA.cUst_Account_Id
+  AND txd.til_Id_Details = til.Id
+  AND sTb.Id = txd.Sty_Id
+  AND LKUP.LOOKUP_CODE = STB.STREAM_TYPE_PURPOSE
+  AND LKUP.LOOKUP_TYPE = 'OKL_STREAM_TYPE_PURPOSE'
+  AND KLE.ID = TIL.KLE_ID
+  AND CA.ACCOUNT_NUMBER=:3
+  AND CUST.CUSTOMER_TRX_ID = :4
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SequenceNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SEQUENCE_NUM"
+      Expression="SEQUENCE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contract"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT"
+      Expression="CONTRACT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="INVOICE_DATE"
+      Expression="INVOICE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NAME"
+      Expression="LINE_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVOICE_AMOUNT"
+      Expression="INVOICE_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Tax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX"
+      Expression="TAX"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutstandingBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OUTSTANDING_BALANCE"
+      Expression="OUTSTANDING_BALANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_NUMBER"
+      Expression="ASSET_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnableCheckbox"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENABLE_CHECKBOX"
+      Expression="ENABLE_CHECKBOX"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentType"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TYPE"
+      Expression="PAYMENT_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_TRX_ID"
+      Expression="CUSTOMER_TRX_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineIdentifier"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_IDENTIFIER"
+      Expression="LINE_IDENTIFIER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_NUMBER"
+      Expression="INVOICE_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustAccountId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_ACCOUNT_ID"
+      Expression="CUST_ACCOUNT_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsConslInvoice"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_CONSL_INVOICE"
+      Expression="IS_CONSL_INVOICE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TldId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TLD_ID"
+      Expression="TLD_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_ID"
+      Expression="INVOICE_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_ID"
+      Expression="LINE_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SequenceNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectYN"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

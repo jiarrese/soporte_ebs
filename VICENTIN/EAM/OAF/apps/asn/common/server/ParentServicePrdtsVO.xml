@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: ParentServicePrdtsVO.xml 120.4 2006/01/28 20:10:40 rradhakr noship $-->
+
+<ViewObject
+   Name="ParentServicePrdtsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.common.server.ParentServicePrdtsVORowImpl"
+   ComponentClass="oracle.apps.asn.common.server.ParentServicePrdtsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   prod.node_type,
+         prod.node_id,
+         prod.name,
+         sum(prod.service_amount * apr.conversion_rate) as service_amount,
+         prod.parentid
+FROM          
+(SELECT  'C' as node_type,
+        ehpv.category_id as node_id,
+        ehpv.category_desc as name,
+        ehpv.category_parent_id as ParentId,
+        acps.service_amount
+FROM    eni_prod_den_hrchy_parents_v  ehpv,
+        eni_prod_denorm_hrchy_v ephv,
+       (SELECT item_category_id,
+               NVL(SUM(service_amount),0) as service_amount
+        FROM    
+            ( SELECT  m1.item_category_id,
+                      nvl(m1.active_g, 0) as  service_amount
+              FROM    isc_dbi_cpm_001_mv  m1,
+                      fii_time_day  cal
+              WHERE   cal.report_date = TRUNC(SYSDATE)               
+              AND     m1.ent_year_id = cal.ent_year_id
+              AND     m1.item_cat_flag = 0
+              AND     m1.customer_flag = 0 
+              AND     m1.customer_id = :1
+              UNION ALL
+              SELECT   m0.item_category_id,
+                      (nvl(m0.activated_g, 0) - nvl(m0.expired_g, 0)) as contract_amount
+              FROM     isc_dbi_cpm_000_mv  m0,
+                       fii_time_rpt_struct_v fte
+              WHERE    fte.report_date = TRUNC(SYSDATE)
+              AND      BITAND(fte.record_type_id, 119) = fte.record_type_id
+              AND      fte.time_id = m0.time_id
+              AND      m0.item_cat_flag = 0
+              AND      m0.customer_flag = 0
+              AND      m0.customer_id = :2
+      )
+    GROUP BY item_category_id) acps
+WHERE  ehpv.language = USERENV('LANG')
+AND    ehpv.category_set_id = ephv.category_set_id
+AND    ehpv.category_id = ephv.parent_id
+AND    ephv.child_id = acps.item_category_id
+AND    ehpv.category_parent_id IS NULL) prod,
+as_period_rates apr
+WHERE   apr.from_currency = :3
+  AND   apr.to_currency =  :4
+  AND   apr.period_type = :5
+  AND   apr.period_name =   (SELECT  period_name
+                              FROM gl_periods
+                              WHERE  period_set_name = :6
+                              AND    period_type = :7
+                              AND    start_date <= TRUNC(SYSDATE)
+                              AND    end_date  >= TRUNC(SYSDATE)
+                              AND    adjustment_period_flag = 'N')
+  AND    apr.period_set_name = :8
+GROUP BY prod.node_type, prod.node_id, prod.name, prod.parentId
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.11.65" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="NodeType"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="NODE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="NODE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NodeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NODE_ID"
+      ColumnType="Number"
+      Expression="NODE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SERVICE_AMOUNT"
+      ColumnType="Number"
+      Expression="SERVICE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENTID"
+      ColumnType="Number"
+      Expression="PARENTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="NodeId" />
+   </AttrArray>
+   <ViewAttribute
+      Name="FormattedServiceAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FormattedServiceAmount"
+      SQLType="VARCHAR" >
+   </ViewAttribute>   
+   <ViewLinkAccessor
+      Name="ChildServicePrdtsVO"
+      ViewLink="oracle.apps.asn.common.server.ParentServicePrdtHrchyVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

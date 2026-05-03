@@ -1,0 +1,482 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: DisputedTransactionsVO.xml 120.4 2005/11/14 06:45:26 skoukunt noship $ -->
+
+<ViewObject
+   Name="DisputedTransactionsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.oie.creditCard.dispute.server.DisputedTransactionsVORowImpl"
+   ComponentClass="oracle.apps.ap.oie.creditCard.dispute.server.DisputedTransactionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT CreditCardTransactionEO.TRX_ID, 
+       CreditCardTransactionEO.EXPENSED_AMOUNT, 
+       CreditCardTransactionEO.CARD_NUMBER, 
+       CreditCardTransactionEO.REFERENCE_NUMBER, 
+       CreditCardTransactionEO.TRANSACTION_TYPE, 
+       CreditCardTransactionEO.TRANSACTION_DATE, 
+       CreditCardTransactionEO.TRANSACTION_AMOUNT, 
+       nvl(CreditCardTransactionEO.BILLED_DATE, CreditCardTransactionEO.POSTED_DATE) BILLED_DATE, 
+       CreditCardTransactionEO.BILLED_AMOUNT, 
+       CreditCardTransactionEO.BILLED_CURRENCY_CODE, 
+       CreditCardTransactionEO.POSTED_DATE, 
+       CreditCardTransactionEO.POSTED_AMOUNT, 
+       CreditCardTransactionEO.POSTED_CURRENCY_CODE, 
+       CreditCardTransactionEO.MERCHANT_NAME1, 
+       CreditCardTransactionEO.MERCHANT_CITY, 
+       CreditCardTransactionEO.MERCHANT_PROVINCE_STATE,
+       cc.CARD_ID,
+       aerh.invoice_num,
+       DECODE(CreditCardTransactionEO.CATEGORY,
+              null, 'UNUSED',
+              'MATCHED','RESOLVED_DISPUTES',
+              'CREDIT','RESOLVED_DISPUTES',
+              'DISPUTED','DISPUTED',
+               DECODE(CreditCardTransactionEO.REPORT_HEADER_ID,
+                      NULL, 'UNUSED',
+                      DECODE(billed_amount - nvl(expensed_amount,billed_amount),
+                             0, NVL(CreditCardTransactionEO.CATEGORY,'UNUSED'),
+                             'BUSINESS_AND_PERSONAL')
+                     )
+              ) CATEGORY,
+       (trunc(SYSDATE) - trunc(CreditCardTransactionEO.TRANSACTION_DATE)) transaction_age,
+       AP_WEB_POLICY_UTILS.get_lookup_meaning('EXPENSE REPORT STATUS',
+         DECODE(AI.Payment_status_flag,
+                'Y','PAID',
+                'P','PARPAID',
+                'N','INVOICED',
+                AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(
+                    AERH.Source, 
+                    AERH.Workflow_approved_flag, 
+                    AERH.report_header_id, 'N'))) report_status,
+      DECODE(CreditCardTransactionEO.REPORT_HEADER_ID,
+              null, to_number(null),
+              DECODE(CATEGORY,
+                     'PERSONAL',billed_amount,
+                     'BUSINESS',DECODE(billed_amount - expensed_amount,
+                                       0, to_number(null),
+                                       billed_amount - expensed_amount),
+                      to_number(null)
+                    )
+              ) personal_amount,
+       DECODE(CreditCardTransactionEO.REPORT_HEADER_ID,
+              null, to_number(null),
+              DECODE(CATEGORY,
+                     'PERSONAL',to_number(null),
+                     'BUSINESS',expensed_amount,
+                      to_number(null)
+                     ) 
+              ) business_amount,
+       (trunc(SYSDATE) - trunc(nvl(CreditCardTransactionEO.BILLED_DATE, CreditCardTransactionEO.POSTED_DATE))) billed_age,
+       AP_WEB_DB_CCARD_PKG.GetLocation(CreditCardTransactionEO.merchant_city , CreditCardTransactionEO.merchant_province_state) Location,
+              CreditCardTransactionEO.DISPUTE_DATE
+FROM AP_CREDIT_CARD_TRXNS_ALL CreditCardTransactionEO,
+     AP_CARDS_all cc,
+     AP_EXPENSE_REPORT_HEADERS_ALL aerh,
+     AP_INVOICES_ALL AI
+WHERE CreditCardTransactionEO.validate_code = 'Y'
+AND   CreditCardTransactionEO.payment_flag <> 'Y'
+AND   CreditCardTransactionEO.billed_amount is not null
+AND   CreditCardTransactionEO.CARD_PROGRAM_ID = cc.CARD_PROGRAM_ID
+AND   CreditCardTransactionEO.CARD_ID = cc.CARD_ID
+AND   aerh.report_header_id(+) = CreditCardTransactionEO.report_header_id
+AND   ai.invoice_id(+) = aerh.voucher_num
+AND   cc.card_id =  :1
+AND   CreditCardTransactionEO.REPORT_HEADER_ID IS NULL
+AND   CreditCardTransactionEO.CATEGORY = 'DISPUTED'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRX_ID"
+      ColumnType="NUMBER"
+      Expression="TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpensedAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXPENSED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="EXPENSED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CARD_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="CARD_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReferenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="REFERENCE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="REFERENCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TRANSACTION_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TRANSACTION_DATE"
+      ColumnType="DATE"
+      Expression="TRANSACTION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRANSACTION_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="TRANSACTION_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="BILLED_DATE"
+      ColumnType="DATE"
+      Expression="BILLED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILLED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="BILLED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="BILLED_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="BILLED_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PostedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="POSTED_DATE"
+      ColumnType="DATE"
+      Expression="POSTED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PostedAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POSTED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="POSTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PostedCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="POSTED_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="POSTED_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantName1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="MERCHANT_NAME1"
+      ColumnType="VARCHAR2"
+      Expression="MERCHANT_NAME1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="MERCHANT_CITY"
+      ColumnType="VARCHAR2"
+      Expression="MERCHANT_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantProvinceState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="MERCHANT_PROVINCE_STATE"
+      ColumnType="VARCHAR2"
+      Expression="MERCHANT_PROVINCE_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CARD_ID"
+      ColumnType="VARCHAR2"
+      Expression="CARD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="INVOICE_NUM"
+      ColumnType="VARCHAR2"
+      Expression="INVOICE_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Category"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionAge"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRANSACTION_AGE"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_AGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="REPORT_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="REPORT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonalAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSONAL_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="PERSONAL_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUSINESS_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="BUSINESS_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledAge"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILLED_AGE"
+      ColumnType="VARCHAR2"
+      Expression="BILLED_AGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="161"
+      Type="java.lang.String"
+      AliasName="Location"
+      ColumnType="VARCHAR2"
+      Expression="Location"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionAmountDisplay"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="TRANSACTION_AMOUNT_DISPLAY"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledAmountDisplay"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisputeDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DisputeDate"
+      ColumnType="DATE"
+      Expression="DisputeDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="MATCH_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

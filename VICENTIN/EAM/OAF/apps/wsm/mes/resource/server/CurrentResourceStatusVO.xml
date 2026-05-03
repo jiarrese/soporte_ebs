@@ -1,0 +1,252 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CurrentResourceStatusVO.xml 120.1 2006/08/10 09:05:41 mprathap noship $-->
+
+<ViewObject
+   Name="CurrentResourceStatusVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.wsm.mes.resource.server.CurrentResourceStatusVORowImpl"
+   ComponentClass="oracle.apps.wsm.mes.resource.server.CurrentResourceStatusVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+/* resource, no EAL record */
+SELECT 'N' eam_asset_log_exists,
+       'N' instance_exists,
+       BR.organization_id,
+       BD.department_id,
+       BR.resource_id,
+       NULL AS GEN_OBJECT_ID,
+		   NULL AS EVENT_ID,
+       NULL AS EVENT_TYPE
+FROM   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPARTMENT_RESOURCES  BDR
+WHERE  BR.organization_id      = BD.organization_id
+AND    BDR.department_id       = BD.department_id
+AND    BDR.resource_id         = BR.resource_id
+AND    NOT EXISTS (
+         SELECT BDRI.instance_id
+         FROM   BOM_DEPT_RES_INSTANCES    BDRI
+         WHERE  BDRI.department_id = nvl(BDR.share_from_dept_id,BDR.department_id)
+         AND    BDRI.resource_id   = BDR.resource_id
+         AND    ROWNUM = 1
+       )
+AND    NOT EXISTS (
+         SELECT  resource_id
+         FROM    EAM_ASSET_LOG EAL1
+         WHERE   EAL1.resource_id   = BDR.resource_id
+         AND     EAL1.department_id = nvl(BDR.share_from_dept_id,BDR.department_id)
+         AND     EAL1.equipment_gen_object_id IS NULL
+         AND     ROWNUM = 1)
+UNION
+/* resource, with EAL record */                    
+SELECT 'Y' eam_asset_log_exists,
+       'N' instance_exists,
+       BR.organization_id,
+       BD.department_id,
+       BR.resource_id,
+       NULL AS GEN_OBJECT_ID,
+		   EAL.EVENT_ID,
+       MLU.MEANING    AS EVENT_TYPE
+FROM   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPARTMENT_RESOURCES  BDR,
+       EAM_ASSET_LOG             EAL,
+       MFG_LOOKUPS               MLU    
+WHERE  BR.organization_id      = BD.organization_id
+AND    BDR.department_id       = BD.department_id
+AND    BDR.resource_id         = BR.resource_id
+AND    NOT EXISTS (
+         SELECT BDRI.instance_id
+         FROM   BOM_DEPT_RES_INSTANCES    BDRI
+         WHERE  BDRI.department_id = nvl(BDR.share_from_dept_id,BDR.department_id)
+         AND    BDRI.resource_id   = BDR.resource_id
+         AND    ROWNUM = 1         
+       )
+AND   EAL.DEPARTMENT_ID    = nvl(BDR.share_from_dept_id,BDR.DEPARTMENT_ID)
+AND   EAL.RESOURCE_ID      = BDR.RESOURCE_ID
+AND   EAL.EVENT_DATE = (
+        SELECT MAX(event_date)
+        FROM   EAM_ASSET_LOG   EAM2
+        WHERE  EAM2.department_id           = nvl(BDR.share_from_dept_id,BDR.department_id)
+        AND    EAM2.resource_id             = BDR.resource_id
+        AND    EAM2.equipment_gen_object_id IS NULL)
+AND   MLU.lookup_type = 'WSM_OPERATIONAL_EVENTS'
+AND   MLU.lookup_code = EAL.EVENT_ID
+UNION
+/* resource instance, no EAL record */ 
+SELECT 'N' eam_asset_log_exists,
+       'Y' instance_exists,
+       BR.organization_id,
+       BD.department_id,
+       BR.resource_id,
+       MSN.gen_object_id,
+		   NULL AS EVENT_ID,
+       NULL AS EVENT_TYPE
+FROM   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPT_RES_INSTANCES    BDRI,
+       BOM_RESOURCE_EQUIPMENTS   BRE,
+       MTL_SERIAL_NUMBERS        MSN,
+       BOM_DEPARTMENT_RESOURCES  BDR    
+WHERE  BR.organization_id     = BD.organization_id
+AND    BDR.resource_id       = BR.resource_id
+AND    BDR.department_id     = BD.department_id
+AND    BDRI.resource_id       = BR.resource_id
+AND    BDRI.department_id     =  nvl(BDR.share_from_dept_id,BDR.department_id)
+AND    BRE.instance_id        = BDRI.instance_id
+AND    MSN.inventory_item_id  = BRE.inventory_item_id
+AND    MSN.serial_number      = BDRI.serial_number
+AND    NOT EXISTS (
+         SELECT  resource_id
+         FROM    EAM_ASSET_LOG EAL3
+         WHERE   EAL3.resource_id             = BDRI.resource_id
+         AND     EAL3.department_id           = BDRI.department_id
+         AND     EAL3.equipment_gen_object_id = MSN.gen_object_id
+         AND     ROWNUM = 1)
+UNION
+/* resource instance, with EAL record */ 
+SELECT 'Y' eam_asset_log_exists,
+       'Y' instance_exists,
+       BR.organization_id,
+       BD.department_id,
+       BR.resource_id,
+       MSN.gen_object_id,
+		   EAL.EVENT_ID,
+       MLU.MEANING    AS EVENT_TYPE
+FROM   BOM_RESOURCES             BR,
+       BOM_DEPARTMENTS           BD,
+       BOM_DEPT_RES_INSTANCES    BDRI,
+       BOM_RESOURCE_EQUIPMENTS   BRE,
+       MTL_SERIAL_NUMBERS        MSN,
+       EAM_ASSET_LOG             EAL,       
+       MFG_LOOKUPS               MLU,
+       BOM_DEPARTMENT_RESOURCES  BDR
+WHERE  BR.organization_id     = BD.organization_id
+AND    BDR.resource_id       = BR.resource_id
+AND    BDR.department_id     = BD.department_id
+AND    BDRI.resource_id       = BR.resource_id
+AND    BDRI.department_id     =  nvl(BDR.share_from_dept_id,BDR.department_id)
+AND    BRE.instance_id        = BDRI.instance_id
+AND    MSN.inventory_item_id  = BRE.inventory_item_id
+AND    MSN.serial_number      = BDRI.serial_number
+AND   EAL.department_id           = BDRI.DEPARTMENT_ID
+AND   EAL.resource_id             = BDRI.RESOURCE_ID
+AND   EAL.equipment_gen_object_id = MSN.GEN_OBJECT_ID
+AND   EAL.EVENT_DATE = (
+        SELECT MAX(event_date)
+        FROM   EAM_ASSET_LOG   EAM4
+        WHERE  EAM4.department_id           = BDRI.department_id
+        AND    EAM4.resource_id             = BDRI.resource_id
+        AND    EAM4.equipment_gen_object_id = MSN.gen_object_id)
+AND   MLU.lookup_type = 'WSM_OPERATIONAL_EVENTS'
+AND   MLU.lookup_code = EAL.EVENT_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EamAssetLogExists"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EAM_ASSET_LOG_EXISTS"
+      Expression="EAM_ASSET_LOG_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceExists"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_EXISTS"
+      Expression="INSTANCE_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT_ID"
+      Expression="DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RESOURCE_ID"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GenObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GEN_OBJECT_ID"
+      Expression="GEN_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_ID"
+      Expression="EVENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_TYPE"
+      Expression="EVENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

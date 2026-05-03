@@ -1,0 +1,675 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TrackExpenseReportsVO.xml 120.40.12010000.4 2010/04/18 15:14:58 rveliche ship $ -->
+
+<ViewObject
+   Name="TrackExpenseReportsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.oie.server.TrackExpenseReportsVORowImpl"
+   ComponentClass="oracle.apps.ap.oie.server.TrackExpenseReportsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="5"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+AI.DESCRIPTION PURPOSE, 
+AI.INVOICE_CURRENCY_CODE CURRENCY_CODE, 
+AI.INVOICE_DATE REPORT_DATE, 
+AERH.REPORT_SUBMITTED_DATE REPORT_SUBMITTED_DATE, 
+AI.INVOICE_NUM REPORT_NUMBER, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)) ,   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30)) ||' '|| AI.INVOICE_CURRENCY_CODE REPORT_TOTAL_CURRENCY, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)) ,   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30))
+REPORT_TOTAL, 
+P.PERSON_ID EMPLOYEE_ID, 
+AERH.REPORT_HEADER_ID REPORT_HEADER_ID, 
+P.FULL_NAME FULL_NAME , 
+DECODE(AI.CANCELLED_DATE,null, 
+                          nvl(aerh.expense_status_code, DECODE(APS.GROSS_AMOUNT ,0,'PAID', 
+                                decode(AI.Payment_status_flag,'Y','PAID', 
+                                                        'N','INVOICED', 
+                                                        'P','PARPAID',NULL))), 
+                                        'CANCELLED') STATUS_CODE, 
+AERH.source SOURCE,
+NULL CURRENT_APPROVER, 
+ROUND(sysdate - AI.LAST_UPDATE_DATE) DAYS_SINCE_ACTIVITY, 
+AERH.RECEIPTS_STATUS RECEIPTS_STATUS_CODE,
+AERH.HOLDING_REPORT_HEADER_ID,
+AI.VENDOR_ID VENDOR_ID,
+AERH.AMT_DUE_CCARD_COMPANY AMT_DUE_CCARD_COMPANY,
+AERH.AMT_DUE_EMPLOYEE AMT_DUE_EMPLOYEE,          
+'CurrentApproverName' CURRENT_APPROVER_SWITCHER,
+to_char(AERH.LAST_UPDATE_DATE, 'DD-MON-RRRR HH:MI:SS'),
+AI.INVOICE_ID INVOICE_ID,
+AERH.IMAGE_RECEIPTS_STATUS IMAGE_RECEIPTS_STATUS_CODE
+FROM 
+       AK_WEB_USER_SEC_ATTR_VALUES A, 
+       PO_VENDORS PV, 
+       AP_INVOICES AI, 
+       AP_EXPENSE_REPORT_HEADERS AERH, 
+       PER_PEOPLE_X P, 
+       AP_PAYMENT_SCHEDULES APS 
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID 
+AND    AI.INVOICE_ID = AERH.VOUCHNO 
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' = 'EXPENSE REPORT' 
+AND AI.SOURCE in ('XpenseXpress','SelfService', 'CREDIT CARD', 'Both Pay')
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID' 
+AND PV.EMPLOYEE_ID = A.NUMBER_VALUE 
+AND A.WEB_USER_ID = :1 
+AND P.PERSON_ID = PV.EMPLOYEE_ID 
+AND PV.VENDOR_ID = AI.VENDOR_ID 
+AND DECODE (AI.PAYMENT_STATUS_FLAG, 
+         'Y', sysdate - AI.LAST_UPDATE_DATE, 
+        decode(APS.GROSS_AMOUNT , 0 ,sysdate - AI.LAST_UPDATE_DATE,0) 
+          )  <= 30 
+AND (AERH.SOURCE <> 'Both Pay' OR AERH.REPORT_HEADER_ID IS NULL)        
+UNION 
+SELECT 
+AI.DESCRIPTION PURPOSE, 
+AI.INVOICE_CURRENCY_CODE CURRENCY_CODE, 
+AI.INVOICE_DATE REPORT_DATE, 
+AERH.REPORT_SUBMITTED_DATE REPORT_SUBMITTED_DATE, 
+AI.INVOICE_NUM REPORT_NUMBER, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)) ,   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30)) ||' '|| AI.INVOICE_CURRENCY_CODE REPORT_TOTAL_CURRENCY, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)),   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30))
+REPORT_TOTAL, 
+P.PERSON_ID EMPLOYEE_ID, 
+AERH.REPORT_HEADER_ID REPORT_HEADER_ID, 
+P.FULL_NAME FULL_NAME , 
+DECODE(AI.CANCELLED_DATE,null, 
+                          nvl(aerh.expense_status_code, DECODE(APS.GROSS_AMOUNT ,0,'PAID', 
+                                decode(AI.Payment_status_flag,'Y','PAID', 
+                                                        'N','INVOICED', 
+                                                        'P','PARPAID',NULL))), 
+                                        'CANCELLED') STATUS_CODE, 
+AERH.source SOURCE,
+NULL CURRENT_APPROVER, 
+ROUND(sysdate - AI.LAST_UPDATE_DATE) DAYS_SINCE_ACTIVITY, 
+AERH.RECEIPTS_STATUS RECEIPTS_STATUS_CODE, 
+AERH.HOLDING_REPORT_HEADER_ID,
+AI.VENDOR_ID VENDOR_ID,
+AERH.AMT_DUE_CCARD_COMPANY AMT_DUE_CCARD_COMPANY,
+AERH.AMT_DUE_EMPLOYEE AMT_DUE_EMPLOYEE,          
+'CurrentApproverName' CURRENT_APPROVER_SWITCHER,
+to_char(AERH.LAST_UPDATE_DATE, 'DD-MON-RRRR HH:MI:SS'),
+AI.INVOICE_ID INVOICE_ID,
+AERH.IMAGE_RECEIPTS_STATUS IMAGE_RECEIPTS_STATUS_CODE
+FROM 
+       AK_WEB_USER_SEC_ATTR_VALUES A, 
+       PO_VENDORS PV, 
+       AP_INVOICES AI, 
+       AP_EXPENSE_REPORT_HEADERS AERH, 
+       PER_PEOPLE_X P, 
+       AP_PAYMENT_SCHEDULES APS 
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID 
+AND    AI.INVOICE_ID = AERH.VOUCHNO 
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' in ('STANDARD','MIXED','PAYMENT REQUEST') 
+AND AI.SOURCE IN ('SelfService','Both Pay', 'CREDIT CARD')
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID' 
+AND AI.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE 
+AND A.WEB_USER_ID = :2 
+AND P.PERSON_ID = AI.PAID_ON_BEHALF_EMPLOYEE_ID 
+AND PV.VENDOR_ID = AI.VENDOR_ID 
+AND DECODE (AI.PAYMENT_STATUS_FLAG, 
+         'Y', sysdate - AI.LAST_UPDATE_DATE, 
+        decode(APS.GROSS_AMOUNT , 0 ,sysdate - AI.LAST_UPDATE_DATE,0) 
+        ) <= 30 
+AND (AERH.SOURCE <> 'Both Pay' OR AERH.REPORT_HEADER_ID IS NULL)             
+UNION ALL 
+SELECT 
+AERH.DESCRIPTION PURPOSE, 
+AERH.DEFAULT_CURRENCY_CODE CURRENCY_CODE, 
+AERH.WEEK_END_DATE REPORT_DATE, 
+AERH.REPORT_SUBMITTED_DATE REPORT_SUBMITTED_DATE, 
+AERH.INVOICE_NUM REPORT_NUMBER, 
+TO_CHAR(nvl(AERH.AMT_DUE_CCARD_COMPANY+AERH.AMT_DUE_EMPLOYEE+nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),AERH.TOTAL),FND_CURRENCY_CACHE.GET_FORMAT_MASK 
+  (AERH.DEFAULT_CURRENCY_CODE,30)) ||' '|| AERH.DEFAULT_CURRENCY_CODE REPORT_TOTAL_CURRENCY, 
+TO_CHAR(nvl(AERH.AMT_DUE_CCARD_COMPANY+AERH.AMT_DUE_EMPLOYEE+nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),AERH.TOTAL),FND_CURRENCY_CACHE.GET_FORMAT_MASK 
+  (AERH.DEFAULT_CURRENCY_CODE,30)) REPORT_TOTAL, 
+PER_EMPLOYEE.PERSON_ID EMPLOYEE_ID, 
+AERH.REPORT_HEADER_ID REPORT_HEADER_ID, 
+PER_EMPLOYEE.FULL_NAME FULL_NAME, 
+NVL(AERH.expense_status_code, 
+  AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(AERH.Source, AERH.Workflow_approved_flag, 
+  AERH.report_header_id, 'Y', 'N')) STATUS_CODE, 
+AERH.source SOURCE,
+NVL (PER_APPROVER.full_name, AP_WEB_OA_ACTIVE_PKG.GetCurrentApprover(AERH.Source, 
+        AERH.Workflow_approved_flag, AERH.report_header_id, AERH.expense_status_code)) CURRENT_APPROVER, 
+ROUND(NVL(sysdate - AERH.EXPENSE_LAST_STATUS_DATE, 
+          sysdate - AERH.LAST_UPDATE_DATE)) DAYS_SINCE_ACTIVITY, 
+AERH.RECEIPTS_STATUS RECEIPTS_STATUS_CODE,
+AERH.HOLDING_REPORT_HEADER_ID,
+0 VENDOR_ID,
+AERH.AMT_DUE_CCARD_COMPANY AMT_DUE_CCARD_COMPANY,
+AERH.AMT_DUE_EMPLOYEE AMT_DUE_EMPLOYEE,   
+DECODE(AERH.expense_current_approver_id,
+	-99999, 'AMEMultipleApprovers',
+	decode(PER_APPROVER.full_name,
+		null,'CurrentApproverName','AMESingleApprover')) CURRENT_APPROVER_SWITCHER,
+to_char(AERH.LAST_UPDATE_DATE, 'DD-MON-RRRR HH:MI:SS'),
+-1 INVOICE_ID,
+AERH.IMAGE_RECEIPTS_STATUS IMAGE_RECEIPTS_STATUS_CODE
+FROM 
+       AK_WEB_USER_SEC_ATTR_VALUES A, 
+       AP_EXPENSE_REPORT_HEADERS AERH, 
+       PER_PEOPLE_X PER_EMPLOYEE, 
+       PER_PEOPLE_X PER_APPROVER 
+WHERE  AERH.VOUCHNO +0 =0 
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID' 
+AND AERH.EMPLOYEE_ID = A.NUMBER_VALUE 
+AND A.WEB_USER_ID = :3 
+AND PER_EMPLOYEE.PERSON_ID = AERH.EMPLOYEE_ID 
+AND (AERH.Source <> 'NonValidatedWebExpense' 
+     OR AERH.Workflow_approved_flag IS NULL) 
+AND AERH.expense_current_approver_id = PER_APPROVER.person_id (+) 
+AND DECODE(AERH.expense_status_code,'PAID',ROUND(NVL(sysdate - AERH.EXPENSE_LAST_STATUS_DATE,sysdate - AERH.LAST_UPDATE_DATE)),30) <= 30 
+AND AERH.SOURCE <> 'Both Pay' 
+UNION 
+SELECT 
+AERH.DESCRIPTION PURPOSE, 
+AERH.DEFAULT_CURRENCY_CODE CURRENCY_CODE, 
+AERH.WEEK_END_DATE REPORT_DATE, 
+AERH.REPORT_SUBMITTED_DATE REPORT_SUBMITTED_DATE, 
+AERH.INVOICE_NUM REPORT_NUMBER, 
+TO_CHAR(nvl(AERH.AMT_DUE_CCARD_COMPANY+AERH.AMT_DUE_EMPLOYEE+nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),AERH.TOTAL),FND_CURRENCY_CACHE.GET_FORMAT_MASK 
+  (AERH.DEFAULT_CURRENCY_CODE,30)) ||' '|| AERH.DEFAULT_CURRENCY_CODE REPORT_TOTAL_CURRENCY, 
+TO_CHAR(nvl(AERH.AMT_DUE_CCARD_COMPANY+AERH.AMT_DUE_EMPLOYEE+nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),AERH.TOTAL),FND_CURRENCY_CACHE.GET_FORMAT_MASK 
+  (AERH.DEFAULT_CURRENCY_CODE,30)) REPORT_TOTAL, 
+PER_EMPLOYEE.PERSON_ID EMPLOYEE_ID, 
+AERH.REPORT_HEADER_ID REPORT_HEADER_ID, 
+PER_EMPLOYEE.FULL_NAME FULL_NAME, 
+NVL(AERH.expense_status_code, 
+  AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(AERH.Source, AERH.Workflow_approved_flag, 
+  AERH.report_header_id,'Y','N')) STATUS_CODE, 
+AERH.source SOURCE,
+NVL (PER_APPROVER.full_name, AP_WEB_OA_ACTIVE_PKG.GetCurrentApprover(AERH.Source, 
+        AERH.Workflow_approved_flag, AERH.report_header_id, AERH.expense_status_code)) CURRENT_APPROVER, 
+ROUND(NVL(sysdate - AERH.EXPENSE_LAST_STATUS_DATE, 
+          sysdate - AERH.LAST_UPDATE_DATE)) DAYS_SINCE_ACTIVITY, 
+AERH.RECEIPTS_STATUS RECEIPTS_STATUS_CODE,
+AERH.HOLDING_REPORT_HEADER_ID,
+0 VENDOR_ID,
+AERH.AMT_DUE_CCARD_COMPANY AMT_DUE_CCARD_COMPANY,
+AERH.AMT_DUE_EMPLOYEE AMT_DUE_EMPLOYEE,   
+DECODE(AERH.expense_current_approver_id,
+	-99999, 'AMEMultipleApprovers',
+	decode(PER_APPROVER.full_name,
+		null,'CurrentApproverName','AMESingleApprover')) CURRENT_APPROVER_SWITCHER,
+to_char(AERH.LAST_UPDATE_DATE, 'DD-MON-RRRR HH:MI:SS'),
+-1 INVOICE_ID,
+AERH.IMAGE_RECEIPTS_STATUS IMAGE_RECEIPTS_STATUS_CODE
+FROM 
+       AK_WEB_USER_SEC_ATTR_VALUES A, 
+       AP_EXPENSE_REPORT_HEADERS AERH, 
+       PER_PEOPLE_X PER_EMPLOYEE, 
+       PER_PEOPLE_X PER_APPROVER 
+WHERE  AERH.VOUCHNO +0=0 
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID' 
+AND AERH.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE 
+AND A.WEB_USER_ID = :4 
+AND PER_EMPLOYEE.PERSON_ID = PAID_ON_BEHALF_EMPLOYEE_ID 
+AND AERH.EMPLOYEE_ID IS NULL 
+AND (AERH.Source <> 'NonValidatedWebExpense' 
+     OR AERH.Workflow_approved_flag IS NULL) 
+AND AERH.expense_current_approver_id = PER_APPROVER.person_id (+) 
+AND DECODE(AERH.expense_status_code,'PAID',ROUND(NVL(sysdate - AERH.EXPENSE_LAST_STATUS_DATE,sysdate - AERH.LAST_UPDATE_DATE)),30) <= 30 
+AND AERH.SOURCE <> 'Both Pay' 
+UNION ALL 
+/* This select is for invoice imported reports by contingent workers */ 
+SELECT 
+AI.DESCRIPTION PURPOSE, 
+AI.INVOICE_CURRENCY_CODE CURRENCY_CODE, 
+AI.INVOICE_DATE REPORT_DATE, 
+AERH.REPORT_SUBMITTED_DATE REPORT_SUBMITTED_DATE, 
+AI.INVOICE_NUM REPORT_NUMBER, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)) ,   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30)) ||' '|| AI.INVOICE_CURRENCY_CODE REPORT_TOTAL_CURRENCY, 
+TO_CHAR(decode(nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0),
+                 0, decode(AI.CANCELLED_DATE, 
+                             null, APS.GROSS_AMOUNT, 
+                             AERH.TOTAL),
+               nvl(AI.AMT_DUE_CCARD_COMPANY, AERH.AMT_DUE_CCARD_COMPANY) + nvl(AI.AMT_DUE_EMPLOYEE, AERH.AMT_DUE_EMPLOYEE) + nvl(AERH.MAXIMUM_AMOUNT_TO_APPLY,0)) ,   
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK
+        (AI.INVOICE_CURRENCY_CODE, 30))
+REPORT_TOTAL, 
+P.PERSON_ID EMPLOYEE_ID, 
+AERH.REPORT_HEADER_ID REPORT_HEADER_ID, 
+P.FULL_NAME FULL_NAME , 
+DECODE(AI.CANCELLED_DATE,null, 
+                          nvl(aerh.expense_status_code, DECODE(APS.GROSS_AMOUNT ,0,'PAID', 
+                                decode(AI.Payment_status_flag,'Y','PAID', 
+                                                        'N','INVOICED', 
+                                                        'P','PARPAID',NULL))), 
+                                        'CANCELLED') STATUS_CODE, 
+AERH.source SOURCE,
+NULL CURRENT_APPROVER, 
+ROUND(sysdate - AI.LAST_UPDATE_DATE) DAYS_SINCE_ACTIVITY, 
+AERH.RECEIPTS_STATUS RECEIPTS_STATUS_CODE,
+AERH.HOLDING_REPORT_HEADER_ID,
+AI.VENDOR_ID VENDOR_ID,
+AERH.AMT_DUE_CCARD_COMPANY AMT_DUE_CCARD_COMPANY,
+AERH.AMT_DUE_EMPLOYEE AMT_DUE_EMPLOYEE,           
+'CurrentApproverName' CURRENT_APPROVER_SWITCHER,
+to_char(AERH.LAST_UPDATE_DATE, 'DD-MON-RRRR HH:MI:SS'),
+AI.INVOICE_ID INVOICE_ID,
+AERH.IMAGE_RECEIPTS_STATUS IMAGE_RECEIPTS_STATUS_CODE
+FROM 
+       AK_WEB_USER_SEC_ATTR_VALUES A, 
+       AP_INVOICES AI, 
+       AP_EXPENSE_REPORT_HEADERS AERH, 
+       PER_PEOPLE_X P, 
+       AP_PAYMENT_SCHEDULES APS 
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID 
+AND    AI.INVOICE_ID = AERH.VOUCHNO 
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' = 'EXPENSE REPORT' 
+AND AI.SOURCE in ('XpenseXpress','SelfService', 'CREDIT CARD', 'Both Pay')
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID' 
+AND AI.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE 
+AND A.WEB_USER_ID = :5 
+AND P.PERSON_ID = AI.PAID_ON_BEHALF_EMPLOYEE_ID 
+AND AP_WEB_DB_HR_INT_PKG.IsPersonCwk(AI.PAID_ON_BEHALF_EMPLOYEE_ID)='Y' 
+AND DECODE (AI.PAYMENT_STATUS_FLAG, 
+         'Y', sysdate - AI.LAST_UPDATE_DATE, 
+        decode(APS.GROSS_AMOUNT , 0 ,sysdate - AI.LAST_UPDATE_DATE,0) 
+          )  <= 30
+AND (AERH.SOURCE <> 'Both Pay' OR AERH.REPORT_HEADER_ID IS NULL)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Purpose"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURPOSE"
+      Expression="PURPOSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="REPORT_DATE"
+      Expression="REPORT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportSubmittedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="REPORT_SUBMITTED_DATE"
+      Expression="REPORT_SUBMITTED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPORT_NUMBER"
+      Expression="REPORT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportTotalCurrency"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="54"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPORT_TOTAL_CURRENCY"
+      Expression="REPORT_TOTAL_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="54" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPORT_TOTAL"
+      Expression="REPORT_TOTAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EMPLOYEE_ID"
+      Expression="EMPLOYEE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REPORT_HEADER_ID"
+      Expression="REPORT_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Source"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Source"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentApprover"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_APPROVER"
+      Expression="CURRENT_APPROVER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysSinceActivity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DAYS_SINCE_ACTIVITY"
+      Expression="DAYS_SINCE_ACTIVITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptsStatusCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ReceiptsStatusCode"
+      Expression="ReceiptsStatusCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoldingReportHeaderId"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="HoldingReportHeaderId"
+      Expression="HoldingReportHeaderId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VendorId"
+      Expression="VendorId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmtDueCcardCompany"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AmtDueCcardCompany"
+      Expression="AmtDueCcardCompany"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmtDueEmployee"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AmtDueEmployee"
+      Expression="AmtDueEmployee"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentApproverSwitcher"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CurrentApproverSwitcher"
+      Expression="CurrentApproverSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="InvoiceId"
+      Expression="NULL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCodeSwitcher"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="StatusCodeSwitcher"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptsStatus"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECEIPTS_STATUS"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportNumberField"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ReportNumberField"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DuplicateField"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DuplicateField"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WithdrawField"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WithdrawField"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageReceiptsStatus"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMAGE_RECEIPTS_STATUS"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageReceiptsStatusCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMAGE_RECEIPTS_STATUS"
+      Expression="IMAGE_RECEIPTS_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ReportHeaderId" />
+   </AttrArray>
+</ViewObject>

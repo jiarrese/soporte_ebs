@@ -1,0 +1,347 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- "$Header: MembersLovVO.xml 120.5 2006/07/11 01:23:12 mkimizuk noship $" -->
+
+<ViewObject
+   Name="MembersLovVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.dom.dmrepository.server.MembersLovVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+( SELECT 
+    null person_id, 
+    grp.party_name person_name, 
+    grp.party_name user_name, 
+    grp.party_id user_id, 
+    grp.party_name group_name, 
+    grp.email_address email_address, 
+    grp.party_type person_type,
+    null company_id,
+    '' company_name,
+    '' person_first_name,
+    '' person_middle_name,
+    '' person_last_name,
+    primary_phone_country_code phone_country_code,
+    primary_phone_area_code phone_area_code, 
+    primary_phone_number phone_number,
+    'Y' is_group
+FROM hz_parties grp 
+WHERE grp.party_type = 'GROUP' 
+    AND grp.status = 'A' 
+)
+UNION ALL
+(
+SELECT 
+  P.party_id person_id
+, P.party_name person_name
+, U.user_name user_name
+, U.user_id user_id
+, '' group_name 
+, CASE WHEN (U.employee_id IS NOT NULL AND U.person_party_id = P.party_id ) 
+       THEN ( SELECT email_address 
+              FROM per_all_people_f 
+              WHERE party_id = U.person_party_id 
+              AND person_id = U.employee_id 
+              AND effective_start_date <= SYSDATE 
+              AND NVL(effective_end_date,SYSDATE) >= SYSDATE 
+              AND (current_employee_flag = 'Y' OR current_npw_flag = 'Y') 
+            ) 
+       WHEN (U.employee_id IS NULL AND U.person_party_id = P.party_id 
+             AND EXISTS ( SELECT 'X' 
+                          FROM hz_cust_accounts HCA1 
+                          WHERE C.party_id = HCA1.party_id ) ) 
+       THEN ( SELECT U.email_address FROM dual ) 
+       WHEN (U.employee_id IS NULL 
+             AND U.person_party_id = P.party_id 
+             AND EXISTS ( SELECT 'X' 
+                          FROM hz_code_assignments V 
+                          WHERE V.class_code = 'VENDOR_USER' 
+                          AND V.owner_table_name = 'HZ_PARTIES' 
+                          AND V.class_category = 'POS_PARTICIPANT_TYPE' 
+                          AND V.OWNER_TABLE_ID = P.party_id ) ) 
+       THEN ( SELECT HCP.email_address 
+              FROM hz_contact_points HCP 
+              WHERE HCP.owner_table_name = 'HZ_PARTIES' 
+              AND HCP.owner_table_id = P.party_id 
+              AND HCP.CONTACT_POINT_TYPE = 'EMAIL' 
+              AND HCP.status = 'A' AND HCP.primary_flag = 'Y' ) 
+  END AS email_address, 
+  CASE WHEN (U.employee_id IS NOT NULL AND U.person_party_id = p.party_id ) 
+       THEN ( SELECT 'INTERNAL' FROM dual ) 
+       WHEN (U.employee_id IS NULL AND U.person_party_id = P.party_id 
+             AND EXISTS ( SELECT 'X' 
+             FROM hz_cust_accounts HCA1 
+             WHERE C.party_id = HCA1.party_id ) ) 
+       THEN ( SELECT 'CUSTOMER' FROM dual ) 
+       WHEN (U.employee_id IS NULL AND U.person_party_id = P.party_id 
+             AND EXISTS ( SELECT 'X' 
+                          FROM hz_code_assignments V 
+                          WHERE V.class_code = 'VENDOR_USER' 
+                          AND V.owner_table_name = 'HZ_PARTIES' 
+                          AND V.class_category = 'POS_PARTICIPANT_TYPE' 
+                          AND V.OWNER_TABLE_ID = P.party_id ) ) 
+       THEN ( SELECT 'VENDOR' FROM dual ) 
+  END AS person_type
+, C.party_id company_id
+, C.party_name company_name
+, P.person_first_name person_first_name
+, P.person_middle_name person_middle_name
+, P.person_last_name person_last_name
+, PCP.phone_country_code phone_country_code
+, PCP.phone_area_code phone_area_code
+, PCP.phone_number phone_number
+, 'N' is_group
+FROM hz_parties P
+   , hz_parties C
+   , fnd_user U
+   , hz_relationships R
+   , hz_contact_points PCP
+   , hz_contact_points FCP 
+WHERE ( ( U.employee_id IS NOT NULL 
+          AND p.party_id = ( SELECT party_id 
+                             FROM per_all_people_f 
+                             WHERE person_id = u.employee_id 
+                             AND effective_start_date <= SYSDATE 
+                             AND NVL(effective_end_date,SYSDATE) >= SYSDATE 
+                             AND (current_employee_flag = 'Y' OR current_npw_flag = 'Y') 
+                            ) 
+        ) 
+        OR ( U.employee_id IS NULL 
+             AND ( EXISTS ( SELECT 'X' 
+                            FROM hz_cust_accounts HCA1 
+                            WHERE C.party_id = HCA1.party_id ) 
+                   OR 
+                   EXISTS ( SELECT 'X' 
+                            FROM hz_code_assignments V 
+                            WHERE V.class_code = 'VENDOR_USER' 
+                            AND V.owner_table_name = 'HZ_PARTIES' 
+                            AND V.class_category = 'POS_PARTICIPANT_TYPE' 
+                            AND V.OWNER_TABLE_ID = P.party_id ) 
+                 ) 
+            ) 
+       ) 
+AND U.person_party_id = P.party_id 
+AND P.party_type = 'PERSON' 
+AND U.start_date <= SYSDATE 
+AND NVL(U.end_date,SYSDATE) >= SYSDATE 
+AND R.subject_id (+) = P.party_id 
+AND R.subject_type (+) = 'PERSON' 
+AND R.subject_table_name (+) = 'HZ_PARTIES' 
+AND R.object_type (+) = 'ORGANIZATION' 
+AND R.object_table_name (+) = 'HZ_PARTIES' 
+AND R.relationship_code (+) = 'EMPLOYEE_OF' 
+AND R.object_id = C.party_id (+) 
+AND R.start_date(+) <= SYSDATE 
+AND R.status(+) = 'A'
+AND NVL(R.end_date,SYSDATE) >= SYSDATE 
+AND PCP.owner_table_name(+) = 'HZ_PARTIES' 
+AND PCP.owner_table_id(+) = P.party_id 
+AND PCP.contact_point_type(+) = 'PHONE' 
+AND PCP.phone_line_type(+) = 'GEN' 
+AND PCP.PRIMARY_flag(+) = 'Y' 
+AND PCP.status(+) = 'A' 
+AND FCP.owner_table_name(+) = 'HZ_PARTIES' 
+AND FCP.owner_table_id(+) = P.party_id 
+AND FCP.contact_point_type(+) = 'FAX' 
+AND FCP.status(+) = 'A'
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_NAME"
+      Expression="PERSON_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_NAME"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="USER_ID"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GROUP_NAME"
+      Expression="GROUP_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAILADDRESS"
+      Expression="EmailAddress"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PersonType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompanyId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COMPANYID"
+      Expression="CompanyId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompanyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPANY_NAME"
+      Expression="COMPANY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonFirstName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PersonFirstName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonMiddleName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PersonMiddleName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonLastName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PersonLastName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneCountryCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PhoneCountryCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneAreaCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PhoneAreaCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="PhoneNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReadOnlyMember"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="READONLY_MEMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsGroup"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IsGroup"
+      Expression="IsGroup"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

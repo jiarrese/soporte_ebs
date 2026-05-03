@@ -1,0 +1,409 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PurchaseOrderLinesVO.xml 120.9 2008/02/08 16:15:30 sathapli ship $ -->
+
+<ViewObject
+   Name="PurchaseOrderLinesVO"
+   OrderBy="LockColumn, LINE_NUM"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ahl.osp.server.PurchaseOrderLinesVORowImpl"
+   ComponentClass="oracle.apps.ahl.osp.server.PurchaseOrderLinesVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select PurchaseOrderLineEO.LINE_NUM, 
+       MTL1.SEGMENT1 ItemNumber, 
+       PurchaseOrderLineEO.ITEM_DESCRIPTION, 
+       null Part, 
+       null Instance, 
+       PurchaseOrderLineEO.QUANTITY, 
+       NVL((select SUM(quantity_received) from po_line_locations_all LOCS where po_line_id = PurchaseOrderLineEO.po_line_id), 0) QtyReceived,
+       PurchaseOrderLineEO.UNIT_MEAS_LOOKUP_CODE UOM, 
+       PurchaseOrderLineEO.UNIT_PRICE, 
+       null Project, 
+       null Task, 
+       PurchaseOrderLineEO.JOB_NUMBER, 
+       TO_NUMBER(null) OspLineId, 
+       PurchaseOrderLineEO.PO_LINE_ID, 
+       PurchaseOrderLineEO.ITEM_ID,
+       PurchaseOrderLineEO.WORKORDER_ID,
+       'false' LockColumn,
+       PurchaseOrderLineEO.ORG_ID,
+       PurchaseOrderLineEO.CANCEL_FLAG,
+       PurchaseOrderLineEO.PO_HEADER_ID,
+       PurchaseOrderLineEO.OSP_ORDER_ID,
+       null VisitNumber,
+       null VisitTaskNumber
+from AHL_OSP_PO_LINES_V PurchaseOrderLineEO,
+     MTL_SYSTEM_ITEMS MTL1 
+where MTL1.INVENTORY_ITEM_ID (+) = PurchaseOrderLineEO.ITEM_ID AND
+      MTL1.ORGANIZATION_ID (+) = PurchaseOrderLineEO.ORG_ID AND
+      NVL(PurchaseOrderLineEO.CANCEL_FLAG, 'N') <> 'Y' AND
+      PurchaseOrderLineEO.PO_LINE_ID NOT IN (select PO_LINE_ID from ahl_osp_order_lines where OSP_ORDER_ID = :1) AND
+      PurchaseOrderLineEO.PO_HEADER_ID = :2
+UNION ALL
+select PurchaseOrderLineEO.LINE_NUM,
+       MTL1.SEGMENT1 ItemNumber,
+       PurchaseOrderLineEO.ITEM_DESCRIPTION,
+       MTL2.SEGMENT1 Part,
+       (select CSI.INSTANCE_NUMBER from CSI_ITEM_INSTANCES CSI where OL.INVENTORY_ITEM_ID = CSI.INVENTORY_ITEM_ID AND MTL2.COMMS_NL_TRACKABLE_FLAG = 'Y' AND OL.SERIAL_NUMBER IS NOT NULL AND CSI.SERIAL_NUMBER = OL.SERIAL_NUMBER) Instance,
+       PurchaseOrderLineEO.QUANTITY,
+       NVL((select SUM(quantity_received) from po_line_locations_all LOCS where po_line_id = PurchaseOrderLineEO.po_line_id), 0) QtyReceived, 
+       PurchaseOrderLineEO.UNIT_MEAS_LOOKUP_CODE UOM,
+       PurchaseOrderLineEO.UNIT_PRICE,
+       PAA.NAME Project,
+       PAT.TASK_NAME Task,
+       PurchaseOrderLineEO.JOB_NUMBER,
+       OL.OSP_ORDER_LINE_ID OspLineId,
+       PurchaseOrderLineEO.PO_LINE_ID,
+       PurchaseOrderLineEO.ITEM_ID,
+       PurchaseOrderLineEO.WORKORDER_ID,
+       'true' LockColumn,
+       PurchaseOrderLineEO.ORG_ID,
+       PurchaseOrderLineEO.CANCEL_FLAG,
+       PurchaseOrderLineEO.PO_HEADER_ID,
+       PurchaseOrderLineEO.OSP_ORDER_ID,
+       VST.VISIT_NUMBER VisitNumber,
+       VTS.VISIT_TASK_NUMBER VisitTaskNumber
+from AHL_OSP_PO_LINES_V PurchaseOrderLineEO, 
+     MTL_SYSTEM_ITEMS MTL1, 
+     MTL_SYSTEM_ITEMS MTL2, 
+     AHL_OSP_ORDER_LINES OL, 
+     AHL_WORKORDERS WO,
+     AHL_VISITS_B VST,
+     AHL_VISIT_TASKS_B VTS,
+     PA_PROJECTS_ALL PAA,
+     PA_TASKS PAT
+where MTL1.INVENTORY_ITEM_ID (+) = PurchaseOrderLineEO.ITEM_ID AND 
+      MTL1.ORGANIZATION_ID (+) = PurchaseOrderLineEO.ORG_ID AND 
+      OL.PO_LINE_ID = PurchaseOrderLineEO.PO_LINE_ID AND
+      NVL(PurchaseOrderLineEO.CANCEL_FLAG, 'N') <> 'Y' AND
+      WO.WORKORDER_ID (+) = OL.WORKORDER_ID AND
+      VTS.VISIT_TASK_ID (+) = WO.VISIT_TASK_ID AND
+      VST.VISIT_ID (+) = VTS.VISIT_ID AND
+      PAA.PROJECT_ID (+) = VST.PROJECT_ID AND
+      PAT.TASK_ID (+)  = VTS.PROJECT_TASK_ID AND
+      MTL2.INVENTORY_ITEM_ID = OL.INVENTORY_ITEM_ID AND
+      MTL2.ORGANIZATION_ID = OL.INVENTORY_ORG_ID AND
+      PurchaseOrderLineEO.PO_HEADER_ID = :3
+UNION ALL
+select pol.LINE_NUM,
+       MTL1.SEGMENT1 ItemNumber,
+       pol.ITEM_DESCRIPTION,
+       null Part,
+       null Instance,
+       pol.QUANTITY,
+       NVL((select SUM(quantity_received) from po_line_locations_all LOCS where po_line_id = pol.po_line_id), 0) QtyReceived, 
+       pol.UNIT_MEAS_LOOKUP_CODE UOM,
+       pol.UNIT_PRICE,
+       null Project, 
+       null Task, 
+       null JOB_NUMBER, 
+       null OspLineId,        
+       pol.PO_LINE_ID,
+       pol.ITEM_ID,
+       null WORKORDER_ID, 
+       'true' LockColumn,
+       pol.ORG_ID,
+       pol.CANCEL_FLAG,
+       pol.PO_HEADER_ID,
+       null OSP_ORDER_ID, 
+       null VisitNumber,
+       null VisitTaskNumber
+from PO_LINES_ALL pol, 
+     MTL_SYSTEM_ITEMS MTL1
+where nvl ( :4, 'N') = 'Y' AND
+      pol.PO_HEADER_ID = :5 AND
+      NVL(pol.CANCEL_FLAG, 'N') <> 'Y' AND
+      MTL1.INVENTORY_ITEM_ID (+) = pol.ITEM_ID AND 
+      MTL1.ORGANIZATION_ID (+) = pol.ORG_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.15" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="PurchaseOrderLineEO"
+      Entity="oracle.apps.ahl.schema.server.PurchaseOrderLineEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="LineNum"
+      EntityAttrName="LineNum"
+      EntityUsage="PurchaseOrderLineEO"
+      AliasName="LineNum" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Itemnumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEMNUMBER"
+      Expression="ITEMNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Part"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PART"
+      Expression="PART"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Instance"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE"
+      Expression="INSTANCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Qtyreceived"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QTYRECEIVED"
+      Expression="QTYRECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UNIT_PRICE"
+      Expression="UNIT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Project"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECT"
+      Expression="PROJECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Task"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK"
+      Expression="TASK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobNumber"
+      EntityAttrName="JobNumber"
+      EntityUsage="PurchaseOrderLineEO"
+      AliasName="JobNumber" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Osplineid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OSPLINEID"
+      Expression="OSPLINEID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineId"
+      EntityAttrName="PoLineId"
+      EntityUsage="PurchaseOrderLineEO"
+      AliasName="PoLineId" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_ID"
+      Expression="ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkorderId"
+      EntityAttrName="WorkorderId"
+      EntityUsage="PurchaseOrderLineEO"
+      AliasName="WorkorderId" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lockcolumn"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCKCOLUMN"
+      Expression="LOCKCOLUMN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="5"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancelFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCEL_FLAG"
+      Expression="CANCEL_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_HEADER_ID"
+      Expression="PO_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OspOrderId"
+      EntityAttrName="OspOrderId"
+      EntityUsage="PurchaseOrderLineEO"
+      AliasName="OspOrderId" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Trueflag"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VisitNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VisitNumber"
+      Expression="NULL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VisitTaskNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VisitTaskNumber"
+      Expression="Visittasknumber1"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

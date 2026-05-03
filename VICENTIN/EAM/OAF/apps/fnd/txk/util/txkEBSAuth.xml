@@ -1,0 +1,537 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- $Header: txkEBSAuth.xml 120.0.12010000.2 2010/02/23 10:45:42 mmanku noship $ -->
+<project name="EBS Auth Configuration" default="all">
+	<property environment="env"/>
+	<property name="wlsuser" value="weblogic" />
+	<property name="wlshosturl" value="wlshosturl" />	
+	<property name="dataSourceName" value="dataSourceName"/>
+	<property name="dataSourceJNDIName" value="jndi/${dataSourceName}"/>		
+	<property name="asadminUser" value="ASADMIN"/>	
+	<property name="dbcFile" value="dbcFile"/>
+	<property name="appsDBHostname" value="appsDBHostname"/>
+	<property name="appsDBPort" value="appsDBPort"/>	
+	<property name="appsDBSID" value="appsDBSID"/>
+	<property name="fndauthWarFile" value="fndauthWarFile"/>
+	<property name="planPath" value="planPath"/>	
+	<property name="deploymentName" value="deploymentName"/>		
+	<property name="serverName" value="AdminServer"/>		
+	<property name="contextRoot" value="/${deploymentName}"/>		
+
+	<taskdef resource="net/sf/antcontrib/antcontrib.properties">
+	  <classpath>
+	    <pathelement location="${env.ANT_CONTRIB}/lib/ant-contrib.jar"/>
+	  </classpath>
+	</taskdef>	
+	
+	<target name="usage">
+		<echo> </echo>
+		<echo> Usage: ant -f txkEBSAuth.xml [createDataSource|deployApplication|reDeployApplication|updateDeploymentPlan]</echo>
+		<echo>   -Dwlshosturl=Weblogic Server URL (eg: localhost:7001)  </echo>  
+		<echo>   -Dwlsuser=Weblogic Server Admin User Name (Eg: localhost:7001)  </echo>
+		<echo>   -Dwlspwd=Weblogic server Admin Password (Eg: localhost:7001)  </echo>
+		<echo>   -DdataSourceName=Name of the datasource  </echo>
+		<echo>   -DdataSourceJNDIName=JNDI Name of the datasource  </echo>		
+		<echo>   -DasadminUser=Name of the ASADMIN user  </echo>
+		<echo>   -DasadminPassword=Password of the ASADMIN user  </echo>
+		<echo>   -DdbcFile= Absolute path to the DBC File  </echo>
+		<echo>   -DappsDBHostname= Apps Database Hostname  </echo>
+		<echo>   -DappsDBPort= Apps Database Portname  </echo>
+		<echo>   -DappsDBSID= Apps Database SID  </echo>		
+		<echo>   -DfndauthWarFile=Absoulte path to the fndauth.war  </echo>
+		<echo>   -DplanPath=Absoulte path to the plan  </echo>
+		<echo>   -DdeploymentName=Name of the deployment (Eg: fndauth) </echo>
+		<echo>   -DserverName=List of target Servers (Eg: AdminServer) </echo>
+	</target>
+	
+	<target name="all" depends="checkDBCExists,checkWarExists">
+		<antcall target="createDataSource"/>
+		<antcall target="deployApplication"/>
+		<antcall target="updateDeploymentPlan"/>
+		<antcall target="reDeployApplication"/>		
+	</target>
+	
+	<target name="createDataSource" depends="findOS,getASADMINPasswordWindows,getASADMINPasswordUnix,getWLSAdminPasswordWindows,getWLSAdminPasswordUnix,checkDBCExists,checkFndextWarExits">
+		<echo>********************************************************************</echo>
+		<echo>              STEP 1:  CREATING DATA SOURCE						  </echo>
+		<echo>********************************************************************</echo>
+		<trycatch property="wlst.error">
+		<try>			
+		<wlst failonerror="true">
+			<script replaceProperties="true">
+			
+			print 'Connecting to server using username:${wlsuser} url:${wlshosturl}'
+			
+			try:
+				connect('${wlsuser}','${wlspwd}','${wlshosturl}')
+			except:
+				print '************************************************************************'
+				print 'ERROR: Unable to connect to server using username:${wlsuser} url:${wlshosturl}'
+				print '************************************************************************'
+				raise Exception, 'Unable to connect to server using username:${wlsuser} url:${wlshosturl}' 
+				
+			print 'Check if Datasource ' + '${dataSourceName}' + ' already exits'
+			
+			datasourceMbean=getMBean('/JDBCSystemResources/' + '${dataSourceName}')
+			
+			if(datasourceMbean != None):
+				print '************************************************************************'
+				print 'ERROR: Datasource ' +  '${dataSourceName}' + ' already exists';
+				print '************************************************************************'
+				raise Exception, 'Datasource ' +  '${dataSourceName}' + ' already exists'
+				
+			print 'Check if JNDI Name  ' + '${dataSourceJNDIName}' + ' already exits'		
+			
+			JDBCSystemResources = cmo.getJDBCSystemResources();
+			
+			for JDBCSystemResourceVar in JDBCSystemResources:
+			
+				JDBCDataSourceParamsMbean = getMBean('/JDBCSystemResources/'+ JDBCSystemResourceVar.getName() +'/JDBCResource/' + JDBCSystemResourceVar.getName() + '/JDBCDataSourceParams/'+ JDBCSystemResourceVar.getName())
+				
+				if(JDBCDataSourceParamsMbean != None): 
+					
+					jndiNamesArray = JDBCDataSourceParamsMbean.getJNDINames()
+					
+					for jndiNamesVar in jndiNamesArray:
+					
+						if jndiNamesVar == "${dataSourceJNDIName}":
+							print '************************************************************************'
+							print 'ERROR: JNDI Name ' +  '${dataSourceJNDIName}' + ' already exists'
+							print '************************************************************************'
+							raise Exception, 'JNDI Name ' +  '${dataSourceJNDIName}' + ' already exists'
+				
+			print 'Changing to Edit Mode'
+			edit()
+			startEdit()
+			cd('/')
+			
+			print ' '
+			print 'Creating Datasource : '+ '${dataSourceName}'
+			print ' '
+			
+			cmo.createJDBCSystemResource('${dataSourceName}')
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' +'/JDBCResource/' + '${dataSourceName}')
+			cmo.setName('${dataSourceName}')
+			
+			print 'Setting JDBCDataSourceParams for the Datasource '+ '${dataSourceName}'
+			print ' '
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' +'/JDBCResource/' + '${dataSourceName}' + '/JDBCDataSourceParams/' + '${dataSourceName}')
+			
+			print 'Setting JNDI name for the Datasource ' + '${dataSourceName}'
+			print ' '
+			
+			set('JNDINames',jarray.array([String('${dataSourceJNDIName}')], String))
+			
+			print 'Setting JDBCDriverParams for the Datasource '+ '${dataSourceName}';
+			print ' '
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' +'/JDBCResource/' + '${dataSourceName}' + '/JDBCDriverParams/'+ '${dataSourceName}')
+			cmo.setUrl('jdbc:oracle:thin:@${appsDBHostname}:${appsDBPort}:${appsDBSID}')
+			cmo.setDriverName('oracle.apps.fnd.ext.jdbc.datasource.AppsDataSource')
+			cmo.setPassword('${asadminPassword}')
+
+			print 'Setting User and dbcFile properties for the Datasource ' + '${dataSourceName}'
+			print ' '
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' + '/JDBCResource/' + '${dataSourceName}' + '/JDBCDriverParams/' + '${dataSourceName}'+ '/Properties/' + '${dataSourceName}')
+
+			cmo.createProperty('user')
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' + '/JDBCResource/' + '${dataSourceName}' + '/JDBCDriverParams/' + '${dataSourceName}' +'/Properties/' +  '${dataSourceName}' + '/Properties/user')
+			cmo.setValue('${asadminUser}')
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' + '/JDBCResource/' + '${dataSourceName}' + '/JDBCDriverParams/' + '${dataSourceName}' + '/Properties/' + '${dataSourceName}')
+			cmo.createProperty('dbcFile')
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' + '/JDBCResource/' + '${dataSourceName}' + '/JDBCDriverParams/' + '${dataSourceName}' +'/Properties/' +  '${dataSourceName}' + '/Properties/dbcFile')
+			cmo.setValue('${dbcFile}')
+
+			print 'Setting JDBCConnectionPoolParams for the Datasource '+ '${dataSourceName}'
+			print ' '
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' +'/JDBCResource/' + '${dataSourceName}' + '/JDBCConnectionPoolParams/' + '${dataSourceName}')			
+			cmo.setTestConnectionsOnReserve(true)
+			cmo.setTestTableName('SQL SELECT 1 FROM DUAL')
+			
+			
+			print 'Setting GlobalTransactionsProtocol for the Datasource ' + '${dataSourceName}'
+			print ' '
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}' +'/JDBCResource/' + '${dataSourceName}' + '/JDBCDataSourceParams/' + '${dataSourceName}')
+			cmo.setGlobalTransactionsProtocol('None')
+			
+			cd('/JDBCSystemResources/'+ '${dataSourceName}')
+			
+			print 'Setting target for the Datasource ' + '${dataSourceName}'
+			print ' '
+			
+			set('Targets',jarray.array([ObjectName('com.bea:Name=${serverName},Type=Server')], ObjectName))
+
+			try:
+				save()
+				activate(block='true')
+				print 'Successfully created Datasource ' + '${dataSourceName}'
+			except:
+				print '************************************************************************'
+				print 'ERROR: Error encountered while activating the changes'
+				print 'Canceling the edit session..'
+				print '************************************************************************'
+				undo('true','y')
+				dumpStack()					
+				raise Exception, 'Error encountered while activating the changes'
+				
+			disconnect()
+			</script>
+		</wlst>
+		</try>
+		<catch>
+		<fail message="Error Creating DataSource"  />
+		</catch>
+		<finally/>
+		</trycatch>
+	</target>	
+	
+	<target name="deployApplication" depends="findOS,getWLSAdminPasswordWindows,getWLSAdminPasswordUnix,checkWarExists,checkPlanDirExists">
+		<echo>********************************************************************</echo>
+		<echo>                  STEP 2:	 DEPLOYING APPLICATION 			      </echo>
+		<echo>********************************************************************</echo>
+		
+		<trycatch property="wlst.error">
+		<try>	
+		<wlst debug="false" failonerror="true">
+			<script replaceProperties="true">
+			
+			print 'Connecting to server using username:${wlsuser} url:${wlshosturl}'
+			print ' '
+			
+			try:
+				connect('${wlsuser}','${wlspwd}','${wlshosturl}');
+			except:
+				print '************************************************************************'
+				print 'ERROR: Unable to connect to server using username:${wlsuser} url:${wlshosturl}';
+				print '************************************************************************'
+				raise Exception, 'Unable to connect to server using username:${wlsuser} url:${wlshosturl}' 
+				
+			print ' '	
+			print 'Check if deployment ${deploymentName} already exits'
+			print ' '
+			
+			appDeployments = cmo.getAppDeployments();
+			
+			for appDeploymentsVar in appDeployments:
+			
+				if appDeploymentsVar.getName() == "${deploymentName}":
+					print '************************************************************************'
+					print 'ERROR: Application with name ${deploymentName} already exits'
+					print '************************************************************************'
+					raise Exception, 'Application with name ${deploymentName} already exits' 
+					
+			serverRuntime()
+			
+			applicationRuntimesArray = cmo.getApplicationRuntimes()
+			
+			for applicationRuntimesVar in applicationRuntimesArray:
+			
+				cd ('ApplicationRuntimes/' + applicationRuntimesVar.getName())
+
+				componentRuntimesArray = cmo.getComponentRuntimes()
+				
+				for componentRuntimesVar in componentRuntimesArray:
+					
+					cd('ComponentRuntimes/' + componentRuntimesVar.getName())
+					contextrootVar = "NULLVALUE"
+					try:
+						contextrootVar = cmo.getContextRoot()
+					except:
+						print '';
+					if contextrootVar == '/fndauth' or contextrootVar == '${contextRoot}':
+						print ''
+						print '************************************************************************'
+						print 'ERROR: Context Root ' + contextrootVar + ' Already exists'
+						print '************************************************************************'
+						raise Exception, 'Context Root ' + contextrootVar + ' Already exists' 
+						
+					cd('../..')
+				cd('../..')
+
+				
+			print ' ';
+			print 'Deploying application to ${serverName} '
+			print ' ';
+
+			print 'Changing to Edit Mode'
+			edit()
+			startEdit()
+			
+			try:
+				progress=deploy('${deploymentName}', '${fndauthWarFile}', targets='${serverName}', createPlan='true',planPath='${planPath}');
+			except:
+				undo('true','y')
+				print '************************************************************************'
+				print 'ERROR: Error encountered while deploying application ${deploymentName}'
+				print '************************************************************************'				
+				dumpStack()
+				raise Exception, 'Error encountered while deploying application ${deploymentName}'
+			
+			if progress != "0":
+				print ' '
+				print 'Successfully deployed fndauth.war'
+				print ' '
+	
+			try:
+				save()
+				activate(block='true')
+			except:
+				print '************************************************************************'
+				print 'ERROR: Error encountered while activating the changes'
+				print 'Canceling the edit session..'
+				print '************************************************************************'
+				undo('true','y')
+				dumpStack()					
+				raise Exception, 'Error encountered while deploying application ${deploymentName}'
+
+			disconnect()
+			
+			</script>
+		</wlst>
+		</try>
+		<catch>
+		<fail message="Error Deploying Application"  />
+		</catch>
+		<finally/>
+		</trycatch>		
+	</target>
+
+	<target name="updateDeploymentPlan" depends="findOS,getWLSAdminPasswordWindows,getWLSAdminPasswordUnix,checkDBCExists,getAPPServerID">
+		<echo>********************************************************************</echo>
+		<echo>                    STEP 3:  UPDATE DEPLOYMENT PLAN				  </echo>
+		<echo>********************************************************************</echo>	
+		<trycatch property="wlst.error">
+		<try>	
+		<wlst failonerror="true">
+			<script replaceProperties="true">
+			
+				print 'Updating the deployment plan'
+				print ' '
+				
+				print 'Connecting to server using username:${wlsuser} url:${wlshosturl}'
+				print ' '
+			
+				try:
+					connect('${wlsuser}','${wlspwd}','${wlshosturl}')
+				except:
+					print '************************************************************************'
+					print 'ERROR: Unable to connect to server using username:${wlsuser} url:${wlshosturl}'
+					print '************************************************************************'
+					raise Exception, 'Unable to connect to server using username:${wlsuser} url:${wlshosturl}' 
+					
+				cd('AppDeployments/' + '${deploymentName}')
+				deploymentPlan=cmo.getAbsolutePlanPath()
+				warFilePath=cmo.getAbsoluteSourcePath()
+				plan=loadApplication(warFilePath,deploymentPlan)
+				
+				print 'Creating the variables'
+				print ' '
+				
+				ssoVar=plan.createVariable("app_SSO_SERVER_TYPE", "OAM")
+				connVar=plan.createVariable("app_CONNECTION_REF", "${dataSourceJNDIName}")
+				serverIDVar=plan.createVariable("app_APPL_SERVER_ID", "${appsServerIDFromDBC}")
+				logVar=plan.createVariable("app_LOG_CONFIG_FILE", "DEFAULT")
+				contextRootVar=plan.createVariable("app_CONTEXT_ROOT", "${contextRoot}")
+				
+				print 'Creating variable assignments '
+				print ' ';
+				
+				ssoVarAssign=plan.createVariableAssignment("app_SSO_SERVER_TYPE","fndauth.war","WEB-INF/web.xml")
+				connVarAssign=plan.createVariableAssignment("app_CONNECTION_REF","fndauth.war","WEB-INF/web.xml")
+				serverIDVarAssign=plan.createVariableAssignment("app_APPL_SERVER_ID","fndauth.war","WEB-INF/web.xml")
+				logVarAssign=plan.createVariableAssignment("app_LOG_CONFIG_FILE","fndauth.war","WEB-INF/web.xml")
+				contextrootVarAssign=plan.createVariableAssignment("app_CONTEXT_ROOT","fndauth.war","WEB-INF/weblogic.xml")
+				
+				print ' '
+				print 'Setting Xpath for variable assignments '
+				print ' '
+				
+				ssoVarAssign.setXpath('/web-app/context-param/[param-name="SSO_SERVER_TYPE"]/param-value')
+				connVarAssign.setXpath('/web-app/context-param/[param-name="CONNECTION_REF"]/param-value')
+				serverIDVarAssign.setXpath('/web-app/context-param/[param-name="APPL_SERVER_ID"]/param-value')
+				logVarAssign.setXpath('/web-app/context-param/[param-name="LOG_CONFIG_FILE"]/param-value')
+				contextrootVarAssign.setXpath('/weblogic-web-app/context-root')
+				
+				print ' '
+				print 'Setting operation for variable assignments '
+				print ' '
+				
+				ssoVarAssign.setOperation('replace')
+				connVarAssign.setOperation('replace')
+				serverIDVarAssign.setOperation('replace')
+				logVarAssign.setOperation('replace')
+				contextrootVarAssign.setOperation('replace')
+				
+				print ' ';				
+				print 'Saving the plan '
+				print ' ';
+				
+				plan.save();
+				disconnect();
+			</script>
+		</wlst>
+		</try>
+		<catch>
+		<fail message="Error Updating Deployment Plan"  />
+		</catch>
+		<finally/>
+		</trycatch>			
+	</target>	
+	
+	<target name="reDeployApplication" depends="findOS,getWLSAdminPasswordWindows,getWLSAdminPasswordUnix,checkPlanExists">
+		<echo>********************************************************************</echo>
+		<echo>                    STEP 4:  RE-DEPLOYING APPLICATION				  </echo>
+		<echo>********************************************************************</echo>		
+		<trycatch property="wlst.error">
+		<try>		
+		<wlst failonerror="true">
+			<script replaceProperties="true">
+			print 'Connectiong to server using username:${wlsuser} url:${wlshosturl}';
+			print ' ';
+			
+			try:
+				connect('${wlsuser}','${wlspwd}','${wlshosturl}')
+			except:
+				print '************************************************************************'
+				print 'ERROR: Unable to connect to server using username:${wlsuser} url:${wlshosturl}'
+				print '************************************************************************'
+				raise Exception, 'Unable to connect to server using username:${wlsuser} url:${wlshosturl}' 
+
+			print 'Changing to Edit Mode'
+			edit()
+			startEdit()
+			
+			try:
+				progress=redeploy('${deploymentName}', planPath='${planPath}');	
+				
+				if progress != "0":
+					print 'Successfully deployed fndauth.war';
+					print ' ';
+			
+			except:
+				undo('true','y')
+				print '************************************************************************'
+				print 'ERROR: Error encountered while deploying application ${deploymentName}'
+				print '************************************************************************'				
+				dumpStack()					
+				raise Exception, 'Error encountered while deploying application ${deploymentName}'
+				
+			try:
+				save()
+				activate(block='true')
+			except:
+				print '************************************************************************'
+				print 'ERROR: Error encountered while activating the changes'
+				print 'Canceling the edit session..'
+				print '************************************************************************'
+				undo('true','y')
+				dumpStack()					
+				raise Exception, 'Error encountered while deploying application ${deploymentName}'				
+				
+			disconnect();
+			</script>
+		</wlst>
+		</try>
+		<catch>
+		<fail message="Error Re-Deploying Application"  />
+		</catch>
+		<finally/>
+		</trycatch>			
+	</target>	
+
+    <target name="getAPPServerID">
+        <exec executable="grep"  outputproperty="APPL_SERVER_ID_LINE">
+            <arg line="APPL_SERVER_ID="/>
+            <arg line="${dbcFile}"/>
+        </exec>
+        <pathconvert property="appsServerIDFromDBC">
+			<path path="${APPL_SERVER_ID_LINE}"/>
+				<chainedmapper>
+					<regexpmapper from="APPL_SERVER_ID=(.*)" to="\1"/>
+				</chainedmapper>
+        </pathconvert>
+    </target>
+	
+	<target name="checkDBCExists">
+        <condition property="present.dbc">
+            <available file="${dbcFile}"/>
+        </condition>
+		  <fail unless="present.dbc"> ${dbcFile} doesn't exist </fail>
+	</target>
+	
+	<target name="checkFndextWarExits">
+        <condition property="present.fndext">
+            <available file="${env.DOMAIN_HOME}/lib/fndext.jar"/>
+        </condition>
+		  <fail unless="present.fndext"> ${env.DOMAIN_HOME}/lib/fndext.jar doesn't exist </fail>
+	</target>	
+
+	<target name="checkWarExists">
+        <condition property="present.fndauth.war">
+            <available file="${fndauthWarFile}"/>
+        </condition>
+		  <fail unless="present.fndauth.war"> ${fndauthWarFile} doesn't exist </fail>
+	</target>
+	
+	<target name="checkPlanDirExists">
+		<dirname property="plan.dirname" file="${planPath}"/>
+        <condition property="present.planDir">
+            <available file="${plan.dirname}" type="dir"/>
+        </condition>
+		 <fail unless="present.planDir"> ${plan.dirname} doesn't exist </fail>
+	</target>		
+	
+	<target name="checkPlanExists">
+        <condition property="present.plan">
+            <available file="${planPath}"/>
+        </condition>
+		  <fail unless="present.plan"> ${planPath} doesn't exist </fail>
+	</target>
+
+	<target name="getASADMINPasswordUnix" unless="present.windows">
+		  <antcall target="echoON"/>
+          <input addproperty="asadminPassword">Please enter password for user ${asadminUser} : </input>  
+		  <antcall target="echoOFF"/>
+    </target>
+	
+	<target name="echoON" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty -echo -isig  &lt;/dev/tty"/>  
+          </exec>  	
+	</target>
+
+	<target name="echoOFF" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty echo isig &lt;/dev/tty"/>  
+          </exec>  
+	</target>
+	
+	<target name="getASADMINPasswordWindows" if="present.windows">
+          <input addproperty="asadminPassword">Please enter password for  ${asadminUser} : </input>  
+    </target>
+
+	<target name="getWLSAdminPasswordUnix" unless="present.windows">
+		  <antcall target="echoON"/>
+          <input addproperty="wlspwd">Please enter password for user ${wlsuser} : </input>  
+		  <antcall target="echoOFF"/>
+    </target>
+
+	<target name="getWLSAdminPasswordWindows" if="present.windows">
+          <input addproperty="wlspwd">Please enter password for  ${wlsuser} : </input>  
+    </target>	
+	
+	<target name="findOS">	
+		<condition property="present.windows">
+		  <os family="windows"/>
+		</condition>
+	</target>	
+	
+</project>
+
+
+

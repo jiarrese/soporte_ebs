@@ -1,0 +1,277 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CAClauseSearchTempExpVO.xml 120.3 2006/04/14 13:44 muteshev noship $ -->
+
+<ViewObject
+   Name="CAClauseSearchTempExpVO"
+   BindingStyle="JDBC"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+--[]insert into okc_ca_art_versions_gt(
+--[]   article_srch_id,
+--[]   article_id,
+--[]   article_version_id,
+--[]   article_org_id,
+--[]   article_title,
+--[]   article_type,
+--[]   article_standard_yn,
+--[]   article_version_number,
+--[]   article_flag,
+--[]   article_adoption_type,
+--[]   article_org_name,
+--[]   std_article_title,
+--[]   std_article_version_number
+--[])
+-- {ClauseUsage=N}
+select
+   :ArticleSrchId article_srch_id,
+   art.article_id,
+   ver.article_version_id,
+   art.org_id article_org_id,
+   article_title,
+   article_type,
+   standard_yn article_standard_yn,
+   article_version_number,
+   'S',
+   decode(global_yn, 'Y','GLOBAL', nvl(adoption_type, 'LOCAL')) article_adoption_type,
+   o.name article_org_name,
+   null std_article_title,
+   null std_article_version_number
+from
+   okc_articles_all art,
+   okc_article_versions ver,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o
+where art.article_id = ver.article_id
+and   art.org_id = o.organization_id
+and   article_status in ('APPROVED','ON_HOLD')
+and   standard_yn = 'Y'
+and   article_intent = :Intent
+and   art.org_id = :OrgId                       -- [OrgId]
+and   contains(article_text, :ClauseKeyword$)>0 -- [ClauseKeyword]
+and   upper(article_title) like :ClauseTitle$   -- [ClauseTitle]
+and   upper(article_number) like :ClauseNumber$ -- [ClauseNumber]
+and   article_type = :ClauseType                -- [ClauseType]
+and   (art.article_id, ver.article_version_id) in (
+   select   sav_sae_id, article_version_id
+   from
+      okc_k_articles_b d,
+      okc_template_usages t
+   where d.document_id = t.document_id
+   and   d.document_type = t.document_type
+   and   art.article_id = sav_sae_id
+   and   ver.article_version_id = d.article_version_id
+   and   decode(contract_source_code,
+      'STRUCTURED', 'Y',
+      'ATTACHED', enable_reporting_flag,
+      'N') = 'Y'
+   and   template_id = :TemplateId              -- [TemplateId]
+-- {Intent#S}
+   and   d.document_type in ('B','O','QUOTE')   -- [ContractType#S_ALL_SELL]
+   and   d.document_type in ('B','O')           -- [ContractType#SA_ORDER_MGMT]
+   and   d.document_type in ('QUOTE')           -- [ContractType#SA_QUOTING]
+   and   d.document_type in ('B')               -- [ContractType#B]
+   and   d.document_type in ('O')               -- [ContractType#O]
+-- {} Intent#S
+-- {Intent#B}
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD','AUCTION','RFI','RFQ') -- [ContractType#B_ALL_BUY]
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')                       -- [ContractType#BA_PURCHASING]
+   and   d.document_type in ('AUCTION','RFI','RFQ')                                          -- [ContractType#BA_SOURCING]
+   and   d.document_type in ('PA_BLANKET')                                                   -- [ContractType#PA_BLANKET]
+   and   d.document_type in ('PA_CONTRACT')                                                  -- [ContractType#PA_CONTRACT]
+   and   d.document_type in ('PO_STANDARD')                                                  -- [ContractType#PO_STANDARD]
+   and   d.document_type in ('AUCTION')                                                      -- [ContractType#AUCTION]
+   and   d.document_type in ('RFI')                                                          -- [ContractType#RFI]
+   and   d.document_type in ('RFQ')                                                          -- [ContractType#RFQ]
+-- {} Intent#B
+   and   nvl(d.amendment_operation_code,' ') <> 'DELETED'
+   and   nvl(d.summary_amend_operation_code,' ') <> 'DELETED'
+)
+union all
+select
+   :ArticleSrchId article_srch_id,
+   art.article_id,
+   ado.global_article_version_id article_version_id,
+   ado.local_org_id article_org_id,
+   article_title,
+   article_type,
+   standard_yn article_standard_yn,
+   article_version_number,
+   'S',
+   ado.adoption_type,
+   o.name,
+   null std_article_title,
+   null std_article_version_number
+from
+   okc_articles_all art,
+   okc_article_versions ver,
+   okc_article_adoptions ado,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o
+where art.article_id = ver.article_id
+and   ver.article_version_id = global_article_version_id
+and   o.organization_id = ado.local_org_id
+and   global_yn = 'Y'
+and   standard_yn = 'Y'
+and   article_status in ('APPROVED','ON_HOLD')
+and   ado.adoption_type = 'ADOPTED'
+and   ado.adoption_status = 'APPROVED'
+and   article_intent = :Intent
+and   local_org_id = :OrgId                     -- [OrgId]
+and   contains(article_text, :ClauseKeyword$)>0 -- [ClauseKeyword]
+and   upper(article_title) like :ClauseTitle$   -- [ClauseTitle]
+and   upper(article_number) like :ClauseNumber$ -- [ClauseNumber]
+and   article_type = :ClauseType                -- [ClauseType]
+and   (art.article_id, ver.article_version_id) in (
+   select   sav_sae_id, article_version_id
+   from
+      okc_k_articles_b d,
+      okc_template_usages t
+   where d.document_id = t.document_id
+   and   d.document_type = t.document_type
+   and   art.article_id = sav_sae_id
+   and   ver.article_version_id = d.article_version_id
+   and   decode(contract_source_code,
+      'STRUCTURED', 'Y',
+      'ATTACHED', enable_reporting_flag,
+      'N') = 'Y'
+   and   template_id = :TemplateId              -- [TemplateId]
+-- {Intent#S}
+   and   d.document_type in ('B','O','QUOTE')   -- [ContractType#S_ALL_SELL]
+   and   d.document_type in ('B','O')           -- [ContractType#SA_ORDER_MGMT]
+   and   d.document_type in ('QUOTE')           -- [ContractType#SA_QUOTING]
+   and   d.document_type in ('B')               -- [ContractType#B]
+   and   d.document_type in ('O')               -- [ContractType#O]
+-- {} Intent#S
+-- {Intent#B}
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD','AUCTION','RFI','RFQ') -- [ContractType#B_ALL_BUY]
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')                       -- [ContractType#BA_PURCHASING]
+   and   d.document_type in ('AUCTION','RFI','RFQ')                                          -- [ContractType#BA_SOURCING]
+   and   d.document_type in ('PA_BLANKET')                                                   -- [ContractType#PA_BLANKET]
+   and   d.document_type in ('PA_CONTRACT')                                                  -- [ContractType#PA_CONTRACT]
+   and   d.document_type in ('PO_STANDARD')                                                  -- [ContractType#PO_STANDARD]
+   and   d.document_type in ('AUCTION')                                                      -- [ContractType#AUCTION]
+   and   d.document_type in ('RFI')                                                          -- [ContractType#RFI]
+   and   d.document_type in ('RFQ')                                                          -- [ContractType#RFQ]
+-- {} Intent#B
+   and   nvl(d.amendment_operation_code,' ') <> 'DELETED'
+   and   nvl(d.summary_amend_operation_code,' ') <> 'DELETED'
+)
+-- {} ClauseUsage=N
+union all   -- [ClauseUsage#A]
+-- {ClauseUsage=S}
+select
+   :ArticleSrchId article_srch_id,
+   art.article_id,
+   ver.article_version_id,
+   art.org_id article_org_id,
+   article_title,
+   article_type,
+   standard_yn article_standard_yn,
+   article_version_number,
+   'S',
+   null article_adoption_type,
+   o.name article_org_name,
+   to_char(okc_ca_util_pvt.article_title(std_article_version_id)) std_article_title,
+   to_char(okc_ca_util_pvt.article_version_number(std_article_version_id)) std_article_version_number
+from
+   okc_articles_all art,
+   okc_article_versions ver,
+   (  select
+         orgu.organization_id,
+         orgu.name
+      from
+         hr_organization_information orgi,
+         hr_operating_units orgu
+      where orgi.org_information_context = 'OKC_TERMS_LIBRARY_DETAILS'
+      and orgi.organization_id = orgu.organization_id
+      and mo_global.check_access(orgu.organization_id) = 'Y'   -- [MultiOrgEnabled#Y]
+   ) o
+where art.article_id = ver.article_id
+and   art.org_id = o.organization_id
+and   standard_yn = 'N'
+and   article_intent = :Intent
+and   art.org_id = :OrgId                       -- [OrgId]
+and   contains(article_text, :ClauseKeyword$)>0 -- [ClauseKeyword]
+and   upper(article_title) like :ClauseTitle$   -- [ClauseTitle]
+and   article_type = :ClauseType                -- [ClauseType]
+and   std_article_version_id is not null        -- [IncludeFromScratch=Y]
+-- {ClauseNumber}
+and   upper(article_number) like :ClauseNumber$
+and   std_article_version_id is not null
+-- {} ClauseNumber
+and   (art.article_id, ver.article_version_id) in (
+   select   sav_sae_id, article_version_id
+   from
+      okc_k_articles_b d,
+      okc_template_usages t
+   where d.document_id = t.document_id
+   and   d.document_type = t.document_type
+   and   art.article_id = sav_sae_id
+   and   ver.article_version_id = d.article_version_id
+   and   decode(contract_source_code,
+      'STRUCTURED', 'Y',
+      'ATTACHED', enable_reporting_flag,
+      'N') = 'Y'
+   and   template_id = :TemplateId              -- [TemplateId]
+-- {Intent#S}
+   and   d.document_type in ('B','O','QUOTE')   -- [ContractType#S_ALL_SELL]
+   and   d.document_type in ('B','O')           -- [ContractType#SA_ORDER_MGMT]
+   and   d.document_type in ('QUOTE')           -- [ContractType#SA_QUOTING]
+   and   d.document_type in ('B')               -- [ContractType#B]
+   and   d.document_type in ('O')               -- [ContractType#O]
+-- {} Intent#S
+-- {Intent#B}
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD','AUCTION','RFI','RFQ') -- [ContractType#B_ALL_BUY]
+   and   d.document_type in ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')                       -- [ContractType#BA_PURCHASING]
+   and   d.document_type in ('AUCTION','RFI','RFQ')                                          -- [ContractType#BA_SOURCING]
+   and   d.document_type in ('PA_BLANKET')                                                   -- [ContractType#PA_BLANKET]
+   and   d.document_type in ('PA_CONTRACT')                                                  -- [ContractType#PA_CONTRACT]
+   and   d.document_type in ('PO_STANDARD')                                                  -- [ContractType#PO_STANDARD]
+   and   d.document_type in ('AUCTION')                                                      -- [ContractType#AUCTION]
+   and   d.document_type in ('RFI')                                                          -- [ContractType#RFI]
+   and   d.document_type in ('RFQ')                                                          -- [ContractType#RFQ]
+-- {} Intent#B
+   and   nvl(d.amendment_operation_code,' ') <> 'DELETED'
+   and   nvl(d.summary_amend_operation_code,' ') <> 'DELETED'
+)
+-- {} ClauseUsage=S
+/**/
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ArticleId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ArticleId"
+      ColumnType="NUMBER"
+      Expression="ArticleId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

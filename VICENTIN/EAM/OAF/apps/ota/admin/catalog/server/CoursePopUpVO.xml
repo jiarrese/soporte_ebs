@@ -1,0 +1,339 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!--$Header: CoursePopUpVO.xml 120.0.12010000.3 2010/05/10 11:00:44 pekasi noship $-->
+
+<ViewObject
+   Name="CoursePopUpVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ota.admin.catalog.server.CoursePopUpVORowImpl"
+   ComponentClass="oracle.apps.ota.admin.catalog.server.CoursePopUpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select actl.version_name, nvl(act.eres_enabled,'N') eres_enabled, decode(oev.evaluation_id,null,'Eval_NO','Eval_YES') eval_enabled,
+ evt.activity_version_id act_id, 
+nvl(count(odbonasyntot.event_id),0) tot_onasyn_classes,
+nvl(count(odboffasyntot.event_id),0) tot_offasyn_classes,
+nvl(count(odbonsyntot.event_id),0) tot_onsyn_classes,
+nvl(count(odboffsyntot.event_id),0) tot_offsyn_classes,
+nvl(sum(odbonasyntot.dbcount),0) tot_onasyn_enr ,
+nvl(sum(odboffasyntot.dbcount),0) tot_offasyn_enr,
+nvl(sum(odbonsyntot.dbcount),0) tot_onsyn_enr ,
+nvl(sum(odboffsyntot.dbcount),0) tot_offsyn_enr,
+nvl(sum(odbonasyntot.fincount),0) tot_onasyn_fin,
+nvl(sum(odboffasyntot.fincount),0) tot_offasyn_fin,
+nvl(sum(odbonsyntot.fincount),0) tot_onsyn_fin,
+nvl(sum(odboffsyntot.fincount),0) tot_offsyn_fin,
+--nvl(sum(odbonsyntot.max_att)-sum(odbonsyntot.dbcount), 0) onsyn_free_seats,
+--nvl(sum(nvl(odboffsyntot.max_att,odboffsyntot.dbcount))-sum(odboffsyntot.dbcount), 0) offsyn_free_seats
+case when nvl(sum(nvl(odbonsyntot.max_att,odbonsyntot.dbcount))-sum(odbonsyntot.dbcount), 0) < 0 then 0 
+     else nvl(sum(nvl(odbonsyntot.max_att,odbonsyntot.dbcount))-sum(odbonsyntot.dbcount), 0) end "onsyn_free_seats",
+case when nvl(sum(nvl(odboffsyntot.max_att,odboffsyntot.dbcount))-sum(odboffsyntot.dbcount), 0) < 0 then 0
+     else nvl(sum(nvl(odboffsyntot.max_att,odboffsyntot.dbcount))-sum(odboffsyntot.dbcount), 0) end "offsyn_free_seats" 
+from
+ota_activity_versions act, ota_activity_versions_tl actl,ota_offerings offer, ota_events evt,ota_category_usages ocu, ota_evaluations oev,
+(select evt.event_id, count(decode(bst.type,'P',booking_id,'A',booking_id,'E',booking_id))
+dbcount,count(decode(bst.type,'A',booking_id)) fincount
+from ota_delegate_bookings odb,ota_booking_status_types bst,
+ota_events evt,ota_offerings ofer ,ota_category_usages ocu
+where odb.event_id(+) = evt.event_id
+and nvl(evt.course_end_date,trunc(sysdate)) >= trunc(sysdate)
+and evt.parent_offering_id = ofer.offering_id
+and ocu.category_usage_id = ofer.delivery_mode_id
+and odb.booking_status_type_id = bst.booking_status_type_id(+)
+and ocu.type='DM'
+and ocu.synchronous_flag='N'
+and ocu.online_flag='Y'
+and ofer.activity_version_id = :1
+group by ofer.delivery_mode_id,evt.event_id
+order by evt.event_id) odbonasyntot,
+(select evt.event_id, count(decode(bst.type,'P',booking_id,'A',booking_id,'E',booking_id)) dbcount,
+count(decode(bst.type,'A',booking_id)) fincount,nvl(evt.maximum_attendees,0) max_att
+from ota_delegate_bookings odb,ota_booking_status_types bst,
+ota_events evt,ota_offerings ofer ,ota_category_usages ocu
+where odb.event_id(+) = evt.event_id
+and nvl(evt.course_end_date,trunc(sysdate)) >= trunc(sysdate)
+and evt.parent_offering_id = ofer.offering_id
+and ocu.category_usage_id = ofer.delivery_mode_id
+and odb.booking_status_type_id = bst.booking_status_type_id(+)
+and ocu.type='DM'
+and ocu.synchronous_flag='Y'
+and ocu.online_flag='Y'
+and ofer.activity_version_id = :2
+group by ofer.delivery_mode_id,evt.event_id,evt.maximum_attendees
+order by evt.event_id) odbonsyntot,
+(select evt.event_id, count(decode(bst.type,'P',booking_id,'A',booking_id,'E',booking_id))
+dbcount,count(decode(bst.type,'A',booking_id)) fincount 
+from ota_delegate_bookings odb,ota_booking_status_types bst,
+ota_events evt,ota_offerings ofer ,ota_category_usages ocu
+where odb.event_id(+) = evt.event_id
+and nvl(evt.course_end_date,trunc(sysdate)) >= trunc(sysdate)
+and evt.parent_offering_id = ofer.offering_id
+and ocu.category_usage_id = ofer.delivery_mode_id
+and odb.booking_status_type_id = bst.booking_status_type_id(+)
+and ocu.type='DM'
+and ocu.synchronous_flag='N'
+and ocu.online_flag='N'
+and ofer.activity_version_id = :3
+group by ofer.delivery_mode_id,evt.event_id
+order by evt.event_id) odboffasyntot,
+(select evt.event_id, count(decode(bst.type,'P',booking_id,'A',booking_id,'E',booking_id)) dbcount,
+count(decode(bst.type,'A',booking_id)) fincount,evt.maximum_attendees max_att
+from ota_delegate_bookings odb,ota_booking_status_types bst,
+ota_events evt,ota_offerings ofer ,ota_category_usages ocu
+where odb.event_id(+) = evt.event_id
+and nvl(evt.course_end_date,trunc(sysdate)) >= trunc(sysdate)
+and evt.parent_offering_id = ofer.offering_id
+and ocu.category_usage_id = ofer.delivery_mode_id
+and odb.booking_status_type_id = bst.booking_status_type_id(+)
+and ocu.type='DM'
+and ocu.synchronous_flag='Y'
+and ocu.online_flag='N'
+and ofer.activity_version_id = :4
+group by ofer.delivery_mode_id,evt.event_id,evt.maximum_attendees
+order by evt.event_id) odboffsyntot
+where act.activity_version_id = offer.activity_version_id
+and act.activity_version_id = actl.activity_version_id
+and offer.offering_id = evt.parent_offering_id
+and odbonasyntot.event_id(+) = evt.event_id
+and odboffasyntot.event_id(+) = evt.event_id
+and odbonsyntot.event_id(+) = evt.event_id
+and odboffsyntot.event_id(+) = evt.event_id
+and nvl(evt.course_end_date, trunc(sysdate)) >= trunc(sysdate)
+and ocu.category_usage_id = offer.delivery_mode_id
+and oev.object_id(+) = act.activity_version_id
+and actl.language = userenv('LANG')
+and ocu.type = 'DM'
+and evt.activity_version_id = :5
+group by actl.version_name, evt.activity_version_id, act.eres_enabled, oev.evaluation_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="VersionName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VERSION_NAME"
+      Expression="VERSION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EresEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ERES_ENABLED"
+      Expression="ERES_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_ENABLED"
+      Expression="EVAL_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACT_ID"
+      Expression="ACT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnasynClasses"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONASYN_CLASSES"
+      Expression="TOT_ONASYN_CLASSES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffasynClasses"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFASYN_CLASSES"
+      Expression="TOT_OFFASYN_CLASSES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnsynClasses"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONSYN_CLASSES"
+      Expression="TOT_ONSYN_CLASSES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffsynClasses"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFSYN_CLASSES"
+      Expression="TOT_OFFSYN_CLASSES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnasynEnr"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONASYN_ENR"
+      Expression="TOT_ONASYN_ENR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffasynEnr"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFASYN_ENR"
+      Expression="TOT_OFFASYN_ENR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnsynEnr"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONSYN_ENR"
+      Expression="TOT_ONSYN_ENR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffsynEnr"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFSYN_ENR"
+      Expression="TOT_OFFSYN_ENR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnasynFin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONASYN_FIN"
+      Expression="TOT_ONASYN_FIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffasynFin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFASYN_FIN"
+      Expression="TOT_OFFASYN_FIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOnsynFin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_ONSYN_FIN"
+      Expression="TOT_ONSYN_FIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotOffsynFin"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOT_OFFSYN_FIN"
+      Expression="TOT_OFFSYN_FIN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OnsynFreeSeats"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ONSYN_FREE_SEATS"
+      Expression="ONSYN_FREE_SEATS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OffsynFreeSeats"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OFFSYN_FREE_SEATS"
+      Expression="OFFSYN_FREE_SEATS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

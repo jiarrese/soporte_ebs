@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: AvailableResForPayrunVO.xml 120.0 2005/08/02 10:35 jjhuang noship $ -->
+<ViewObject
+   Name="AvailableResForPayrunVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cn.oa.payment.lov.server.AvailableResForPayrunVORowImpl"
+   ComponentClass="oracle.apps.cn.oa.payment.lov.server.AvailableResForPayrunVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select sal.salesrep_id salesrep_id, sal.name salesrep_name, sal.employee_number,
+	sal.assigned_to_user_name, sal.start_date_active start_date, sal.end_date_active end_date,
+    pay.payrun_id, pay.org_id, 'Y' disabledSel
+from
+(SELECT distinct cns.salesrep_id salesrep_id, cns.name salesrep_name, cns.employee_number,
+	cns.assigned_to_user_name, cns.start_date_active start_date, cns.end_date_active end_date,
+	cnp.payrun_id, cnp.org_id
+	 from cn_payruns cnp, cn_srp_pay_groups cnspg, cn_salesreps cns, cn_period_statuses cnps
+	 WHERE cnspg.salesrep_id = cns.salesrep_id
+	 and cns.hold_payment = 'N'
+	 and ((cnspg.start_date <= cnps.end_date) AND (cnps.start_date <= Nvl(cnspg.end_date,cnps.start_date))) 
+	 and cnp.payrun_id = :1
+	 and cnp.status = 'UNPAID' and cnp.pay_group_id = cnspg.pay_group_id
+	 and cnp.pay_period_id = cnps.period_id
+     and cnp.org_id = cnspg.org_id
+     and cnp.org_id = cns.org_id
+     and cnp.org_id = cnps.org_id
+	 and not exists (select 1 from cn_payment_worksheets cnpw where cnpw.salesrep_id = cns.salesrep_id
+	                               and cnp.payrun_id = cnpw.payrun_id
+                                   and cnp.org_id = cnpw.org_id)                               
+	 and ( EXISTS (SELECT 1 FROM cn_srp_payee_assigns cnspa WHERE
+	                      ((cnspa.start_date <= cnps.end_date) AND (cnps.start_date <= Nvl(cnspa.end_date,cnps.start_date)))
+	                      and cnspa.payee_id = cnspg.salesrep_id
+                          and cnspa.org_id = cnspg.org_id )
+	       OR
+	       EXISTS (SELECT 1 FROM cn_srp_plan_assigns cnspa WHERE
+	                      ((cnspa.start_date <= cnps.end_date) AND (cnps.start_date <= Nvl(cnspa.end_date,cnps.start_date)))
+	                      and cnspa.salesrep_id = cnspg.salesrep_id
+                          and cnspa.org_id = cnspg.org_id )
+	     )
+) pay, cn_salesreps sal
+where pay.org_id = sal.org_id 
+and pay.salesrep_id = sal.salesrep_id 
+and (sal.assigned_to_user_id is null 
+     or sal.assigned_to_user_id in 
+      (SELECT DISTINCT re2.user_id 
+       FROM jtf_rs_group_usages u2,jtf_rs_rep_managers m2,jtf_rs_resource_extns_vl re2, 
+        (SELECT DISTINCT m1.resource_id, 
+        greatest(pr.start_date,m1.start_date_active) start_date, 
+        least(pr.end_date,Nvl(m1.end_date_active,pr.end_date)) end_date 
+        FROM jtf_rs_resource_extns re1, cn_period_statuses pr, jtf_rs_group_usages u1, jtf_rs_rep_managers m1 
+        WHERE re1.user_id = :2 
+        AND pr.period_id = :3 
+        AND u1.usage = 'COMP_PAYMENT' 
+        AND ((m1.start_date_active <= pr.end_date) AND (pr.start_date <= Nvl(m1.end_date_active,pr.start_date))) 
+        AND u1.group_id = m1.group_id 
+        AND m1.resource_id = re1.resource_id 
+        AND m1.parent_resource_id = m1.resource_id 
+        AND m1.hierarchy_type IN ('MGR_TO_MGR','REP_TO_REP') 
+        AND m1.category <> 'TBH') v3 
+      WHERE u2.usage = 'COMP_PAYMENT' 
+      AND u2.group_id = m2.group_id 
+      AND m2.parent_resource_id = v3.resource_id 
+      AND ((m2.start_date_active <= v3.end_date) AND (v3.start_date <= Nvl(m2.end_date_active,v3.start_date))) 
+      AND m2.category <> 'TBH' 
+      AND m2.hierarchy_type IN ('MGR_TO_MGR','MGR_TO_REP','REP_TO_REP') 
+      AND m2.resource_id = re2.resource_id 
+      group by  m2.resource_id, re2.resource_name, re2.user_id, re2.user_name,m2.reports_to_flag, v3.resource_id))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SalesrepId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SALESREP_ID"
+      ColumnType="VARCHAR2"
+      Expression="SALESREP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalesrepName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="SALESREP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SALESREP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EMPLOYEE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedToUserName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="ASSIGNED_TO_USER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNED_TO_USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayrunId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAYRUN_ID"
+      ColumnType="VARCHAR2"
+      Expression="PAYRUN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORG_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disabledsel"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DISABLEDSEL"
+      ColumnType="VARCHAR2"
+      Expression="DISABLEDSEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

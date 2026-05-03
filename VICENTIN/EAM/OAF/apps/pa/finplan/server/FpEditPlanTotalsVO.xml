@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FpEditPlanTotalsVO.xml 120.2 2005/06/12 03:25:52 appldev  $ -->
+
+<ViewObject
+   Name="FpEditPlanTotalsVO"
+   OrderBy="ORDERING"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.finplan.server.FpEditPlanTotalsVORowImpl"
+   ComponentClass="oracle.apps.pa.finplan.server.FpEditPlanTotalsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select attl.amount_type_name,
+       bv.total_project_raw_cost as project_currency,
+       bv.raw_cost as projfunc_currency,
+       1 as ordering,
+       bv.EST_PROJECT_RAW_COST as est_project_currency, -- CHANGE ORDER
+       bv.EST_PROJFUNC_RAW_COST as est_projfunc_currency -- CHANGE ORDER
+  from pa_budget_versions bv,
+       pa_proj_fp_options po,
+       pa_amount_types_b atb,
+       pa_amount_types_tl attl
+  where bv.budget_version_id = :1 and
+        bv.project_id = po.project_id and
+        bv.fin_plan_type_id = po.fin_plan_type_id and
+        bv.budget_version_id = po.fin_plan_version_id and
+        po.fin_plan_option_level_code = 'PLAN_VERSION' and 
+        po.fin_plan_preference_code <> 'REVENUE_ONLY' and
+        atb.amount_type_code='RAW_COST' and
+        atb.amount_type_id = attl.amount_type_id and
+        attl.language = userenv('LANG')
+UNION
+select attl.amount_type_name,
+       bv.total_project_burdened_cost as project_currency,
+       bv.burdened_cost as projfunc_currency,
+       2 as ordering,
+       bv.EST_PROJECT_BURDENED_COST as est_project_currency, -- CHANGE ORDER
+       bv.EST_PROJFUNC_BURDENED_COST as est_projfunc_currency -- CHANGE ORDER
+  from pa_budget_versions bv,
+       pa_proj_fp_options po,
+       pa_amount_types_b atb,
+       pa_amount_types_tl attl
+  where bv.budget_version_id = :2 and
+        bv.project_id = po.project_id and
+        bv.fin_plan_type_id = po.fin_plan_type_id and
+        bv.budget_version_id = po.fin_plan_version_id and
+        po.fin_plan_option_level_code = 'PLAN_VERSION' and 
+        po.fin_plan_preference_code <> 'REVENUE_ONLY' and
+        atb.amount_type_code='BURDENED_COST' and
+        atb.amount_type_id = attl.amount_type_id and
+        attl.language = userenv('LANG')
+UNION
+select attl.amount_type_name,
+       bv.total_project_revenue as project_currency,
+       bv.revenue as projfunc_currency, 
+       3 as ordering,
+       bv.EST_PROJECT_REVENUE as est_project_currency, -- CHANGE ORDER
+       bv.EST_PROJFUNC_REVENUE as est_projfunc_currency -- CHANGE ORDER
+  from pa_budget_versions bv,
+       pa_proj_fp_options po,
+       pa_amount_types_b atb,
+       pa_amount_types_tl attl
+  where bv.budget_version_id = :3 and
+        bv.project_id = po.project_id and
+        bv.fin_plan_type_id = po.fin_plan_type_id and
+        bv.budget_version_id = po.fin_plan_version_id and
+        po.fin_plan_option_level_code = 'PLAN_VERSION' and 
+        po.fin_plan_preference_code <> 'COST_ONLY' and
+        atb.amount_type_code='REVENUE' and
+        atb.amount_type_id = attl.amount_type_id and
+        attl.language = userenv('LANG')
+UNION
+select attl.amount_type_name,
+       DECODE(po.margin_derived_from_code,
+         'B', bv.total_project_revenue - bv.total_project_burdened_cost,
+         bv.total_project_revenue - bv.total_project_raw_cost) as project_currency,
+       DECODE(po.margin_derived_from_code,
+         'B', bv.revenue - bv.burdened_cost,
+         bv.revenue - bv.raw_cost) as projfunc_currency, 
+       4 as ordering,
+       DECODE(po.margin_derived_from_code,
+              'R', bv.EST_PROJECT_REVENUE - bv.EST_PROJECT_RAW_COST,
+              bv.EST_PROJECT_REVENUE - bv.EST_PROJECT_BURDENED_COST) as est_project_currency, -- CHANGE ORDER
+       DECODE(po.margin_derived_from_code,
+              'R', bv.EST_PROJFUNC_REVENUE - bv.EST_PROJFUNC_RAW_COST,
+              bv.EST_PROJFUNC_REVENUE - bv.EST_PROJFUNC_BURDENED_COST) as est_projfunc_currency -- CHANGE ORDER
+  from pa_budget_versions bv,
+       pa_proj_fp_options po,
+       pa_amount_types_b atb,
+       pa_amount_types_tl attl
+  where bv.budget_version_id = :4 and
+        bv.project_id = po.project_id and
+        bv.fin_plan_type_id = po.fin_plan_type_id and
+        bv.budget_version_id = po.fin_plan_version_id and
+        po.fin_plan_option_level_code = 'PLAN_VERSION' and 
+        po.fin_plan_preference_code = 'COST_AND_REV_SAME' and
+        atb.amount_type_code='MARGIN' and
+        atb.amount_type_id = attl.amount_type_id and
+        attl.language = userenv('LANG')
+UNION
+select attl.amount_type_name,
+       DECODE(nvl(bv.total_project_revenue,0),
+         0, 0,
+         DECODE(po.margin_derived_from_code,
+           'B', 100*(bv.total_project_revenue - bv.total_project_burdened_cost)/bv.total_project_revenue,
+           100*(bv.total_project_revenue - bv.total_project_raw_cost)/bv.total_project_revenue)) as project_currency, -- CHANGE ORDER
+       DECODE(nvl(bv.revenue,0),
+         0, 0,
+         DECODE(po.margin_derived_from_code,
+           'B', 100*(bv.revenue - bv.burdened_cost)/bv.revenue,
+           100*(bv.revenue - bv.raw_cost)/bv.revenue)) as projfunc_currency, 
+       5 as ordering,
+       DECODE(bv.EST_PROJECT_REVENUE,
+              0, 0,
+              null, null,
+              DECODE(po.margin_derived_from_code,
+                     'R', 100*(bv.EST_PROJECT_REVENUE - bv.EST_PROJECT_RAW_COST)/bv.EST_PROJECT_REVENUE,
+                     100*(bv.EST_PROJECT_REVENUE - bv.EST_PROJECT_BURDENED_COST)/bv.EST_PROJECT_REVENUE)) as est_project_currency, -- CHANGE ORDER
+       DECODE(bv.EST_PROJFUNC_REVENUE,
+              0, 0,
+              null, null,
+              DECODE(po.margin_derived_from_code,
+                     'R', 100*(bv.EST_PROJFUNC_REVENUE - bv.EST_PROJFUNC_RAW_COST)/bv.EST_PROJFUNC_REVENUE,
+                     100*(bv.EST_PROJFUNC_REVENUE - bv.EST_PROJFUNC_BURDENED_COST)/bv.EST_PROJFUNC_REVENUE)) as est_projfunc_currency -- CHANGE ORDER
+  from pa_budget_versions bv,
+       pa_proj_fp_options po,
+       pa_amount_types_b atb,
+       pa_amount_types_tl attl
+  where bv.budget_version_id = :5 and
+        bv.project_id = po.project_id and
+        bv.fin_plan_type_id = po.fin_plan_type_id and
+        bv.budget_version_id = po.fin_plan_version_id and
+        po.fin_plan_option_level_code = 'PLAN_VERSION' and 
+        po.fin_plan_preference_code = 'COST_AND_REV_SAME' and
+        atb.amount_type_code='MARGIN_PERCENT' and
+        atb.amount_type_id = attl.amount_type_id and
+        attl.language = userenv('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.11.65" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AmountTypeName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="AMOUNT_TYPE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT_TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectCurrency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_CURRENCY"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_CURRENCY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncCurrency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_CURRENCY"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_CURRENCY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ordering"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDERING"
+      ColumnType="VARCHAR2"
+      Expression="ORDERING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstProjectCurrency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EST_PROJECT_CURRENCY"
+      ColumnType="VARCHAR2"
+      Expression="EST_PROJECT_CURRENCY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstProjfuncCurrency"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EST_PROJFUNC_CURRENCY"
+      ColumnType="VARCHAR2"
+      Expression="EST_PROJFUNC_CURRENCY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,342 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: TopCustomersPersonsSVO.xml 120.10 2006/05/11 16:30:42 asahoo noship $-->
+
+<ViewObject
+   Name="TopCustomersPersonsSVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.dashboard.server.TopCustomersPersonsSVORowImpl"
+   ComponentClass="oracle.apps.asn.dashboard.server.TopCustomersPersonsSVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  top_cust1.party_name,
+        row_number() over (ORDER BY top_cust1.ordered_amount DESC NULLS LAST) as service_order,
+        NVL(top_cust1.service_amount,0)* apr.conversion_rate as amount,
+        top_cust1.email,
+        null as phone,
+       top_cust1.total_open_oppty,
+        NVL(top_cust1.ordered_amount,0)* apr.conversion_rate as payment_amount,
+       :1 as CurrencyCode,
+       top_cust1.customer_id as party_id,
+decode (top_cust1.total_open_oppty,0,
+'ASNDshBdTopCustPersOpOpptysY', 'ASNDshBdTopCustPersOpOpptysN') as TotalOpenOpptyZeroFlag,
+NVL(top_cust1.oppty_amount,0)* apr.conversion_rate as oppty_amount,
+top_cust1.primary_phone_country_code,
+top_cust1.primary_phone_area_code,
+top_cust1.primary_phone_number,
+top_cust1.primary_phone_extension
+FROM
+ (SELECT top_cust.customer_id,
+               top_cust.ordered_amount,
+               count(oppty.lead_id) total_open_oppty,           serv_cont.service_amount,top_cust.party_name, top_cust.email,top_cust.oppty_amount,
+        top_cust.primary_phone_country_code,
+	top_cust.primary_phone_area_code,
+	top_cust.primary_phone_number,
+	top_cust.primary_phone_extension
+           FROM
+         (SELECT  sum(service_amount) as service_amount,
+                 customer_id
+          FROM
+         (SELECT  nvl(m1.active_g, 0) as  service_amount,
+                  m1.customer_id
+          FROM    isc_dbi_cpm_001_mv  m1,
+                  fii_time_day  cal
+          WHERE   cal.report_date = TRUNC(SYSDATE)
+          AND     m1.ent_year_id = cal.ent_year_id
+          AND     m1.item_cat_flag = 0
+          AND     m1.customer_flag = 0
+                    UNION ALL
+          SELECT   (nvl(m0.activated_g, 0) - nvl(m0.expired_g, 0)) as contract_amount,
+                   m0.customer_id
+          FROM     isc_dbi_cpm_000_mv  m0,
+                   fii_time_rpt_struct_v fte
+          WHERE    fte.report_date = TRUNC(SYSDATE)
+          AND      BITAND(fte.record_type_id, 119) = fte.record_type_id
+          AND      fte.time_id = m0.time_id
+          AND      m0.item_cat_flag = 0
+          AND      m0.customer_flag = 0)
+          GROUP BY customer_id) serv_cont,
+          (SELECT customer_id,
+                  ordered_amount,category_code,
+party_name,email,oppty_amount,
+          primary_phone_country_code,
+          primary_phone_area_code,
+          primary_phone_number,
+          primary_phone_extension
+           FROM (SELECT  m2.customer_id,
+                         sum(nvl(m2.booked_amt_g, 0)) as ordered_amount,
+                         row_number () over (ORDER BY  sum(nvl(m2.booked_amt_g, 0)) DESC NULLS LAST) as customer_rank,
+                         hp.category_code,hp.party_name,
+                         hp.email_address as email,
+          hp.primary_phone_country_code,
+          hp.primary_phone_area_code,
+          hp.primary_phone_number,
+          hp.primary_phone_extension
+                 , sum(oppty_conversion_amount) as oppty_amount
+                 FROM    isc_dbi_cpm_002_mv  m2,
+                         fii_time_structures  cal,hz_parties hp
+                         ,(SELECT distinct aaa.customer_id
+                          FROM   as_accesses_all aaa
+                          WHERE  aaa.sales_lead_id IS NULL
+                          AND    aaa.lead_id IS NULL
+                          AND    aaa.salesforce_id = :2
+                          AND  aaa.salesforce_id+0 = :3) secu,
+                          (SELECT ala.customer_id,
+                                  NVL(ala.total_amount,0) * apr1.conversion_rate as  oppty_conversion_amount
+                           FROM   as_leads_all ala,
+                                  as_period_rates apr1
+                           WHERE   apr1.from_currency = ala.currency_code
+                           AND     apr1.to_currency =  :4
+                           AND     apr1.period_type = :5
+                           AND     apr1.period_name =   (SELECT  period_name
+                                                        FROM gl_periods
+                                                        WHERE  period_set_name = :6
+                                                        AND    period_type = :7
+                                                        AND    start_date <= TRUNC(SYSDATE)
+                                                        AND    end_date  >= TRUNC(SYSDATE)
+                                                        AND    adjustment_period_flag = 'N' )
+                           AND    apr1.period_set_name = :8
+                           AND TRUNC(ala.creation_date) BETWEEN TRUNC(ADD_MONTHS(SYSDATE,-48)) AND TRUNC(SYSDATE)) oppty
+                 WHERE   cal.report_date in (TRUNC(SYSDATE),
+                                             TRUNC(ADD_MONTHS(SYSDATE,-12)),
+                                             TRUNC(ADD_MONTHS(SYSDATE,-24)),
+                                             TRUNC(ADD_MONTHS(SYSDATE,-36)),
+                                             TRUNC(ADD_MONTHS(SYSDATE,-48)))
+                 AND     BITAND(cal.record_type_id, 8192) = 8192
+                 AND     m2.time_id = cal.time_id
+                 AND     m2.item_cat_flag = 3
+                 AND     m2.customer_flag = 0
+                 AND     m2.customer_id = secu.customer_id
+                 and hp.party_id = secu.customer_id
+                 and hp.party_type= 'PERSON'
+                and oppty.customer_id(+) = secu.customer_id
+                 GROUP BY m2.customer_id,hp.category_code,hp.party_name,hp.email_address,hp.primary_phone_country_code,
+                 hp.primary_phone_area_code, hp.primary_phone_number,hp.primary_phone_extension)
+              WHERE  ROWNUM < 11) top_cust,
+            ( SELECT /*+ no_merge */ distinct aaa.lead_id, aaa.customer_id
+              FROM   as_accesses_all aaa
+              WHERE  aaa.sales_lead_id IS NULL
+              AND    aaa.lead_id IS NOT NULL
+              AND    aaa.open_flag = 'Y'
+              AND    aaa.salesforce_id = :9
+              AND    aaa.salesforce_id= :10) oppty
+         WHERE   top_cust.customer_id =  oppty.customer_id(+)
+         AND     top_cust.customer_id =  serv_cont.customer_id(+)
+      GROUP BY top_cust.customer_id,top_cust.ordered_amount, serv_cont.service_amount,top_cust.party_name,
+      top_cust.email,
+        top_cust.primary_phone_country_code,
+	top_cust.primary_phone_area_code,
+	top_cust.primary_phone_number,
+	top_cust.primary_phone_extension,
+ top_cust.oppty_amount)  top_cust1,
+     as_period_rates apr
+ WHERE     apr.from_currency = :11
+ AND     apr.to_currency =  :12
+ AND     apr.period_type = :13
+ AND     apr.period_name =   (SELECT  period_name
+                             FROM gl_periods
+                             WHERE  period_set_name = :14
+                             AND    period_type = :15
+                             AND    start_date <= TRUNC(SYSDATE)
+                             AND    end_date  >= TRUNC(SYSDATE)
+                             AND    adjustment_period_flag = 'N' )
+ AND    apr.period_set_name = :16
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PartyName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceOrder"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SERVICE_ORDER"
+      Expression="SERVICE_ORDER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Email"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL"
+      Expression="EMAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Phone"
+      IsPersistent="false"
+      Precision="83"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PHONE"
+      Expression="PHONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="83" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalOpenOppty"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_OPEN_OPPTY"
+      Expression="TOTAL_OPEN_OPPTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAYMENT_AMOUNT"
+      Expression="PAYMENT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currencycode"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCYCODE"
+      Expression="CURRENCYCODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARTY_ID"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalOpenOpptyZeroFlag"
+      IsPersistent="false"
+      Precision="28"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTALOPENOPPTYZEROFLAG"
+      Expression="TOTALOPENOPPTYZEROFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="28" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpptyAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPPTY_AMOUNT"
+      Expression="OPPTY_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryPhoneCountryCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_PHONE_COUNTRY_CODE"
+      Expression="PRIMARY_PHONE_COUNTRY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryPhoneAreaCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_PHONE_AREA_CODE"
+      Expression="PRIMARY_PHONE_AREA_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryPhoneNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_PHONE_NUMBER"
+      Expression="PRIMARY_PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryPhoneExtension"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_PHONE_EXTENSION"
+      Expression="PRIMARY_PHONE_EXTENSION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

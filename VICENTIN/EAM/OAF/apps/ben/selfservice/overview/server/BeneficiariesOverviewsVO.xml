@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BeneficiariesOverviewsVO.xml 120.6.12010000.2 2008/11/19 00:44:58 sagnanas ship $ -->
+
+<ViewObject
+   Name="BeneficiariesOverviewsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.overview.server.BeneficiariesOverviewsVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.overview.server.BeneficiariesOverviewsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="10"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select Plan_Name, Option_Name, Beneficiary, Ssn, Relation, Primary_Bnf, Contingent_Bnf,  Contingent_Allowed_Flag, ptip_ordr_num,  plip_ordr_num, pl_ordr_num,  oipl_ordr_num, bnft_ordr_num, beneficiary_full_name
+from
+(select plt.name||' - '||pln.name         Plan_Name,
+	opt.name Option_Name,
+       ppf.last_name last_name,
+       ppf.first_name first_name,
+       decode(pbn.organization_id, null, ppf.first_name||
+       ' '||ppf.last_name || ' ' || ppf.suffix,
+              orgtl.name)    Beneficiary,
+       nvl(ppf.full_name, orgtl.name) beneficiary_full_name, 
+       ppf.national_identifier          Ssn,
+       nvl(HR_GENERAL.DECODE_LOOKUP('CONTACT',pcr.contact_type),
+           decode(pbn.organization_id, null,
+           HR_GENERAL.DECODE_LOOKUP('BEN_EXT_RLSHP','SLF'),
+           HR_GENERAL.DECODE_LOOKUP('BEN_EXT_RLSHP','TP')))           Relation,       sum(decode(pbn.prmry_cntngnt_cd,'PRIMY',pbn.pct_dsgd_num,0))   Primary_Bnf,       sum(decode(pbn.prmry_cntngnt_cd,'CNTNGNT',pbn.pct_dsgd_num,0)) Contingent_Bnf,
+       pln.bnf_cntngt_bnfs_alwd_flag     Contingent_Allowed_Flag,
+       pcr.contact_type      contact_type,
+       ppf.date_of_birth    date_of_birth,
+       pen.ptip_ordr_num     ptip_ordr_num,
+       pen.plip_ordr_num     plip_ordr_num,
+       pen.pl_ordr_num       pl_ordr_num,
+       pen.oipl_ordr_num     oipl_ordr_num,
+       pen.bnft_ordr_num     bnft_ordr_num
+from per_all_people_f          ppf,
+     per_contact_relationships pcr,
+     ben_prtt_enrt_rslt_f      pen,
+     ben_pl_bnf_f              pbn,
+     ben_pl_typ_f              plt,
+     ben_pl_f                  pln,
+     hr_all_organization_units org,
+     hr_all_organization_units_tl orgtl,
+     ben_opt_f opt,
+     ben_oipl_f oipl
+where pen.pl_id           = pln.pl_id
+and pen.person_id = :1
+and pen.pgm_id    = :2
+and pln.bnf_dsgn_cd is not null
+and pen.oipl_id = oipl.oipl_id(+) 
+and oipl.opt_id = opt.opt_id(+) 
+and decode (opt.opt_id, null, 'N' , opt.invk_wv_opt_flag ) = 'N'
+and pln.invk_dcln_prtn_pl_flag = 'N'
+and pen.prtt_enrt_rslt_id = pbn.prtt_enrt_rslt_id
+and exists (select null from ben_per_in_ler pil
+            where pil.per_in_ler_id = pbn.per_in_ler_id
+			and pil.per_in_ler_stat_cd not in ('VOIDD','BCKDT'))
+and pen.prtt_enrt_rslt_stat_cd IS NULL
+and pen.enrt_cvg_thru_dt = to_date('4712/12/31', 'rrrr/mm/dd')
+and pen.pl_typ_id        = plt.pl_typ_id
+and pcr.personal_flag(+) = 'Y'
+and pcr.person_id(+)     = :3
+and pbn.bnf_person_id    = pcr.contact_person_id(+)
+and pbn.bnf_person_id    = ppf.person_id(+)
+and pbn.organization_id  = org.organization_id(+)
+and org.organization_id = orgtl.organization_id(+)
+and orgtl.language(+) = userenv('LANG')
+and to_date(:4 ,'rrrr/mm/dd') between pen.effective_start_date
+                and pen.effective_end_date
+and to_date(:5 ,'rrrr/mm/dd') between pln.effective_start_date
+                and pln.effective_end_date
+and to_date(:6 ,'rrrr/mm/dd') between plt.effective_start_date
+                and plt.effective_end_date
+and to_date(:7 ,'rrrr/mm/dd') between pbn.effective_start_date
+                and pbn.effective_end_date 
+/* Bug 4480030
+and to_date(:8 ,'rrrr/mm/dd') between 
+    nvl(pcr.date_start, to_date(:9 ,'rrrr/mm/dd')) and
+    nvl(pcr.date_end, to_date(:10 ,'rrrr/mm/dd')) */
+and to_date(:8 ,'rrrr/mm/dd') between
+    nvl(ppf.effective_start_date,to_date(:9 ,'rrrr/mm/dd')) and
+    nvl(ppf.effective_end_date,to_date(:10 ,'rrrr/mm/dd'))
+and to_date(:11 ,'rrrr/mm/dd') between 
+    nvl(org.date_from, to_date(:12 ,'rrrr/mm/dd')) and
+    nvl(org.date_to, to_date(:13 ,'rrrr/mm/dd'))
+and to_date(:14, 'rrrr/mm/dd') between 
+    oipl.effective_start_date (+) and  
+    oipl.effective_end_date (+) 
+and to_date(:15 , 'rrrr/mm/dd') between 
+    opt.effective_start_date (+) and  
+    opt.effective_end_date (+)	               
+and (pcr.contact_relationship_id is null or
+     (pcr.contact_relationship_id is not null and
+      (to_date(:16 ,'rrrr/mm/dd') between
+       nvl(pcr.date_start,to_date(:17 ,'rrrr/mm/dd')) and
+       nvl(pcr.date_end,to_date(:18 ,'rrrr/mm/dd'))) or
+      ((pcr.date_start = (select max(pcr2.date_start)
+                          from per_contact_relationships pcr2
+                          where pcr2.contact_person_id = pcr.contact_person_id
+                          and pcr2.person_id = pcr.person_id
+                          and pcr2.personal_flag = 'Y')) and
+        not exists (select null
+                    from PER_CONTACT_RELATIONSHIPS pcr3
+                    where pcr3.contact_person_id = pcr.contact_person_id
+                    and pcr3.person_id = pcr.person_id
+                    and pcr3.personal_flag = 'Y'
+                    and to_date(:19 ,'rrrr/mm/dd') between
+                    nvl(pcr3.date_start,to_date(:20 ,'rrrr/mm/dd'))
+                    and nvl(pcr3.date_end,to_date(:21 ,'rrrr/mm/dd'))))
+))
+group by plt.name,
+         pln.name,
+	 opt.name,
+         ppf.suffix,
+         ppf.first_name,
+         ppf.last_name,
+         ppf.full_name,
+         pbn.organization_id,
+         orgtl.name,
+         ppf.national_identifier,
+         pcr.contact_type,
+         ppf.date_of_birth,
+         pln.bnf_cntngt_bnfs_alwd_flag,
+         pen.ptip_ordr_num,
+         pen.plip_ordr_num,
+         pen.pl_ordr_num,
+         pen.oipl_ordr_num,
+         pen.bnft_ordr_num
+)order by ptip_ordr_num,
+          plip_ordr_num,
+          pl_ordr_num,
+          oipl_ordr_num,
+          bnft_ordr_num,
+          Plan_Name,
+          decode(contact_type,'S',1,'D',1,'A',2,
+                                 'C',2,'O',2,'T',2,'P',3,4),
+          date_of_birth,
+          last_name,
+          first_name,
+          Beneficiary
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PlanName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="483"
+      Type="java.lang.String"
+      AliasName="PLAN_NAME"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OptionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="483"
+      Type="java.lang.String"
+      AliasName="OPTION_NAME"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Beneficiary"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="332"
+      Type="java.lang.String"
+      AliasName="BENEFICIARY"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ssn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SSN"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Relation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="RELATION"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryBnf"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PRIMARY_BNF"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContingentBnf"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONTINGENT_BNF"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContingentAllowedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CONTINGENT_ALLOWED_FLAG"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PtipOrdrNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PTIP_ORDR_NUM"
+      ColumnType="$none$"
+      Expression="PTIP_ORDR_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlipOrdrNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLIP_ORDR_NUM"
+      ColumnType="$none$"
+      Expression="PLIP_ORDR_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlOrdrNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PL_ORDR_NUM"
+      ColumnType="$none$"
+      Expression="PL_ORDR_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OiplOrdrNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OIPL_ORDR_NUM"
+      ColumnType="$none$"
+      Expression="OIPL_ORDR_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BnftOrdrNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BNFT_ORDR_NUM"
+      ColumnType="$none$"
+      Expression="BNFT_ORDR_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BeneficiaryFullName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="BENEFICIARY_FULL_NAME"
+      ColumnType="$none$"
+      Expression="BENEFICIARY_FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,458 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ORKhrAssetSumryExpVO.xml 120.9.12010000.2 2008/10/01 19:06:03 smereddy ship $ -->
+
+<ViewObject
+   Name="ORKhrAssetSumryExpVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.origination.contracts.server.ORKhrAssetSumryExpVORowImpl"
+   ComponentClass="oracle.apps.okl.origination.contracts.server.ORKhrAssetSumryExpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT decode(kle_fin.refinance_amount,null,'AstNumber','REAstNumber') REAssetNumber,
+  clt_fin.name asset_number,
+  clt_fin.item_description description,
+  cim_ml.number_of_items current_units,
+okl_Accounting_util.format_amount(kle_fin.oec,cle_fin.currency_code) oec,
+  pv.vendor_name vendor_name,
+  pv.vendor_id,
+  kle_fin.residual_value residual_value,
+  cle_fin.start_date start_date,
+  cle_fin.end_date end_date,
+  cle_fin.date_terminated date_terminated,
+  sts.meaning sts_code,
+  cle_fin.sts_code cle_fin_sts_code,
+  cle_fin.id parent_line_id,
+  cle_fin.dnz_chr_id dnz_chr_id,
+  cle_fin.sts_code asset_status_code,
+  okl_Accounting_util.format_amount((kle_fin.oec - (select nvl(sum(nvl(sub_kle.subsidy_override_amount,nvl(sub_kle.amount,0))),0)
+    from   okl_subsidies_b    subb,
+           okl_k_lines        sub_kle,
+           okc_k_lines_b      sub_cle
+    where  subb.id                     = sub_kle.subsidy_id
+    and    subb.accounting_method_code = 'NET'
+    and    sub_kle.id                  = sub_cle.id
+    and    sub_cle.cle_id              = cle_fin.id
+    and    sub_cle.dnz_chr_id          = cle_fin.dnz_chr_id
+    and    sub_cle.lse_id              = 70
+    )),cle_fin.currency_code) Subsidized_cost,
+    nvl(case 
+        when sts.ste_code in ('BOOKED', 'TERMINATED', 'AMENDED', 'EXPIRED', 'ACTIVE')
+        then ( select 'Y' 
+               from csi_item_instances cii,
+                    okc_k_items        cim_ib,
+                    okc_k_lines_b      cleb_ib,
+                    okc_k_lines_b      cleb_inst
+               where cleb_inst.cle_id = cle_fin.id
+               and   cim_ib.dnz_chr_id = cleb_ib.dnz_chr_id
+               and   cim_ib.cle_id     = cleb_ib.id
+               and   cleb_ib.lse_id    = 45
+               and   cleb_ib.dnz_chr_id = cleb_inst.dnz_chr_id
+               and   cleb_ib.cle_id     = cleb_inst.id
+               and   cleb_inst.lse_id   = 43
+               and   cleb_inst.dnz_chr_id =  cle_fin.dnz_chr_id
+               and   cim_ib.jtot_object1_code = 'OKX_IB_ITEM'
+               and   cim_ib.object1_id1 = cii.instance_id
+               and   cim_ib.object1_id2 = '#'
+               and   cleb_inst.cle_id = cle_fin.id
+               and   cleb_inst.dnz_chr_id = cle_fin.dnz_chr_id
+               and   cleb_ib.sts_code <> 'CANCELLED'
+               and   cii.serial_number is not null
+               and   rownum <2 )
+        else ( select 'Y'
+               from okl_txl_itm_insts tii,
+                    okc_k_lines_b cleb_ib,
+                    okc_k_lines_b cleb_inst
+               where cleb_inst.cle_id = cle_fin.id
+               and   tii.kle_id  = cleb_ib.id
+               and   cleb_ib.cle_id = cleb_inst.id
+               and   cleb_ib.lse_id = 45
+               and   cleb_ib.dnz_chr_id = cleb_inst.dnz_chr_id
+               and   cleb_inst.lse_id = 43
+               and   cleb_inst.dnz_chr_id = cle_fin.dnz_chr_id
+               and   cleb_ib.sts_code <> 'CANCELLED'
+               and   tii.serial_number is not null
+               and   rownum < 2 )
+        end,'N') serialized,
+  cle_fa.id fa_cle_id,
+  cle_ml.id model_cle_id,
+  DECODE(cle_fin.orig_system_id1, null, 'NoOrigSystemId', 'OrigSystemIdExists') Orig_System_Id_Exists
+  ,cim_fa.object1_id1 asset_id,decode(cim_fa.object1_id1,null,'FIXED_ASSET_DISABLED','FIXED_ASSET_ENABLED') fixed_asset_value,cle_fa.cle_id cle_id
+FROM
+  po_vendors pv,
+  okc_k_party_roles_b cpl_ml,
+  okc_k_items cim_ml,
+  okc_k_lines_b cle_ml,
+  okl_k_lines kle_fin,
+  okc_k_lines_tl clt_fin,
+  okc_k_lines_b cle_fin,
+  okc_k_lines_b cle_fa,
+  okc_statuses_v sts
+  ,okc_k_items cim_fa
+WHERE clt_fin.id = cle_fin.id
+ AND clt_fin.LANGUAGE = userenv('LANG')
+ AND cle_fin.lse_id = 33
+ AND kle_fin.id = cle_fin.id
+ AND cle_fa.cle_id = cle_fin.id
+ AND cle_fa.dnz_chr_id = cle_fin.dnz_chr_id
+ AND cle_fa.lse_id = 42
+ AND cle_ml.cle_id = cle_fin.id
+ AND cle_ml.dnz_chr_id = cle_fin.dnz_chr_id
+ AND cle_ml.lse_id = 34
+ AND cim_ml.cle_id = cle_ml.id
+ AND cim_ml.dnz_chr_id = cle_ml.dnz_chr_id
+ AND cpl_ml.cle_id(+) = cle_ml.id
+ AND cpl_ml.dnz_chr_id(+) = cle_ml.dnz_chr_id
+ AND cpl_ml.chr_id IS NULL
+ AND cpl_ml.object1_id1 = pv.vendor_id(+)
+ AND cpl_ml.object1_id2(+) = '#'
+ AND cpl_ml.jtot_object1_code(+) = 'OKX_VENDOR'
+ AND cpl_ml.rle_code(+) = 'OKL_VENDOR'
+ AND cle_fin.sts_code = sts.code 
+ AND cim_fa.cle_id = cle_fa.id
+ AND cim_fa.dnz_chr_id = cle_fa.dnz_chr_id
+ AND cim_fa.jtot_object1_code = 'OKX_ASSET'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Reassetnumber"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASSETNUMBER"
+      Expression="REASSETNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetNumber"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_NUMBER"
+      Expression="ASSET_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="1995"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1995" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentUnits"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CURRENT_UNITS"
+      Expression="CURRENT_UNITS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Oec"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OEC"
+      Expression="OEC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NAME"
+      Expression="VENDOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResidualValue"
+      IsPersistent="false"
+      Precision="20"
+      Scale="4"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RESIDUAL_VALUE"
+      Expression="RESIDUAL_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateTerminated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_TERMINATED"
+      Expression="DATE_TERMINATED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StsCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STS_CODE"
+      Expression="STS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CleFinStsCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CLE_FIN_STS_CODE"
+      Expression="CLE_FIN_STS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_LINE_ID"
+      Expression="PARENT_LINE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DnzChrId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DNZ_CHR_ID"
+      Expression="DNZ_CHR_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetStatusCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_STATUS_CODE"
+      Expression="ASSET_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubsidizedCost"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBSIDIZED_COST"
+      Expression="SUBSIDIZED_COST"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Serialized"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERIALIZED"
+      Expression="SERIALIZED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FaCleId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FA_CLE_ID"
+      Expression="FA_CLE_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ModelCleId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MODEL_CLE_ID"
+      Expression="MODEL_CLE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemIdExists"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_SYSTEM_ID_EXISTS"
+      Expression="ORIG_SYSTEM_ID_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetId"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_ID"
+      Expression="ASSET_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FixedAssetValue"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIXED_ASSET_VALUE"
+      Expression="FIXED_ASSET_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CLE_ID"
+      Expression="CLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateChoice"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ParentLineId" />
+   </AttrArray>
+</ViewObject>

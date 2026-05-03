@@ -1,0 +1,589 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InvPoLineVO.xml 120.10.12010000.3 2008/08/20 09:25:01 ppodhiya ship $ -->
+
+<ViewObject
+   Name="InvPoLineVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVORowImpl"
+   ComponentClass="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="20"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT ApInvoiceLinesAllEO.INVOICE_ID, 
+       ApInvoiceLinesAllEO.LINE_NUMBER, 
+       ApInvoiceLinesAllEO.AMOUNT, 
+       ApInvoiceLinesAllEO.QUANTITY_INVOICED, 
+       ApInvoiceLinesAllEO.UNIT_MEAS_LOOKUP_CODE AS Uom, 
+       ApInvoiceLinesAllEO.UNIT_PRICE, 
+       ApInvoiceLinesAllEO.PO_LINE_LOCATION_ID AS LINE_LOCATION_ID, 
+       ApInvoiceLinesAllEO.LAST_UPDATED_BY, 
+       ApInvoiceLinesAllEO.DISPUTABLE_FLAG, 
+       ApInvoiceLinesAllEO.LINE_TYPE_LOOKUP_CODE,
+       pl.vendor_product_num supplier_item_number, 
+       pl.item_description description,        
+       pl.matching_basis  matching_basis, 
+       ph.segment1  po_number, 
+       decode(sign(pll.quantity_billed - pll.quantity),1,(pll.quantity_billed - pll.quantity),null) quantity_overbilled, 
+        (pll.quantity - pll.quantity_received) quantity_not_received, 
+        (ApInvoiceLinesAllEO.unit_price - pl.unit_price) unit_price_variance,  
+        decode(sign(pll.amount_billed - pll.amount),1,(pll.amount_billed - pll.amount),null)  amount_overbilled, 
+        decode(ApInvoiceLinesAllEO.po_line_location_id, null, 'N', 'Y')  po_matched, 
+        null status, 
+        'N'  action_column_read_only,
+        decode(:0, 'HOLDNEGOTIABLE',
+                    decode(pl.matching_basis, 'QUANTITY',
+                                decode(holds.line_location_id, ApInvoiceLinesAllEO.po_line_location_id,
+                                            decode(nvl(holds.rcv_TRANSACTION_ID,-99),  nvl(ApInvoiceLinesAllEO.RCV_TRANSACTION_ID,-99), 0, 1),
+                                            1),
+                                 1),
+                     1) qty_base_read_only,
+        decode(:1, 'HOLDNEGOTIABLE',
+                    decode(pl.matching_basis, 'AMOUNT',
+                                decode(holds.line_location_id, ApInvoiceLinesAllEO.po_line_location_id,
+                                            decode(nvl(holds.rcv_TRANSACTION_ID,-99),  nvl(ApInvoiceLinesAllEO.RCV_TRANSACTION_ID,-99), 0, 1),
+                                            1),
+                                 1),
+                     1) amount_base_read_only,
+        pll.shipment_num shipment_number,
+        pl.line_num po_line_number,
+        alc.displayed_field invoice_line_type,
+        'X' Isinternal,
+        ApInvoiceLinesAllEO.AMOUNT AS ORIGINAL_AMOUNT, 
+       ApInvoiceLinesAllEO.QUANTITY_INVOICED AS ORIGINAL_QUANTITY_INVOICED, 
+       ApInvoiceLinesAllEO.UNIT_PRICE AS ORIGINAL_UNIT_PRICE ,
+       ApInvoiceLinesAllEO.PO_DISTRIBUTION_ID PO_DISTRIBUTION_ID
+FROM AP_INVOICE_LINES_ALL ApInvoiceLinesAllEO,
+     po_line_locations_all pll, 
+     po_lines_all pl, 
+     po_headers_all ph,
+     ap_holds_all holds,
+     ap_lookup_codes alc,
+     rcv_transactions rcv,
+     ap_invoices_all ai
+where holds.hold_id = :2
+and ApInvoiceLinesAllEO.invoice_id = holds.invoice_id
+and ai.invoice_id = ApInvoiceLinesAllEO.invoice_id
+and ai.cancelled_date is null
+and nvl(ApInvoiceLinesAllEO.discarded_flag, 'N') <> 'Y'
+and ApInvoiceLinesAllEO.line_type_lookup_code = alc.lookup_code
+and alc.lookup_type  = 'INVOICE LINE TYPE'
+and holds.release_lookup_code is null
+and ApInvoiceLinesAllEO.po_line_location_id = pll.line_location_id(+)
+and pll.po_line_id  = pl.po_line_id(+)
+and pl.po_header_id = ph.po_header_id(+)
+and ApInvoiceLinesAllEO.RCV_TRANSACTION_ID = rcv.TRANSACTION_ID(+)
+and (1=:3 or (ApInvoiceLinesAllEO.po_line_location_id = holds.line_location_id
+              and nvl(ApInvoiceLinesAllEO.RCV_TRANSACTION_ID,-99) = nvl(holds.rcv_TRANSACTION_ID,-99)))
+and 1=:4
+union
+SELECT ApInvoiceLinesAllEO.INVOICE_ID, 
+       ApInvoiceLinesAllEO.LINE_NUMBER, 
+       ApInvoiceLinesAllEO.AMOUNT, 
+       ApInvoiceLinesAllEO.QUANTITY_INVOICED, 
+       ApInvoiceLinesAllEO.UNIT_MEAS_LOOKUP_CODE AS Uom, 
+       ApInvoiceLinesAllEO.UNIT_PRICE, 
+       ApInvoiceLinesAllEO.PO_LINE_LOCATION_ID AS LINE_LOCATION_ID, 
+       ApInvoiceLinesAllEO.LAST_UPDATED_BY, 
+       ApInvoiceLinesAllEO.DISPUTABLE_FLAG, 
+       ApInvoiceLinesAllEO.LINE_TYPE_LOOKUP_CODE,
+       pl.vendor_product_num supplier_item_number, 
+       pl.item_description description,        
+       pl.matching_basis  matching_basis, 
+       ph.segment1  po_number, 
+       decode(sign(pll.quantity_billed - pll.quantity),1,(pll.quantity_billed - pll.quantity),null) quantity_overbilled, 
+        (pll.quantity - pll.quantity_received) quantity_not_received, 
+        (ApInvoiceLinesAllEO.unit_price - pl.unit_price) unit_price_variance,  
+        decode(sign(pll.amount_billed - pll.amount),1,(pll.amount_billed - pll.amount),null)  amount_overbilled, 
+        decode(ApInvoiceLinesAllEO.po_line_location_id, null, 'N', 'Y')  po_matched, 
+        null status, 
+        'N'  action_column_read_only,
+        decode(ApInvoiceLinesAllEO.line_type_lookup_code, 'ITEM', decode(ApInvoiceLinesAllEO.po_line_location_id,null,0), 1) qty_base_read_only, 
+        decode(ApInvoiceLinesAllEO.line_type_lookup_code, 'ITEM', decode(ApInvoiceLinesAllEO.po_line_location_id,null,0), 1) amount_base_read_only,
+        pll.shipment_num shipment_number,
+        pl.line_num po_line_number,
+        alc.displayed_field invoice_line_type,
+        :5 Isinternal, /*this is the only place this needs to be set b/c this context only has an action poplist*/
+        ApInvoiceLinesAllEO.AMOUNT AS ORIGINAL_AMOUNT, 
+        ApInvoiceLinesAllEO.QUANTITY_INVOICED AS ORIGINAL_QUANTITY_INVOICED, 
+        ApInvoiceLinesAllEO.UNIT_PRICE AS ORIGINAL_UNIT_PRICE ,
+        ApInvoiceLinesAllEO.PO_DISTRIBUTION_ID PO_DISTRIBUTION_ID
+FROM AP_INVOICE_LINES_ALL ApInvoiceLinesAllEO,
+     po_line_locations_all pll, 
+     po_lines_all pl, 
+     po_headers_all ph,
+     ap_lookup_codes alc,
+     ap_apinv_approvers aprv,
+     ap_invoices_all ai
+where aprv.invoice_id = :6
+and aprv.child_process_item_type = :7
+and aprv.child_process_item_key = :8
+and aprv.invoice_id = ApInvoiceLinesAllEO.invoice_id
+and ai.invoice_id = ApInvoiceLinesAllEO.invoice_id
+and ai.cancelled_date is null
+and nvl(ApInvoiceLinesAllEO.discarded_flag, 'N') <> 'Y'
+and aprv.line_number = ApInvoiceLinesAllEO.line_number
+and ApInvoiceLinesAllEO.line_type_lookup_code = alc.lookup_code
+and alc.lookup_type  = 'INVOICE LINE TYPE'
+and ApInvoiceLinesAllEO.po_line_location_id = pll.line_location_id(+)
+and pll.po_line_id  = pl.po_line_id(+)
+and pl.po_header_id = ph.po_header_id(+)
+and (aprv.approval_status = 'NEGOTIATE' or 1 = :9)
+and 1 = :10
+union
+SELECT ApInvoiceLinesAllEO.INVOICE_ID, 
+       ApInvoiceLinesAllEO.LINE_NUMBER, 
+       ApInvoiceLinesAllEO.AMOUNT, 
+       ApInvoiceLinesAllEO.QUANTITY_INVOICED, 
+       ApInvoiceLinesAllEO.UNIT_MEAS_LOOKUP_CODE AS Uom, 
+       ApInvoiceLinesAllEO.UNIT_PRICE, 
+       ApInvoiceLinesAllEO.PO_LINE_LOCATION_ID AS LINE_LOCATION_ID, 
+       ApInvoiceLinesAllEO.LAST_UPDATED_BY, 
+       ApInvoiceLinesAllEO.DISPUTABLE_FLAG, 
+       ApInvoiceLinesAllEO.LINE_TYPE_LOOKUP_CODE,
+       pl.vendor_product_num supplier_item_number, 
+       pl.item_description description,        
+       pl.matching_basis  matching_basis, 
+       ph.segment1  po_number, 
+       decode(sign(pll.quantity_billed - pll.quantity),1,(pll.quantity_billed - pll.quantity),null) quantity_overbilled, 
+        (pll.quantity - pll.quantity_received) quantity_not_received, 
+        (ApInvoiceLinesAllEO.unit_price - pl.unit_price) unit_price_variance,  
+        decode(sign(pll.amount_billed - pll.amount),1,(pll.amount_billed - pll.amount),null)  amount_overbilled, 
+        decode(ApInvoiceLinesAllEO.po_line_location_id, null, 'N', 'Y')  po_matched, 
+        null status, 
+        'N'  action_column_read_only,
+        decode(ApInvoiceLinesAllEO.line_type_lookup_code, 'ITEM', 
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1), 'FREIGHT',
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1), 'MISCELLANEOUS',
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1),1) qty_base_read_only,
+        decode(ApInvoiceLinesAllEO.line_type_lookup_code, 'ITEM', 
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1), 'FREIGHT',
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1), 'MISCELLANEOUS',
+          decode(ApInvoiceLinesAllEO.po_line_location_id,null,0,1),1) amount_base_read_only,
+        pll.shipment_num shipment_number,
+        pl.line_num po_line_number,
+        alc.displayed_field invoice_line_type,
+        'X' Isinternal,
+        ApInvoiceLinesAllEO.AMOUNT AS ORIGINAL_AMOUNT, 
+        ApInvoiceLinesAllEO.QUANTITY_INVOICED AS ORIGINAL_QUANTITY_INVOICED, 
+        ApInvoiceLinesAllEO.UNIT_PRICE AS ORIGINAL_UNIT_PRICE,
+        ApInvoiceLinesAllEO.PO_DISTRIBUTION_ID PO_DISTRIBUTION_ID 
+FROM AP_INVOICE_LINES_ALL ApInvoiceLinesAllEO,
+     po_line_locations_all pll, 
+     po_lines_all pl, 
+     po_headers_all ph,
+     ap_lookup_codes alc     
+where ApInvoiceLinesAllEO.invoice_id = :11
+and nvl(ApInvoiceLinesAllEO.discarded_flag, 'N') <> 'Y'
+and ApInvoiceLinesAllEO.line_type_lookup_code = alc.lookup_code
+and alc.lookup_type  = 'INVOICE LINE TYPE'
+and ApInvoiceLinesAllEO.po_line_location_id = pll.line_location_id(+)
+and pll.po_line_id  = pl.po_line_id(+)
+and pl.po_header_id = ph.po_header_id(+)
+and 1 = :12
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="ApInvoiceLinesAllEO"
+      Entity="oracle.apps.ap.schema.server.ApInvoiceLinesAllEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="true" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="InvoiceId"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      EntityAttrName="InvoiceId"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="INVOICE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsNotNull="true"
+      EntityAttrName="LineNumber"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="LINE_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      EntityAttrName="Amount"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityInvoiced"
+      EntityAttrName="QuantityInvoiced"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="QUANTITY_INVOICED" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      Precision="25"
+      EntityAttrName="UnitMeasLookupCode"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="Uom" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitPrice"
+      EntityAttrName="UnitPrice"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="UNIT_PRICE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineLocationId"
+      EntityAttrName="PoLineLocationId"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="LINE_LOCATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisputableFlag"
+      Precision="1"
+      EntityAttrName="DisputableFlag"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="DISPUTABLE_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineTypeLookupCode"
+      IsNotNull="true"
+      Precision="25"
+      EntityAttrName="LineTypeLookupCode"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="LINE_TYPE_LOOKUP_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierItemNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_ITEM_NUMBER"
+      Expression="SUPPLIER_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchingBasis"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCHING_BASIS"
+      Expression="MATCHING_BASIS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoNumber"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PO_NUMBER"
+      Expression="PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityOverbilled"
+      IsPersistent="false"
+      Precision="20"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QUANTITY_OVERBILLED"
+      Expression="QUANTITY_OVERBILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityNotReceived"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QUANTITY_NOT_RECEIVED"
+      Expression="QUANTITY_NOT_RECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitPriceVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="UNIT_PRICE_VARIANCE"
+      Expression="UNIT_PRICE_VARIANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountOverbilled"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_OVERBILLED"
+      Expression="AMOUNT_OVERBILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoMatched"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PO_MATCHED"
+      Expression="PO_MATCHED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Action"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comment"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionColumnReadOnly"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_COLUMN_READ_ONLY"
+      Expression="ACTION_COLUMN_READ_ONLY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QtyBaseReadOnly"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="QtyBaseReadOnly"
+      Expression="QtyBaseReadOnly"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountBaseReadOnly"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="AmountBaseReadOnly"
+      Expression="AmountBaseReadOnly"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="ShipmentNumber"
+      Expression="ShipmentNumber"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="PoLineNumber"
+      Expression="PoLineNumber"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceLineType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InvoiceLineType"
+      Expression="InvoiceLineType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityChangedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceChangedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountChangedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Isinternal"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Isinternal"
+      Expression="Isinternal"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OriginalAmount"
+      Expression="OriginalAmount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalQuantityInvoiced"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OriginalQuantityInvoiced"
+      Expression="OriginalQuantityInvoiced"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalUnitPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OriginalUnitPrice"
+      Expression="OriginalUnitPrice"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoDistributionId"
+      EntityAttrName="PoDistributionId"
+      EntityUsage="ApInvoiceLinesAllEO"
+      AliasName="PoDistributionId" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="PoDetailVO"
+      ViewLink="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOToPoDetailVOVL"
+      Type="oracle.jbo.Row"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="AccountingVO"
+      ViewLink="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOToAccountingVOVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ApNegotiationHistVO"
+      ViewLink="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOToApNegotiationHistVOVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ApInvAprvlHistVO"
+      ViewLink="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOToApInvAprvlHistVO"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ApInvDistAllVO"
+      ViewLink="oracle.apps.ap.invoice.request.negotiation.server.InvPoLineVOToApInvDistAllVOVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

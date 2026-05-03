@@ -1,0 +1,407 @@
+<?xml version='1.0' encoding='ISO-8859-1' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AbsenceSummaryVO.xml 120.12.12010000.6 2010/03/23 09:40:59 ckondapi ship $ -->
+
+<ViewObject
+   Name="AbsenceSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.absence.server.AbsenceSummaryVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.absence.server.AbsenceSummaryVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  NVL(paa.date_start,paa.date_projected_start) start_date 
+        ,NVL(paa.date_end,paa.date_projected_end) end_date 
+       ,paattl.name absence_type 
+       ,paat.absence_attendance_type_id absence_attendance_type_id 
+       ,fcl.meaning  absence_category 
+       ,paat.absence_category  absence_category_code
+       ,paa.absence_hours
+       ,(SELECT meaning from hr_lookups where 'A' = lookup_code(+) and 'LEAVE_STATUS' = lookup_type(+)) 
+       approval_status 
+       , 'A' approval_status_code 
+       ,decode(paa.date_start,null,
+                                   (SELECT meaning from fnd_lookup_values 
+                                    where lookup_type ='ABSENCE_STATUS' and lookup_code ='PLANNED'
+ and language = userenv('LANG')),
+                                   (SELECT meaning from fnd_lookup_values 
+                                    where lookup_type ='ABSENCE_STATUS' and lookup_code ='CONFIRMED'
+and language = userenv('LANG'))) 
+        absence_status
+       , decode(paa.date_start,null,'PLANNED','CONFIRMED') absence_status_code 
+       ,(nvl((SELECT 'Y'
+     from fnd_attached_documents
+     where entity_name='PER_ABSENCE_ATTENDANCES'
+     and pk1_value = to_char(paa.absence_attendance_id) and rownum = 1),'N')) supporting_documents
+
+       ,decode (
+        paa.date_start,null,
+        decode(paa.date_projected_start, null, 'HrCancelDisabled', 'HrCancelEnabled'),
+        
+        decode(
+               sign(trunc(paa.date_start)-trunc(sysdate)),1,'HrCancelEnabled',
+                                                                              decode(paa.date_end,null,'HrCancelEnabled','HrCancelDisabled')
+              )
+       )
+        cancel_icon
+
+       ,decode(paa.date_end,NULL, 
+          decode(paa.date_start,Null, 'HrConfirmEnabled','HrConfirmDisabled'), 'HrConfirmDisabled' ) 
+         confirm_icon        
+       ,decode ( paa.date_start,null,
+          'HrUpdateEnabled',
+           decode(sign(nvl(paa.date_end,sysdate+1)-sysdate),1,'HrUpdateEnabled','HrUpdateDisabled'))
+         update_icon                 
+       ,NULL 
+         details_icon 
+       ,paa.absence_attendance_id
+       ,null transaction_id
+      ,to_char(paa.absence_attendance_id) supportingDocKey
+      ,paa.absence_days
+,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',p.global_name,p.local_name) full_name
+FROM per_absence_attendances paa 
+     ,per_absence_attendance_types paat
+     ,per_abs_attendance_types_tl paattl
+     ,hr_lookups fcl
+     , per_all_people_f p
+WHERE paa.person_id = :1
+and (nvl(start_date,nvl(date_projected_start, nvl(date_notification,sysdate)))
+    between p.effective_start_date and p.effective_end_date)
+      and paa.person_id = p.person_id
+      and paa.business_group_id+0 = :2
+      and paa.absence_attendance_type_id = paat.absence_attendance_type_id 
+      and paat.absence_attendance_type_id = paattl.absence_attendance_type_id
+      and paattl.language = userenv('LANG')
+      and fcl.lookup_type(+) = 'ABSENCE_CATEGORY'
+      and paat.absence_category = fcl.lookup_code(+) 
+      and ((hr_api.return_legislation_code(paat.business_group_id) = 'GB'
+         and nvl(paat.absence_category,'#')  not in
+('M','GB_PAT_ADO','GB_PAT_BIRTH','GB_ADO'))
+         or
+        (hr_api.return_legislation_code(paat.business_group_id) <> 'GB'
+         and nvl(paat.absence_category,'#') not in
+('GB_PAT_ADO','GB_PAT_BIRTH','GB_ADO')))
+      and not exists 
+      ( select 'e' 
+        from hr_api_transactions t
+         WHERE 
+        t.selected_person_id = paa.person_id 
+        and t.CREATOR_PERSON_ID  = nvl(:3,t.CREATOR_PERSON_ID)
+        and t.transaction_ref_table='PER_ABSENCE_ATTENDANCES'
+         and t.transaction_ref_id = paa.absence_attendance_id
+         and not(hr_absutil_ss.getabsencetype(t.transaction_id,    NULL) IS NULL
+         and t.status = 'W') 
+         and t.status not in ('D','E','AC')
+      )
+
+union all
+
+select hr_absutil_ss.getStartDate(hat.transaction_id,null) start_date
+       ,hr_absutil_ss.getEndDate(hat.transaction_id,null) end_date
+       ,hr_absutil_ss.getAbsenceType(hat.transaction_id,null) absence_type 
+       , to_number(hats.Information5) absence_attendance_type_id 
+      ,hr_absutil_ss.getAbsenceCategory(hat.transaction_id,null)  absence_category 
+      , hats.Information6 absence_category_code
+       ,hr_absutil_ss.getAbsenceHoursDuration(hat.transaction_id,null)  absence_hours
+       ,hr_absutil_ss.getApprovalStatus(hat.transaction_id,null) approval_status
+       ,hr_absutil_ss.getApprovalStatusCode(hat.transaction_id,null) approval_status_code
+       ,hr_absutil_ss.getAbsenceStatus(hat.transaction_id,null) absence_status
+       , hats.Information9 absence_status_code 
+       ,hr_absutil_ss.hasSupportingDocuments(hat.transaction_id,hat.TRANSACTION_REF_ID) supporting_documents
+       ,hr_absutil_ss.isCancelAllowed(hat.transaction_id,null,hat.status) cancel_icon
+       ,hr_absutil_ss.isConfirmAllowed(hat.transaction_id,null) confirm_icon
+     ,hr_absutil_ss.isUpdateAllowed(hat.transaction_id,null,hat.status) update_icon
+       ,null  details_icon 
+      ,hat.TRANSACTION_REF_ID absence_attendance_id
+       ,hat.transaction_id transaction_id         
+       ,to_char(hat.TRANSACTION_REF_ID||'_'||hat.transaction_id) supportingDocKey 
+      ,hr_absutil_ss.getAbsenceDaysDuration(hat.transaction_id,null)  absence_days
+,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',p.global_name,p.local_name) full_name              
+from hr_api_transactions hat
+     ,hr_api_transaction_steps hats
+     ,per_all_people_f p
+where hat.TRANSACTION_REF_TABLE='PER_ABSENCE_ATTENDANCES'
+and hat.TRANSACTION_GROUP='ABSENCE_MGMT'
+and hat.TRANSACTION_IDENTIFIER='ABSENCES'
+and hat.TRANSACTION_REF_ID is not null
+and hat.SELECTED_PERSON_ID =:4
+and hat.CREATOR_PERSON_ID  = nvl(:5,hat.CREATOR_PERSON_ID)
+and (nvl(start_date,sysdate)
+    between p.effective_start_date and p.effective_end_date)
+      and hat.SELECTED_PERSON_ID = p.person_id
+and hat.transaction_id=hats.transaction_id(+)
+and hat.status not in ('D','E','AC')
+and not (hr_absutil_ss.getabsencetype(hat.transaction_id,null) is null and hat.status='W')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_TYPE"
+      Expression="ABSENCE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceAttendanceTypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_ATTENDANCE_TYPE_ID"
+      Expression="ABSENCE_ATTENDANCE_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceCategory"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_CATEGORY"
+      Expression="ABSENCE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceCategoryCode"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_CATEGORY_CODE"
+      Expression="ABSENCE_CATEGORY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceHours"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_HOURS"
+      Expression="ABSENCE_HOURS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVAL_STATUS"
+      Expression="APPROVAL_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalStatusCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVAL_STATUS_CODE"
+      Expression="APPROVAL_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_STATUS"
+      Expression="ABSENCE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceStatusCode"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_STATUS_CODE"
+      Expression="ABSENCE_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupportingDocuments"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPORTING_DOCUMENTS"
+      Expression="SUPPORTING_DOCUMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancelIcon"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCEL_ICON"
+      Expression="CANCEL_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConfirmIcon"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONFIRM_ICON"
+      Expression="CONFIRM_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateIcon"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_ICON"
+      Expression="UPDATE_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailsIcon"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DETAILS_ICON"
+      Expression="DETAILS_ICON"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceAttendanceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_ATTENDANCE_ID"
+      Expression="ABSENCE_ATTENDANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supportingdockey"
+      IsPersistent="false"
+      Precision="81"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPORTINGDOCKEY"
+      Expression="SUPPORTINGDOCKEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="81" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceDays"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABSENCE_DAYS"
+      Expression="ABSENCE_DAYS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

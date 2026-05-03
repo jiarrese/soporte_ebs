@@ -1,0 +1,530 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CsiInstNoCatMOLOVVO.xml 120.6 2006/07/20 22:58:57 jianyan noship $ -->
+
+<ViewObject
+   Name="CsiInstNoCatMOLOVVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cs.csz.subject.lov.server.CsiInstNoCatMOLOVVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select distinct
+   cii.instance_id
+ , cii.instance_number reference_number
+ , cii.serial_number current_serial_number
+ , cii.system_id
+ , cst.name system_name
+ , cis.name customer_product_status
+ , asohdr.cust_po_number
+ , asohdr.order_number
+ , cii.lot_number
+ , cii.external_reference
+ , cii.owner_party_id
+ , cii.owner_party_account_id
+ , cii.inventory_item_id
+ , cip.party_id
+ , itemT.description Item_Desc
+ , itemB.concatenated_segments
+ , itemB.organization_id
+ , null category_id
+ , decode(revT.description, null, cii.inventory_revision, cii.inventory_revision||revT.description)
+     Cp_Item_Rev_Desc
+ , null Cp_Comp_Desc
+ , null Cp_Component_Id
+ , null Cp_Comp_Rev_Desc
+ , null Cp_Sub_Comp_Desc
+ , null Cp_Subcomponent_Id
+ , null Cp_Sub_Comp_Rev_Desc
+ , decode(CII.LOCATION_TYPE_CODE,
+      'HZ_PARTY_SITES', cii.location_id) Location_Id
+ , (select
+       hz_format_pub.format_address_lov
+       (
+           loc.address1
+       ,   loc.address2
+       ,   loc.address3
+       ,   loc.address4
+       ,   loc.city
+       ,   loc.postal_code
+       ,   loc.state
+       ,   loc.province
+       ,   loc.county
+       ,   loc.country
+       )
+    from hz_locations loc
+    where loc.location_id = decode(
+       CII.INSTALL_LOCATION_TYPE_CODE,
+       'HZ_LOCATIONS', CII.INSTALL_LOCATION_ID, 
+       'HZ_PARTY_SITES', (select site.location_id
+                                    from  hz_party_sites site
+                                    where site.party_site_id =  
+                           CII.INSTALL_LOCATION_ID) ) ) Install_Address 
+ , decode(CII.INSTALL_LOCATION_TYPE_CODE,
+      'HZ_PARTY_SITES', cii.install_location_id) Install_Location_Id
+ , 0 Show_I_Base_Dtls_Flag
+ , org.organization_id maint_organization_id
+ , org.name maint_organization_name
+ , EAM_SRAPPROVAL_PVT.return_department_id(org.organization_id, cii.inventory_item_id, cii.instance_id) dept_id
+ , (select bd.description 
+    from apps.bom_departments bd
+    where bd.department_id = 
+          EAM_SRAPPROVAL_PVT.return_department_id(org.organization_id, cii.inventory_item_id, cii.instance_id)
+    ) dept_desc
+from
+   csi_item_instances cii
+ , csi_systems_tl cst
+ , mtl_system_items_b_kfv itemB
+ , mtl_system_items_tl itemT
+ , mtl_item_revisions_b revB
+ , mtl_item_revisions_tl revT
+ , csi_i_parties cip
+ , csi_instance_statuses cis
+ , oe_order_headers_all asohdr
+ , oe_order_lines_all asolin
+ , HR_ALL_ORGANIZATION_UNITS_TL org
+ , mtl_parameters mp
+where
+    cii.system_id = cst.system_id (+)
+and cst.language(+) = userenv('LANG')
+and cis.instance_status_id = cii.instance_status_id
+and cii.inventory_item_id = itemB.inventory_item_id 
+and itemB.organization_id = cs_std.Get_Item_Valdn_Orgzn_Id
+and itemB.serv_req_enabled_code = 'E'
+and itemB.enabled_flag  = 'Y'
+and itemB.comms_nl_trackable_flag = 'Y'
+and trunc(sysdate) between trunc(nvl(itemB.start_date_active, sysdate))
+and trunc(nvl(itemB.end_date_active, sysdate))
+and cii.inventory_item_id = itemT.inventory_item_id
+and itemT.organization_id = cs_std.Get_Item_Valdn_Orgzn_Id
+and itemT.language = userenv('LANG')
+and cii.inventory_revision = revB.revision (+)
+and cii.inventory_item_id = revB.inventory_item_id (+)
+and revB.organization_id (+) = cs_std.Get_Item_Valdn_Orgzn_Id
+and revB.revision_id = revT.revision_id(+)
+and revT.language(+) = userenv('LANG')
+and trunc(sysdate) between trunc(nvl(cii.ACTIVE_START_DATE, sysdate))
+and trunc(nvl(cii.ACTIVE_END_DATE, sysdate))
+and cii.owner_party_id is not null
+and cii.owner_party_source_table = 'HZ_PARTIES'
+and cip.party_source_table  = 'HZ_PARTIES'
+and cip.instance_id = cii.instance_id
+and cii.last_oe_order_line_id = asolin.line_id (+)
+and asolin.header_id = asohdr.header_id (+)
+and itemB.eam_item_type in (1,3)
+and cii.last_vld_organization_id = mp.organization_id
+and mp.maint_organization_id = org.organization_id
+and org.language = userenv('LANG')
+and ((:1 is not null  
+      and mp.master_organization_id = cs_std.Get_Item_Valdn_Orgzn_Id)
+      or :2 is null)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReferenceNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REFERENCE_NUMBER"
+      Expression="REFERENCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentSerialNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_SERIAL_NUMBER"
+      Expression="CURRENT_SERIAL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SystemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SYSTEM_ID"
+      Expression="SYSTEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SystemName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SYSTEM_NAME"
+      Expression="SYSTEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerProductStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_PRODUCT_STATUS"
+      Expression="CUSTOMER_PRODUCT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustPoNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_PO_NUMBER"
+      Expression="CUST_PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORDER_NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT_NUMBER"
+      Expression="LOT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExternalReference"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXTERNAL_REFERENCE"
+      Expression="EXTERNAL_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OWNER_PARTY_ID"
+      Expression="OWNER_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerPartyAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OWNER_PARTY_ACCOUNT_ID"
+      Expression="OWNER_PARTY_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_ID"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESC"
+      Expression="ITEM_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConcatenatedSegments"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONCATENATED_SEGMENTS"
+      Expression="CONCATENATED_SEGMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_ID"
+      Expression="CATEGORY_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpItemRevDesc"
+      IsPersistent="false"
+      Precision="243"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_ITEM_REV_DESC"
+      Expression="CP_ITEM_REV_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="243" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpCompDesc"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_COMP_DESC"
+      Expression="CP_COMP_DESC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpComponentId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_COMPONENT_ID"
+      Expression="CP_COMPONENT_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpCompRevDesc"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_COMP_REV_DESC"
+      Expression="CP_COMP_REV_DESC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpSubCompDesc"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_SUB_COMP_DESC"
+      Expression="CP_SUB_COMP_DESC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpSubcomponentId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_SUBCOMPONENT_ID"
+      Expression="CP_SUBCOMPONENT_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CpSubCompRevDesc"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CP_SUB_COMP_REV_DESC"
+      Expression="CP_SUB_COMP_REV_DESC"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_ID"
+      Expression="LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstallAddress"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTALL_ADDRESS"
+      Expression="INSTALL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstallLocationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTALL_LOCATION_ID"
+      Expression="INSTALL_LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowIBaseDtlsFlag"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHOW_I_BASE_DTLS_FLAG"
+      Expression="SHOW_I_BASE_DTLS_FLAG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintOrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAINT_ORGANIZATION_ID"
+      Expression="MAINT_ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintOrganizationName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAINT_ORGANIZATION_NAME"
+      Expression="MAINT_ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeptId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DEPT_ID"
+      Expression="DEPT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeptDesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEPT_DESC"
+      Expression="DEPT_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

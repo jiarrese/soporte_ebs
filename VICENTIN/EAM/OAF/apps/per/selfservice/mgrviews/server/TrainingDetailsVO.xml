@@ -1,0 +1,1328 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TrainingDetailsVO.xml 120.9.12010000.3 2009/04/07 05:46:42 pthoonig ship $ -->
+
+<ViewObject
+   Name="TrainingDetailsVO"
+   OrderBy="COURSE_START_DATE, COURSE_END_DATE desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.mgrviews.server.TrainingDetailsVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.mgrviews.server.TrainingDetailsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT delegate_person_id
+        ,evt.title event_title
+        ,HR_GENERAL.DECODE_LOOKUP('SCHEDULED_EVENT_STATUS', evt.event_status) event_status  
+        ,av.version_name activity_name
+        ,av.description activity_description  
+        ,av.activity_version_id
+        ,(Select Category from ota_category_usages_vl where Category_Usage_Id =
+         ofr.Delivery_Mode_Id ) delivery_method
+        ,db.booking_id enrollment_number            
+        ,bs.name enrollment_status
+        ,decode(bs.type,'C', bsh.comments, null) cancellation_reason
+        ,HR_GENERAL.DECODE_LOOKUP('PRIORITY_LEVEL', db.booking_priority) priority
+        ,HR_GENERAL.DECODE_LOOKUP('YES_NO',db.successful_attendance_flag) successfully_attended
+        ,HR_MEE_VIEWS_GEN.GET_TRAINING_CENTER(evt.training_center_id) training_centre 
+        ,evt.location_id
+        ,l.location_code
+        ,l.description location_description
+        ,l.derived_locale
+        ,evt.course_start_date
+        ,evt.course_start_time
+        ,nvl(evt.course_end_date , to_CHAR(hr_mee_views_gen.getTrngEndDate(db.delegate_person_id, evt.event_id))) course_end_date
+        ,nvl(evt.course_end_time , to_CHAR(hr_mee_views_gen.getTrngEndDate(db.delegate_person_id, evt.event_id),'HH24:MI:SS')) course_end_time
+        ,evt.duration duration
+        ,HR_GENERAL.DECODE_LOOKUP('OTA_DURATION_UNITS', evt.duration_units) duration_units
+        ,v.vendor_name supplier
+        ,hr_util_misc_ss.get_in_preferred_currency_num(fl.money_amount
+              ,decode(evt.price_basis,'S',evt.currency_code, null)
+              ,evt.course_start_date) event_cost
+        ,hr_util_misc_ss.get_preferred_currency(decode(evt.price_basis,'S',evt.currency_code, null)
+              ,evt.course_start_date) event_currency_code
+        ,HR_GENERAL.DECODE_LOOKUP('EVENT_PRICE_BASIS', evt.price_basis) price_basis
+        ,hr_util_misc_ss.get_in_preferred_currency_num(
+               to_number(decode (evt.price_basis,'S', evt.standard_price,null))
+              ,decode(evt.price_basis,'S',evt.currency_code, null)
+              ,evt.course_start_date) standard_price
+        ,db.content_player_status
+        ,db.total_training_time
+       ,to_char(hr_mee_views_gen.getTrngScore(db.delegate_person_id, evt.event_id)) score 
+        ,db.completed_content                     
+        ,db.total_content 
+        , 'N' Detail_Hide_show
+        , null Header
+        , null NTH_INFORMATION_CATEGORY
+        , null NTH_INFORMATION1
+        , null NTH_INFORMATION2
+        , null NTH_INFORMATION3
+        , null NTH_INFORMATION4
+        , null NTH_INFORMATION5
+        , null NTH_INFORMATION6
+        , null NTH_INFORMATION7
+        , null NTH_INFORMATION8
+        , null NTH_INFORMATION9
+        , null NTH_INFORMATION10
+        , null NTH_INFORMATION11
+        , null NTH_INFORMATION12
+        , null NTH_INFORMATION13
+        , null NTH_INFORMATION14
+        , null NTH_INFORMATION15
+        , null NTH_INFORMATION16
+        , null NTH_INFORMATION17
+        , null NTH_INFORMATION18
+        , null NTH_INFORMATION19
+        , null NTH_INFORMATION20
+        , TDB_INFORMATION_CATEGORY
+        , TDB_INFORMATION1
+        , TDB_INFORMATION2
+        , TDB_INFORMATION3
+        , TDB_INFORMATION4
+        , TDB_INFORMATION5
+        , TDB_INFORMATION6
+        , TDB_INFORMATION7
+        , TDB_INFORMATION8
+        , TDB_INFORMATION9
+        , TDB_INFORMATION10
+        , TDB_INFORMATION11
+        , TDB_INFORMATION12
+        , TDB_INFORMATION13
+        , TDB_INFORMATION14
+        , TDB_INFORMATION15
+        , TDB_INFORMATION16
+        , TDB_INFORMATION17
+        , TDB_INFORMATION18
+        , TDB_INFORMATION19
+        , TDB_INFORMATION20
+        , 'Y' Internal
+        ,'N' External
+	, bs.type enrollment_type
+ FROM ota_delegate_bookings db, ota_events_vl evt
+     ,ota_activity_versions_vl av, po_vendors v, hr_locations_all_vl l
+     ,ota_booking_status_types_vl bs, ota_booking_status_histories bsh
+     ,ota_finance_lines fl
+     ,ota_offerings ofr 
+  WHERE db.booking_status_type_id = bs.booking_status_type_id
+
+
+ AND db.booking_id = bsh.booking_id(+)
+ AND db.booking_id = fl.booking_id(+)
+ AND nvl(fl.cancelled_flag(+),'N') = 'N'
+ AND db.booking_status_type_id = bsh.booking_status_type_id (+)
+ AND (bsh.last_update_date = (SELECT max(ibsh.last_update_date)
+                              FROM ota_booking_status_histories ibsh
+                              WHERE ibsh.booking_id(+) = bsh.booking_id
+                              AND ibsh.booking_status_type_id(+) = bsh.booking_status_type_id)
+      OR bsh.booking_id IS NULL)
+ AND db.event_id = evt.event_id
+ AND evt.location_id = l.location_id(+)
+ AND evt.activity_version_id = av.activity_version_id (+)
+ AND evt.vendor_id = v.vendor_id (+)
+ AND (ofr.offering_id = evt.parent_offering_id or ofr.offering_id=evt.offering_id) 
+ and ((delegate_person_id = :1 or delegate_person_id =:2))
+ union all
+ SELECT nth.person_id delegate_person_id
+        ,null event_title
+        ,null event_status  
+        ,nth.TRNG_TITLE activity_name
+        ,null activity_description  
+        ,to_number(null) activity_version_id
+        ,HR_GENERAL.DECODE_LOOKUP('OTA_TRAINING_TYPES',nth.type) delivery_method              
+        ,nth.nota_history_id enrollment_number            
+        ,HR_GENERAL.DECODE_LOOKUP('OTA_TRAINING_STATUSES',nth.status) enrollment_status
+        ,null cancellation_reason
+        ,null priority
+        ,null successfully_attended
+        ,nth.centre training_centre
+        ,to_number(null) location_id
+        ,null location_code
+        ,null location_description
+        ,null derived_locale
+        ,to_date(null) course_start_date
+        ,null course_start_time
+        ,nth.completion_date course_end_date
+        ,null course_end_time
+        ,nth.duration 
+        ,HR_GENERAL.DECODE_LOOKUP('OTA_DURATION_UNITS', nth.duration_units) duration_units
+        ,nth.provider supplier
+        ,to_number(null) event_cost
+        ,null event_currency_code
+        ,null price_basis
+        ,to_number(null) standard_price        
+        ,null content_player_status
+        ,null total_training_time
+        ,rating score                                 
+        ,to_number(null) completed_content                     
+        ,to_number(null) total_content 
+        , null Detail_Hide_show
+        , null Header
+        , NTH_INFORMATION_CATEGORY
+        , NTH_INFORMATION1
+        , NTH_INFORMATION2
+        , NTH_INFORMATION3
+        , NTH_INFORMATION4
+        , NTH_INFORMATION5
+        , NTH_INFORMATION6
+        , NTH_INFORMATION7
+        , NTH_INFORMATION8
+        , NTH_INFORMATION9
+        , NTH_INFORMATION10
+        , NTH_INFORMATION11
+        , NTH_INFORMATION12
+        , NTH_INFORMATION13
+        , NTH_INFORMATION14
+        , NTH_INFORMATION15
+        , NTH_INFORMATION16
+        , NTH_INFORMATION17
+        , NTH_INFORMATION18
+        , NTH_INFORMATION19
+        , NTH_INFORMATION20
+        , null TDB_INFORMATION_CATEGORY
+        , null TDB_INFORMATION1
+        , null TDB_INFORMATION2
+        , null TDB_INFORMATION3
+        , null TDB_INFORMATION4
+        , null TDB_INFORMATION5
+        , null TDB_INFORMATION6
+        , null TDB_INFORMATION7
+        , null TDB_INFORMATION8
+        , null TDB_INFORMATION9
+        , null TDB_INFORMATION10
+        , null TDB_INFORMATION11
+        , null TDB_INFORMATION12
+        , null TDB_INFORMATION13
+        , null TDB_INFORMATION14
+        , null TDB_INFORMATION15
+        , null TDB_INFORMATION16
+        , null TDB_INFORMATION17
+        , null TDB_INFORMATION18
+        , null TDB_INFORMATION19
+        , null TDB_INFORMATION20
+        , 'N' Internal
+        , 'Y' External
+	, nth.status enrollment_type
+ FROM ota_notrng_histories nth
+ WHERE ((nth.person_id = :3 or nth.person_id =:4))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DelegatePersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DELEGATE_PERSON_ID"
+      Expression="DELEGATE_PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventTitle"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_TITLE"
+      Expression="EVENT_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_STATUS"
+      Expression="EVENT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_NAME"
+      Expression="ACTIVITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_DESCRIPTION"
+      Expression="ACTIVITY_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityVersionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_VERSION_ID"
+      Expression="ACTIVITY_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryMethod"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY_METHOD"
+      Expression="DELIVERY_METHOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnrollmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ENROLLMENT_NUMBER"
+      Expression="ENROLLMENT_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnrollmentStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENROLLMENT_STATUS"
+      Expression="ENROLLMENT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancellationReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCELLATION_REASON"
+      Expression="CANCELLATION_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Priority"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIORITY"
+      Expression="PRIORITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuccessfullyAttended"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESSFULLY_ATTENDED"
+      Expression="SUCCESSFULLY_ATTENDED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrainingCentre"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRAINING_CENTRE"
+      Expression="TRAINING_CENTRE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_ID"
+      Expression="LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_CODE"
+      Expression="LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_DESCRIPTION"
+      Expression="LOCATION_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedLocale"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DERIVED_LOCALE"
+      Expression="DERIVED_LOCALE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="COURSE_START_DATE"
+      Expression="COURSE_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseStartTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COURSE_START_TIME"
+      Expression="COURSE_START_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="COURSE_END_DATE"
+      Expression="COURSE_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseEndTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COURSE_END_TIME"
+      Expression="COURSE_END_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Duration"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DURATION"
+      Expression="DURATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DurationUnits"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DURATION_UNITS"
+      Expression="DURATION_UNITS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EVENT_COST"
+      Expression="EVENT_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVENT_CURRENCY_CODE"
+      Expression="EVENT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceBasis"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRICE_BASIS"
+      Expression="PRICE_BASIS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StandardPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="STANDARD_PRICE"
+      Expression="STANDARD_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContentPlayerStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTENT_PLAYER_STATUS"
+      Expression="CONTENT_PLAYER_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalTrainingTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_TRAINING_TIME"
+      Expression="TOTAL_TRAINING_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Score"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SCORE"
+      Expression="SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompletedContent"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COMPLETED_CONTENT"
+      Expression="COMPLETED_CONTENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalContent"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_CONTENT"
+      Expression="TOTAL_CONTENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailHideShow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DETAIL_HIDE_SHOW"
+      Expression="DETAIL_HIDE_SHOW"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Header"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HEADER"
+      Expression="HEADER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformationCategory"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION_CATEGORY"
+      Expression="NTH_INFORMATION_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION1"
+      Expression="NTH_INFORMATION1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION2"
+      Expression="NTH_INFORMATION2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION3"
+      Expression="NTH_INFORMATION3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION4"
+      Expression="NTH_INFORMATION4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION5"
+      Expression="NTH_INFORMATION5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION6"
+      Expression="NTH_INFORMATION6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION7"
+      Expression="NTH_INFORMATION7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION8"
+      Expression="NTH_INFORMATION8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION9"
+      Expression="NTH_INFORMATION9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION10"
+      Expression="NTH_INFORMATION10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION11"
+      Expression="NTH_INFORMATION11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION12"
+      Expression="NTH_INFORMATION12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION13"
+      Expression="NTH_INFORMATION13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION14"
+      Expression="NTH_INFORMATION14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION15"
+      Expression="NTH_INFORMATION15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation16"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION16"
+      Expression="NTH_INFORMATION16"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation17"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION17"
+      Expression="NTH_INFORMATION17"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation18"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION18"
+      Expression="NTH_INFORMATION18"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation19"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION19"
+      Expression="NTH_INFORMATION19"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NthInformation20"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NTH_INFORMATION20"
+      Expression="NTH_INFORMATION20"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformationCategory"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION_CATEGORY"
+      Expression="TDB_INFORMATION_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION1"
+      Expression="TDB_INFORMATION1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION2"
+      Expression="TDB_INFORMATION2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION3"
+      Expression="TDB_INFORMATION3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION4"
+      Expression="TDB_INFORMATION4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation5"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION5"
+      Expression="TDB_INFORMATION5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation6"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION6"
+      Expression="TDB_INFORMATION6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation7"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION7"
+      Expression="TDB_INFORMATION7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation8"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION8"
+      Expression="TDB_INFORMATION8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation9"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION9"
+      Expression="TDB_INFORMATION9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation10"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION10"
+      Expression="TDB_INFORMATION10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation11"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION11"
+      Expression="TDB_INFORMATION11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation12"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION12"
+      Expression="TDB_INFORMATION12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation13"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION13"
+      Expression="TDB_INFORMATION13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation14"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION14"
+      Expression="TDB_INFORMATION14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation15"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION15"
+      Expression="TDB_INFORMATION15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation16"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION16"
+      Expression="TDB_INFORMATION16"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation17"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION17"
+      Expression="TDB_INFORMATION17"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation18"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION18"
+      Expression="TDB_INFORMATION18"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation19"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION19"
+      Expression="TDB_INFORMATION19"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TdbInformation20"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TDB_INFORMATION20"
+      Expression="TDB_INFORMATION20"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Internal"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERNAL"
+      Expression="INTERNAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="External"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXTERNAL"
+      Expression="EXTERNAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnrollmentType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENROLLMENT_TYPE"
+      Expression="ENROLLMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

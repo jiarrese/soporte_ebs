@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CostAllocationAnalysisVO.xml 120.2 2005/06/12 03:14 appldev noship $ -->
+
+<ViewObject
+   Name="CostAllocationAnalysisVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pay.costing.keyflex.server.CostAllocationAnalysisVORowImpl"
+   ComponentClass="oracle.apps.pay.costing.keyflex.server.CostAllocationAnalysisVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select segment_name
+     , segment_value 
+     , sum(proportion) / (sum(sum(proportion)) over (order by segment_name)) weighting
+from (
+  /* 
+  ** This is the Costed costed part 
+  */
+  select nvl( ASG2.proportion, 1 ) proportion, 
+         FS.application_column_name, 
+         FS.segment_name,
+         FS.segment_num,
+         pay_costing_kff_util_pkg.get_cost_keyflex_segment_value (
+             FS.application_column_name    	
+           , FS.flex_value_set_id		 	
+           , -1 				 	
+           , ASG2.assignment_id		 	
+           , ASG2.cost_allocation_id	 	
+           , EE.element_entry_id		 	
+           , to_date(:1,'yyyy/MM/dd')	
+         ) segment_value
+  from (  
+       select ASG1.assignment_id,
+              ASG1.business_group_id,
+              CA.cost_allocation_id,
+              CA.proportion
+       from per_all_assignments_f ASG1,
+            pay_cost_allocations_f CA
+       where ASG1.assignment_id = CA.assignment_id 
+       and   ASG1.assignment_id = :2
+       and   to_date(:3,'yyyy/MM/dd') between ASG1.effective_start_date 
+                                      and     ASG1.effective_end_date
+       and   to_date(:4,'yyyy/MM/dd') between CA.effective_start_date
+                                      and     CA.effective_end_date
+       union all
+       select ASG1.assignment_id,
+              ASG1.business_group_id,
+              -1 cost_allocation_id,
+              1 proportion
+       from per_all_assignments_f ASG1
+       where ASG1.assignment_id = :5
+       and   to_date(:6,'yyyy/MM/dd') between ASG1.effective_start_date
+                                      and     ASG1.effective_end_date
+       and   not exists (
+               select 'X'
+               from   pay_cost_allocations_f CA
+               where  CA.assignment_id = ASG1.assignment_id
+               and    to_date(:7,'yyyy/MM/dd') between CA.effective_start_date
+                                               and     CA.effective_end_date
+               )
+       ) ASG2,
+       pay_element_entries_f EE,
+       pay_element_links_f LINK,
+       pay_element_types_f ET,
+       per_business_groups BG,
+       fnd_id_flex_segments FS
+  where ASG2.assignment_id = EE.assignment_id
+  and EE.element_link_id = LINK.element_link_id
+  and EE.assignment_id = :8
+  and LINK.element_type_id = ET.element_type_id
+  and ASG2.business_group_id + 0 = BG.business_group_id
+  and LINK.costable_type = 'C'
+  and to_date(:9,'yyyy/MM/dd') between EE.effective_start_date and EE.effective_end_date
+  and to_date(:10,'yyyy/MM/dd') between LINK.effective_start_date and LINK.effective_end_date
+  and to_date(:11,'yyyy/MM/dd') between ET.effective_start_date and ET.effective_end_date
+  and FS.id_flex_num = BG.cost_allocation_structure
+  and FS.id_flex_code = 'COST'
+  and FS.application_id = 801
+  and FS.enabled_flag = 'Y'
+  and FS.display_flag = 'Y'
+  union all
+  /* 
+  ** This is the Fixed costed part 
+  */
+  select 1 proportion, 
+         FS.application_column_name, 
+         FS.segment_name,
+         FS.segment_num,
+         pay_costing_kff_util_pkg.get_cost_keyflex_segment_value (
+           FS.application_column_name   	
+         , FS.flex_value_set_id			
+         , -1					
+         , ASG.assignment_id			
+         , null					
+         , EE.element_entry_id			
+         , to_date(:12,'yyyy/MM/dd')	
+         ) segment_value
+  from per_all_assignments_f ASG,
+       pay_element_entries_f EE,
+       pay_element_links_f LINK,
+       pay_element_types_f ET,
+       per_business_groups BG,
+       fnd_id_flex_segments FS
+  where ASG.assignment_id = EE.assignment_id
+  and EE.element_link_id = LINK.element_link_id
+  and LINK.element_type_id = ET.element_type_id
+  and ASG.business_group_id + 0 = BG.business_group_id
+  and ASG.assignment_id = :13
+  and LINK.costable_type = 'F'
+  and to_date(:14,'yyyy/MM/dd') between ASG.effective_start_date and ASG.effective_end_date
+  and to_date(:15,'yyyy/MM/dd') between EE.effective_start_date and EE.effective_end_date
+  and to_date(:16,'yyyy/MM/dd') between LINK.effective_start_date and LINK.effective_end_date
+  and to_date(:17,'yyyy/MM/dd') between ET.effective_start_date and ET.effective_end_date
+  and FS.id_flex_num = BG.cost_allocation_structure
+  and FS.id_flex_code = 'COST'
+  and FS.application_id = 801
+  and FS.enabled_flag = 'Y'
+  and FS.display_flag = 'Y'
+)
+where application_column_name = :18
+group by segment_name, segment_value
+order by segment_name, weighting desc, segment_value
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.7" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SegmentName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SEGMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SEGMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SegmentValue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="SEGMENT_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="SEGMENT_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Weighting"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WEIGHTING"
+      ColumnType="VARCHAR2"
+      Expression="WEIGHTING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,637 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BomImportComponentsVO.xml 120.27 2007/06/06 13:26:47 grastogi ship $ -->
+
+<ViewObject
+   Name="BomImportComponentsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bom.structureimport.server.BomImportComponentsVORowImpl"
+   ComponentClass="oracle.apps.bom.structureimport.server.BomImportComponentsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT decode(BICI.component_item_id,null,null,(select concatenated_segments from mtl_system_items_kfv where inventory_item_id = BICI.component_item_id and organization_id = BICI.organization_id)) PDH_Item,
+       DECODE(EIBB.source_system_id,EGO_IMPORT_PVT.Get_PDH_Source_System_Id,
+                   DECODE(BICI.component_item_id,NULL,NULL,(select concatenated_segments from mtl_system_items_kfv where inventory_item_id = BICI.component_item_id and organization_id = BICI.organization_id)),
+                   DECODE(BICI.component_sequence_id,NULL,NULL,(select concatenated_segments from mtl_system_items_kfv where inventory_item_id = BICI.component_item_id and organization_id = BICI.organization_id))
+       ) PDH_Component,
+       decode(BICI.operation_seq_num,null,BICI.new_operation_seq_num,BICI.operation_seq_num) Op_Seq,
+       BICI.comp_source_system_reference Item,
+       BICI.component_quantity Quantity,
+       DECODE(MSII.confirm_status,'CC',4,'CM',4,'CN',4,'US',5,'UM',5,'UN',5,6)Match_Action,
+       BICI.transaction_type,
+       BICI.component_sequence_id,
+       BICI.batch_id Batch_Id,
+       DECODE(MSII.confirm_status,'CC','crossreference_status.gif','CM',decode(bom_import_pub.Get_Item_Matches(BICI.batch_id,BICI.comp_source_system_reference),'S','singlematch_status.gif','M','multiplematch_status.gif','criticalind_status.gif'),'CN','newupdateditem_status.gif','US','singlematch_status.gif','UM','multiplematch_status.gif',
+                   'UN','criticalind_status.gif','criticalind_status.gif')
+         Match_Status,        
+      DECODE( BICI.comp_source_system_reference,
+          NULL,
+          TO_NUMBER(NULL),
+          (SELECT DECODE(COUNT(*),0,TO_NUMBER(NULL),COUNT(*)) 
+           FROM bom_inventory_comps_interface 
+           WHERE batch_id = BICI.batch_id 
+           AND process_flag <> -1
+           AND parent_source_system_reference = BICI.comp_source_system_reference 
+           /*AND ( (    (BBMI.effectivity_control IS NULL OR BBMI.effectivity_control = 1)
+                  AND ( NVL(effectivity_date,SYSDATE) BETWEEN NVL(BICI.effectivity_date,SYSDATE) 
+                       AND NVL(BICI.disable_date,NVL(effectivity_date,SYSDATE) +1)
+                      )
+                  ) 
+               OR (  BBMI.effectivity_control = 2 
+                     AND ( NVL(from_end_item_unit_number,1) BETWEEN NVL(BICI.from_end_item_unit_number,1) 
+                            AND NVL(BICI.to_end_item_unit_number,NVL(BICI.from_end_item_unit_number,1))
+                          )
+                   )
+               OR (  BBMI.effectivity_control = 4
+                     AND ( NVL(FROM_END_ITEM_REV_CODE,1) BETWEEN NVL(BICI.FROM_END_ITEM_REV_CODE,1) 
+                            AND NVL(BICI.TO_END_ITEM_REV_CODE,NVL(BICI.FROM_END_ITEM_REV_CODE,1))
+                          )
+                   )                   
+                )*/
+            )
+         )Next_Level_Count,
+          DECODE(BICI.transaction_type,'DELETE','NoImage','Image') Display,
+          DECODE(EIBB.source_system_id,EGO_IMPORT_PVT.Get_PDH_Source_System_Id,DECODE(BICI.component_item_id,NULL,NULL,(select max(MIR.Revision) from mtl_item_revisions MIR where MIR.inventory_item_id = BICI.component_item_id and MIR.organization_id = BICI.organization_id)),DECODE(BICI.component_sequence_id,NULL,NULL,(select max(MIR.Revision) from mtl_item_revisions MIR where MIR.inventory_item_id = BICI.component_item_id and MIR.organization_id = BICI.organization_id)))Component_Revision,
+          DECODE(BICI.transaction_type,'CREATE','Add','UPDATE','Modify','DELETE','Disable')Component_Action,
+          DECODE(BICI.transaction_type,'DELETE','NoPopList',DECODE(NVL(BICI.process_flag,7),7,'NoPopList','PopList'))Poplist_Display,
+          decode(BICI.component_item_id,NULL,NULL,(select max(MIR.Revision) from mtl_item_revisions MIR where MIR.inventory_item_id = BICI.component_item_id and MIR.organization_id = BICI.organization_id)) Item_Revision,
+          (select description from mtl_system_items_kfv where inventory_item_id = BICI.component_item_id and organization_id = BICI.organization_id) Description,
+          DECODE(MSII.confirm_status,'US','1','0')Bind_Param1,
+         DECODE(MSII.confirm_status,'CM','2','CN','2','CC','2','0')Bind_Param2,
+         DECODE(MSII.confirm_status,'EX','0','3') Bind_Param3,
+          BICI.component_item_id Item_Id,
+          BICI.organization_id Org_Id,
+          MSII.confirm_status,
+          DECODE(MSII.source_system_id,NULL,EIBB.source_system_id,MSII.source_system_id)Source_System_Id,
+          DECODE(EIBB.source_system_id,EGO_IMPORT_PVT.Get_PDH_Source_System_Id,'Y','N')IsPdhImport,
+          DECODE(MSII.confirm_status,'CC','4','CN','4','CM','4','0')Bind_Param4,
+          DECODE(MSII.confirm_status,'UN','5','UM','5','US','5','0') Bind_Param5,
+          DECODE(MSII.confirm_status,'EX','6','0') Bind_Param6,
+          DECODE(MSII.confirm_status,'EX','7','0') Bind_Param7,
+          Decode(BICI.effectivity_date,NULL,BICI.new_effectivity_date,BICI.effectivity_date) Effectivity_Date,
+          Decode(MSII.confirm_status,'CC','Confirmed','CM','Confirmed','CN','Confirmed','US','Unconfirmed','UN','Unconfirmed','UM','Unconfirmed','EX','Excluded',null) No_Pop_Attr,
+          BICI.interface_table_unique_id,
+          CASE
+            WHEN bbmi.alternate_bom_designator = 'PIM_PBOM_S' THEN
+                'Y'
+            ELSE
+              'N'
+          END AS render_pack_type,
+          ( 
+           SELECT trade_item_descriptor 
+             FROM mtl_system_items_b msib 
+            WHERE msib.inventory_item_id = bici.component_item_id 
+              AND msib.organization_id = bici.organization_id
+          ) AS Pack_Type,
+          bici.comp_source_system_refer_desc AS Source_System_Item_Description
+  FROM    Bom_Inventory_Comps_Interface BICI,
+     BOM_BILL_OF_MTLS_INTERFACE BBMI,
+      MTL_SYSTEM_ITEMS_INTERFACE MSII,
+      EGO_IMPORT_BATCHES_B EIBB
+  WHERE BBMI.source_system_reference = :1
+  AND BBMI.batch_id = :2
+  AND BBMI.organization_id = BICI.organization_id
+  AND BBMI.organization_id = MSII.organization_id
+  AND BICI.Batch_id = BBMI.batch_id
+  AND BICI.process_flag <> -1
+  AND BICI.parent_source_system_reference = BBMI.source_system_reference
+  AND (MSII.source_system_reference = BICI.comp_source_system_reference OR MSII.item_number = BICI.component_item_number) 
+  AND MSII.set_process_id(+) = BICI.batch_id
+  AND EIBB.batch_id = BICI.batch_id
+  UNION ALL
+  SELECT (
+           SELECT concatenated_segments 
+             FROM mtl_system_items_kfv msik
+            WHERE msik.inventory_item_id = bcb.component_item_id 
+              AND msik.organization_id = bsb.organization_id
+         ) PDH_Item,
+	     (
+           SELECT concatenated_segments 
+             FROM mtl_system_items_kfv msik
+            WHERE msik.inventory_item_id = bcb.component_item_id 
+              AND msik.organization_id = bsb.organization_id
+         ) PDH_Component,
+	     bcb.operation_seq_num Op_Seq,
+	     NULL Item,
+	     bcb.component_quantity Quantity,
+	     to_number(NULL) Match_Action,
+	     NULL transaction_type,
+	     bcb.component_sequence_id,
+	     TO_NUMBER(NULL) batch_id,
+	     NULL Match_Status,        
+	     (
+           SELECT COUNT(*)
+	         FROM bom_components_b bcb1, bom_structures_b bsb1
+	        WHERE bsb1.assembly_item_id = bcb.component_item_id
+			  AND NVL(bsb1.common_organization_id,bsb1.organization_id) = bsb.organization_id
+			  AND NVL(bsb1.alternate_bom_designator,'*NULL*') = NVL(bsb.alternate_bom_designator,'*NULL*')
+              AND bsb1.common_bill_sequence_id = bcb1.bill_sequence_id
+         ) Next_Level_Count,
+	     NULL Display,
+	     (
+           SELECT MAX(mir.revision) 
+             FROM mtl_item_revisions mir 
+            WHERE mir.inventory_item_id = bcb.component_item_id 
+              AND mir.organization_id = bsb.organization_id
+         ) Component_Revision,
+	     NULL Component_Action,
+	     'NoPopList' Poplist_Display,
+	     (
+           SELECT MAX(mir.Revision) 
+             FROM mtl_item_revisions mir 
+            WHERE mir.inventory_item_id = bcb.component_item_id 
+              AND mir.organization_id = bsb.organization_id
+         ) Item_Revision,
+	     (  
+           SELECT description 
+             FROM mtl_system_items_tl msitl 
+            WHERE msitl.inventory_item_id = bcb.component_item_id 
+              AND msitl.organization_id = bsb.organization_id
+              AND msitl.language = USERENV('LANG')
+         ) Description,
+	     '0' Bind_Param1,
+	     '0' Bind_Param2,
+	     '0' Bind_Param3,
+	     bcb.component_item_id Item_Id,
+	     bsb.organization_id Org_Id,
+	     NULL confirm_status,
+	     TO_NUMBER(NULL) Source_System_Id,
+         'Y' IsPdhImport,
+	     '0' Bind_Param4,
+	     '0' Bind_Param5,
+	     '0' Bind_Param6,
+	     '0' Bind_Param7,
+	     bcb.effectivity_date Effectivity_Date,
+	     NULL No_Pop_Attr,
+		 TO_NUMBER(NULL) interface_table_unique_id,
+          CASE
+            WHEN bbmi.alternate_bom_designator = 'PIM_PBOM_S' THEN
+                'Y'
+            ELSE
+              'N'
+          END AS render_pack_type,
+		 ( 
+           SELECT trade_item_descriptor 
+             FROM mtl_system_items_b msib 
+			WHERE msib.inventory_item_id = bcb.component_item_id 
+			  AND msib.organization_id = bsb.organization_id
+         ) Pack_Type,
+		 NULL Source_System_Item_Description
+	  FROM bom_components_b bcb, bom_structures_b bsb, ego_import_option_sets eios,
+           bom_bill_of_mtls_interface bbmi
+	 WHERE bsb.bill_sequence_id = bcb.bill_sequence_id 
+       AND bbmi.source_system_reference = :3
+       AND bbmi.batch_id = :4
+       AND bsb.assembly_item_id = bbmi.assembly_item_id
+       AND bsb.organization_id = bbmi.organization_id 
+	   AND NVL(bbmi.alternate_bom_designator,'*NULL*') = eios.structure_name
+	   AND NVL(bsb.alternate_bom_designator,'*NULL*') = eios.structure_name
+	   AND bcb.implementation_date IS NOT NULL 
+	   AND NVL(bcb.disable_date,sysdate+1) >= SYSDATE
+	   AND eios.batch_id = bbmi.batch_id
+       AND structure_content <> 'A' 
+	   AND NOT EXISTS
+	  (
+	    SELECT 1 
+	      FROM bom_inventory_comps_interface bici
+	     WHERE bici.component_sequence_id = bcb.component_sequence_id   
+	       AND bici.batch_id = eios.batch_id
+	       AND bici.process_flag <> -1
+	  )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PdhItem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PDH_ITEM"
+      Expression="PDH_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PdhComponent"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PDH_COMPONENT"
+      Expression="PDH_COMPONENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpSeq"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OP_SEQ"
+      Passivate="true"
+      Expression="OP_SEQ"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM"
+      Expression="ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchAction"
+      IsPersistent="false"
+      Precision="20"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MATCH_ACTION"
+      Expression="MATCH_ACTION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionType"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_TYPE"
+      Expression="TRANSACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentSequenceId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COMPONENT_SEQUENCE_ID"
+      Expression="COMPONENT_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      Precision="30"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_ID"
+      Expression="BATCH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchStatus"
+      IsPersistent="false"
+      Precision="22"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCH_STATUS"
+      Expression="MatchStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NextLevelCount"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEXT_LEVEL_COUNT"
+      Expression="NextLevelCount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Display"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Display"
+      Expression="Display"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPONENT_REVISION"
+      Expression="COMPONENT_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentAction"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPONENT_ACTION"
+      Expression="ComponentAction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoplistDisplay"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="POPLIST_DISPLAY"
+      Expression="PoplistDisplay"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_REVISION"
+      Expression="ItemRevision"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Description"
+      Expression="Description"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam1"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM1"
+      Expression="BIND_PARAM1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam2"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM2"
+      Expression="BIND_PARAM2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam3"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM3"
+      Expression="BindParam3"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemId"
+      IsPersistent="false"
+      Precision="50"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_ID"
+      Expression="ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="OrgId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConfirmStatus"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONFIRM_STATUS"
+      Expression="ConfirmStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_ID"
+      Expression="SourceSystemId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsPdhImport1"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Ispdhimport"
+      Expression="Ispdhimport"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam4"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM4"
+      Expression="BindParam4"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam5"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM5"
+      Expression="BIND_PARAM5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam6"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM6"
+      Expression="BIND_PARAM6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BindParam7"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIND_PARAM7"
+      Expression="BIND_PARAM7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATETIME"
+      AliasName="EFFECTIVITY_DATE"
+      Expression="EFFECTIVITY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoPopAttr"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NO_POP_ATTR"
+      Expression="NoPopAttr"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceTableUniqueId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_TABLE_UNIQUE_ID"
+      Expression="InterfaceTableUniqueId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderPackType"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="RENDER_PACK_TYPE"
+      Expression="RENDER_PACK_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PackType"
+      IsPersistent="false"
+      Precision="35"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PACK_TYPE"
+      Expression="PACK_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_ITEM_DESCRIPTION"
+      Expression="SOURCE_SYSTEM_ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Select"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Revision"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Revision"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

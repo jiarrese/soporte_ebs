@@ -1,0 +1,327 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ExpandedAccessListVO.xml 120.4.12010000.4 2008/11/05 11:16:34 acprakas ship $ -->
+
+<ViewObject
+   Name="ExpandedAccessListVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pa.progress.server.ExpandedAccessListVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct * from(SELECT DISTINCT
+  i.list_id list_id,
+  i.recipient_type recipient_type,
+  ppp.organization_name org,
+  ppp.job_title job, 
+  ppp.resource_source_name name,
+  decode(i.access_level,1,'view',2,'update','none') access_level,
+  i.record_version_number record_version_number,
+  nvl(i.email,'Y') email,
+  ppp.project_role_meaning project_role_meaning,
+  i.list_item_id,
+  TO_CHAR(ppp.project_party_id) unique_id,  
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL( i.email, 'Y' )) email_flag_meaning
+FROM pa_dist_list_items i,
+     pa_project_parties_v ppp,
+     pa_object_dist_lists podl
+WHERE i.recipient_type = 'PROJECT_ROLE'
+AND i.list_id = podl.list_id
+AND ppp.resource_type_id = 101
+AND ppp.project_role_id = i.recipient_id
+AND trunc(sysdate) BETWEEN trunc(ppp.START_DATE_ACTIVE) AND trunc(NVL(ppp.END_DATE_ACTIVE, Sysdate + 1))
+AND ppp.object_id = :0
+UNION ALL
+SELECT DISTINCT
+  i.list_id list_id,
+  i.recipient_type recipient_type,
+  p.organization_name org,
+  p.job_title job, 
+  p.resource_source_name name,
+  decode(i.access_level,1,'view',2,'update','none') access_level,
+  i.record_version_number record_version_number,
+  nvl(i.email,'Y') email,  
+  p.project_role_meaning project_role_meaning,   
+  i.list_item_id,
+  i.recipient_id unique_id,
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL(i.email, 'Y' )) email_flag_meaning
+FROM pa_dist_list_items i,
+     pa_project_parties_v p
+WHERE i.recipient_type = 'PROJECT_PARTY'
+  AND p.project_party_id = TO_NUMBER(i.recipient_id)
+  AND trunc(sysdate) BETWEEN trunc(p.START_DATE_ACTIVE) AND trunc(NVL(p.END_DATE_ACTIVE, Sysdate + 1))
+UNION ALL
+SELECT DISTINCT
+  i.list_id list_id,
+  'PROJECT_PARTY' recipient_type,
+  p.organization_name org,
+  p.job_title job, 
+  p.resource_source_name name,
+  'view' access_level,
+  i.record_version_number record_version_number,
+  'N' email,
+  p.project_role_meaning project_role_meaning,
+  i.list_item_id,
+  TO_CHAR(p.project_party_id) unique_id,
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL( i.email, 'Y' )) email_flag_meaning
+FROM pa_dist_list_items i,
+     pa_project_parties_v p
+WHERE i.recipient_type = 'ALL_PROJECT_PARTIES'
+  AND 0 = (select count(*) from pa_dist_list_items pdli
+  where pdli.recipient_type = 'EMAIL_ALL'
+  AND list_id = :1)
+  AND p.role_party_class = 'PERSON'
+  AND p.object_id = :2
+  AND p.project_id = :3
+  AND trunc(sysdate) BETWEEN trunc(p.START_DATE_ACTIVE) AND trunc(NVL(p.END_DATE_ACTIVE, Sysdate + 1))
+  UNION ALL
+SELECT DISTINCT
+  i.list_id list_id,
+  'PROJECT_PARTY' recipient_type,
+  p.organization_name org,
+  p.job_title job, 
+  p.resource_source_name name,
+  'view' access_level,
+  i.record_version_number record_version_number,
+  'Y' email,
+  p.project_role_meaning project_role_meaning,
+  i.list_item_id,
+  TO_CHAR(p.project_party_id) unique_id, 
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL( i.email, 'Y' )) email_flag_meaning
+FROM pa_dist_list_items i,
+     pa_project_parties_v p
+WHERE i.recipient_type = 'EMAIL_ALL'
+  AND p.role_party_class = 'PERSON'
+  AND p.object_id = :4
+  AND p.project_id = :5       
+  AND trunc(sysdate) BETWEEN trunc(p.START_DATE_ACTIVE) AND trunc(NVL(p.END_DATE_ACTIVE, Sysdate + 1))
+  UNION ALL
+ select distinct * from (SELECT
+  i.list_id list_id,
+  i.recipient_type recipient_type,
+  HAOU.NAME org,
+  PJ.NAME job,    
+  p.full_name name,
+  'none' access_level,
+  i.record_version_number record_version_number,
+  nvl(i.email,'Y') email,
+  '' project_role_meaning,
+  i.list_item_id,
+  i.recipient_id unique_id,
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL( i.email, 'Y' )) email_flag_meaning
+FROM pa_dist_list_items i,
+     per_all_people_f p,
+     PER_ALL_ASSIGNMENTS_F PRD,
+     PER_JOBS PJ,     
+     HR_ALL_ORGANIZATION_UNITS HAOU     
+WHERE i.recipient_type = 'HZ_PARTY'
+  AND p.party_id = TO_NUMBER(i.recipient_id)
+  AND p.person_id = PRD.PERSON_ID 
+  AND PRD.PRIMARY_FLAG = 'Y' 
+  AND PRD.ASSIGNMENT_TYPE in ('E','C') 
+  AND trunc(sysdate) between trunc(PRD.EFFECTIVE_START_DATE) and trunc(PRD.EFFECTIVE_END_DATE) 
+  AND PRD.ORGANIZATION_ID = HAOU.ORGANIZATION_ID  
+  AND nvl(PRD.JOB_ID,-99) = PJ.JOB_ID(+)
+  AND trunc(sysdate) between trunc(p.effective_start_date) and trunc(p.effective_end_date) 
+  UNION ALL
+   SELECT
+  i.list_id list_id,
+  i.recipient_type recipient_type,
+  o.party_name org,
+  NULL job,
+  p.party_name name,
+  'none' access_level,
+  i.record_version_number record_version_number,
+  nvl(i.email,'Y') email,
+  '' project_role_meaning,
+  i.list_item_id,
+  i.recipient_id unique_id,
+PA_PROJ_ELEMENTS_UTILS.GET_FND_LOOKUP_MEANING('YES_NO', NVL( i.email, 'Y' )) email_flag_meaning
+  FROM pa_dist_list_items i,
+       hz_parties p, 
+       hz_parties o, 
+       hz_relationships r
+  WHERE i.recipient_type = 'HZ_PARTY'
+  AND p.party_id = TO_NUMBER(i.recipient_id)
+  AND p.status = 'A'
+  AND p.party_type = 'PERSON'
+  AND SUBSTR(p.orig_system_reference, 1, 3) <> 'PER' 
+  AND r.subject_id = p.party_id
+  AND r.relationship_code in ('CONTACT_OF','EMPLOYEE_OF') 
+  AND r.status = 'A'
+  AND o.party_id = r.object_id
+  AND o.party_type = 'ORGANIZATION'
+  AND r.object_table_name='HZ_PARTIES'
+  AND r.directional_flag='F'
+))
+ where list_id = :6
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ListId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LIST_ID"
+      Expression="LIST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecipientType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECIPIENT_TYPE"
+      Expression="RECIPIENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Org"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG"
+      Expression="ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Job"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB"
+      Expression="JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccessLevel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCESS_LEVEL"
+      Expression="ACCESS_LEVEL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecordVersionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RECORD_VERSION_NUMBER"
+      Expression="RECORD_VERSION_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Email"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL"
+      Expression="EMAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectRoleMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECT_ROLE_MEANING"
+      Expression="PROJECT_ROLE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ListItemId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LIST_ITEM_ID"
+      Expression="LIST_ITEM_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UniqueId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNIQUE_ID"
+      Expression="UNIQUE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailFlagMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="email_flag_meaning"
+      Expression="email_flag_meaning"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ListItemId" />
+      <Item Value="UniqueId" />
+   </AttrArray>
+</ViewObject>

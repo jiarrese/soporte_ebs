@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AbsenceSummaryVO.xml 120.2.12010000.2 2008/08/06 07:38:21 ubhat ship $ -->
+
+<ViewObject
+   Name="AbsenceSummaryVO"
+   OrderBy="start_date"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.selfservice.loa.server.AbsenceSummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT to_number(NULL) transaction_step_id 
+       , fcl.meaning meaning
+       ,paat.name name 
+       ,paa.date_projected_start 
+       ,paa.date_projected_end 
+       ,paa.date_start 
+       ,paa.time_start 
+       ,paa.date_end 
+       ,paa.time_end 
+       ,(SELECT meaning from hr_lookups where 'P' = lookup_code(+) and 'LEAVE_STATUS' = lookup_type(+)) end_date_status 
+       ,(SELECT meaning from hr_lookups where 'A' = lookup_code(+) and 'LEAVE_STATUS' = lookup_type(+)) return_status 
+       
+       ,decode (
+        paa.date_start,null,
+        decode(paa.date_projected_start, null, 'HrDeleteDisabled', 'HrDeleteEnabled'),
+        
+        decode(
+               sign(trunc(paa.date_start)-trunc(sysdate)),1,'HrDeleteEnabled',
+                                                                              decode(paa.date_end,null,'HrDeleteEnabled','HrDeleteDisabled')
+              )
+       )
+        delete_icon
+             
+       ,paa.absence_attendance_id   
+       ,decode(paa.date_end,NULL, 
+          decode(paa.date_start,Null, 'HrConfirmEnabled','HrConfirmDisabled'), 'HrConfirmDisabled' )return_icon        
+       ,decode ( paa.date_start,null,
+          'HrUpdateEnabled',
+           decode(sign(nvl(paa.date_end,sysdate+1)-sysdate),1,'HrUpdateEnabled','HrUpdateDisabled'))update_icon                 
+       ,NULL details_icon 
+       ,NVL(paa.date_start,paa.date_projected_start) start_date 
+       ,NVL(paa.date_end,paa.date_projected_end) end_date
+FROM per_absence_attendances paa 
+     ,per_abs_attendance_types_v paat
+     ,hr_lookups fcl 
+WHERE paa.person_id = :1
+      and paa.business_group_id+0 = :2
+       and (decode(paa.date_end, NULL,  :3 , :4) = TO_DATE('4712-12-31','YYYY-MM-DD') 
+          or paa.date_end >= :5 
+           or paa.date_end < :6 
+          ) 
+      and paa.absence_attendance_type_id = paat.absence_attendance_type_id 
+      and paat.absence_category = fcl.lookup_code(+) 
+      and fcl.lookup_type(+) = 'ABSENCE_CATEGORY' 
+      and ((hr_api.return_legislation_code(paat.business_group_id) = 'GB'
+         and paat.absence_category not in
+('M','GB_PAT_ADO','GB_PAT_BIRTH','GB_ADO'))
+         or
+        (hr_api.return_legislation_code(paat.business_group_id) <> 'GB'
+         and paat.absence_category not in
+('GB_PAT_ADO','GB_PAT_BIRTH','GB_ADO')))
+      and not exists 
+      ( select 'e' 
+        from hr_api_transactions t
+             ,hr_api_transaction_steps ts
+             ,hr_api_transaction_values tv 
+        WHERE 
+          t.selected_person_id = paa.person_id 
+        and t.status in ('Y','C') 
+        and t.transaction_id = ts.transaction_id 
+        and ts.api_name = 'HR_LOA_SS.PROCESS_API' 
+        and ts.transaction_step_id = tv.transaction_step_id 
+        and tv.name = 'P_ABSENCE_ATTENDANCE_ID' 
+        and tv.number_value = paa.absence_attendance_id
+      ) 
+      
+UNION ALL 
+
+select distinct ts.transaction_step_id 
+       ,fcl.meaning meaning
+       , paat.name name
+       ,tv.date_value date_projected_start 
+       ,tv3.date_value date_projected_end
+       ,tv1.date_value date_start 
+       ,to_char(NULL) time_start 
+       ,tv4.date_value date_end 
+       ,to_char(NULL) time_end
+       ,to_char(NULL) end_date_status
+       ,(SELECT meaning from hr_lookups where 'PA' = lookup_code(+) and 'LEAVE_STATUS' = lookup_type(+)) return_status
+       ,'HrDeleteDisabled' delete_icon
+       ,to_number(NULL) absence_attendance_id 
+       ,'HrConfirmDisabled' return_icon
+       ,'HrUpdateDisabled' update_icon 
+       ,NULL details_icon 
+       ,NVL(tv1.date_value,tv.date_value) start_date 
+       ,nvl(tv4.date_value,tv3.date_value) end_date
+
+FROM  hr_api_transactions t
+    ,hr_api_transaction_steps ts
+    ,hr_api_transaction_values tv 
+    ,hr_api_transaction_values tv1 
+    ,hr_api_transaction_values tv2
+    ,hr_api_transaction_values tv3
+    ,hr_api_transaction_values tv4
+    ,hr_lookups fcl
+    ,per_abs_attendance_types_v paat 
+    
+WHERE 
+    t.selected_person_id = :7
+    and t.status = 'Y' 
+    and t.transaction_id = ts.transaction_id 
+    and ts.api_name = :8
+    and ts.transaction_step_id = tv.transaction_step_id 
+    and tv.name = 'P_DATE_PROJECTED_START' 
+    and ts.transaction_step_id = tv1.transaction_step_id 
+    and tv1.name = 'P_DATE_START'
+ and ts.transaction_step_id = tv3.transaction_step_id 
+    and tv3.name = 'P_DATE_PROJECTED_END' 
+    and ts.transaction_step_id = tv4.transaction_step_id 
+    and tv4.name = 'P_DATE_END'
+    and ts.transaction_step_id = tv2.transaction_step_id 
+    and tv2.name='P_ABSENCE_ATTENDANCE_TYPE_ID'
+    and paat.ABSENCE_ATTENDANCE_TYPE_ID=tv2.number_value 
+    and paat.absence_category = fcl.lookup_code(+)
+    and fcl.lookup_type(+) = 'ABSENCE_CATEGORY'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TransactionStepId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRANSACTION_STEP_ID"
+      ColumnType="NUMBER"
+      Expression="TRANSACTION_STEP_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="MEANING"
+      ColumnType="VARCHAR2"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateProjectedStart"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_PROJECTED_START"
+      ColumnType="DATE"
+      Expression="DATE_PROJECTED_START"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateProjectedEnd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_PROJECTED_END"
+      ColumnType="DATE"
+      Expression="DATE_PROJECTED_END"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateStart"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_START"
+      ColumnType="DATE"
+      Expression="DATE_START"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimeStart"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="TIME_START"
+      ColumnType="VARCHAR2"
+      Expression="TIME_START"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateEnd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_END"
+      ColumnType="DATE"
+      Expression="DATE_END"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimeEnd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="TIME_END"
+      ColumnType="VARCHAR2"
+      Expression="TIME_END"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="END_DATE_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="RETURN_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="RETURN_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteIcon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DELETE_ICON"
+      ColumnType="VARCHAR2"
+      Expression="DELETE_ICON"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbsenceAttendanceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ABSENCE_ATTENDANCE_ID"
+      ColumnType="NUMBER"
+      Expression="ABSENCE_ATTENDANCE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnIcon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      AliasName="RETURN_ICON"
+      ColumnType="VARCHAR2"
+      Expression="RETURN_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateIcon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      AliasName="UPDATE_ICON"
+      ColumnType="VARCHAR2"
+      Expression="UPDATE_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailsIcon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DETAILS_ICON"
+      ColumnType="VARCHAR2"
+      Expression="DETAILS_ICON"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

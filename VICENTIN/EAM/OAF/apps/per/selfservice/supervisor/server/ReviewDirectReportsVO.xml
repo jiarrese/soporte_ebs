@@ -1,0 +1,550 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ReviewDirectReportsVO.xml 120.6.12010000.2 2008/10/23 11:57:09 rachakra ship $ -->
+
+<ViewObject
+   Name="ReviewDirectReportsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.supervisor.server.ReviewDirectReportsVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.supervisor.server.ReviewDirectReportsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_ALL"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select emp.* , ppf.full_name New_Supervisor_Name, ppf.person_id New_Supervisor_Id,
+
+jbs2.name "New Supervisor Job Name",
+pos2.name "New Supervisor Position Name",
+org2.name "New Supervisor Organization",
+paf2.assignment_number "New Supervisor Asg Number"
+
+
+ from per_all_people_f ppf, 
+      per_all_assignments_f paf2, 
+      per_jobs_tl jbs2, 
+      per_positions pos2,  
+      hr_all_organization_units_tl org2,
+
+(SELECT distinct decode(j.number_value, null, A.varchar2_value, hr_person_name.get_person_name(j.number_value,:1,'LIST_NAME',null))  employee_name,
+ decode(f.number_value,null,'',hr_person_name.get_person_name(f.number_value,:2,'LIST_NAME',null)) New_Supervisor ,
+ decode(i.number_value,null,'',hr_person_name.get_person_name(i.number_value,:3,'LIST_NAME',null)) OLD_SUPERVISOR,
+ D.DATE_VALUE EffectiveDate,
+ E.NUMBER_VALUE ASSIGNMENT_ID,
+ jbs.name JOB_NAME,
+ pos.name POSITION_NAME,
+ pg.name GRADE_NAME,
+ org.name ORGANIZATION,
+ loc.location_code LOCATION_NAME,
+ bus.name BUSINESS_GROUP,
+ hrl.meaning PRIMARY_FLAG,
+ paf.assignment_number ASSIGNMENT_NUMBER, 
+ f.number_value supervisor_id, 
+ h.number_value  supervisor_assignment_id, 
+ d.date_value, 
+
+-- I have to get current and proposed supervisor
+-- details based on supervisor assignment ids
+
+h.number_value "New Supervisor Asg Id",
+
+jbs1.name "Old Supervisor Job Name",
+pos1.name "Old Supervisor Position Name",
+org1.name "Old Supervisor Organization",
+paf1.assignment_number "Old Supervisor Asg Number"
+
+ FROM  hr_api_transaction_values A
+       ,hr_api_transaction_values B
+       ,hr_api_transaction_values C
+       ,hr_api_transaction_values D
+       ,hr_api_transaction_values E
+
+       ,hr_api_transaction_values f
+       ,hr_api_transaction_values g
+       ,hr_api_transaction_values h
+       ,hr_api_transaction_values i
+       ,hr_api_transaction_values j
+
+       ,per_all_assignments_f paf
+       ,per_jobs_vl jbs
+       ,per_positions pos 
+       ,per_grades_vl pg
+       ,hr_all_organization_units_tl org
+       ,hr_all_organization_units_tl bus
+       ,hr_lookups hrl
+       ,hr_locations_all loc  
+
+
+    ,per_all_assignments_f paf1
+    ,per_jobs_vl jbs1
+    ,per_positions pos1
+    ,hr_all_organization_units_tl org1
+
+     
+ WHERE  
+ a.transaction_step_id = :4
+ AND a.varchar2_value is not null
+ AND B.transaction_step_id = :5
+ AND c.transaction_step_id = :6
+ and c.varchar2_value is  not null
+ and D.transaction_step_id = :7
+ and e.transaction_step_id = :8
+ AND A.NAME LIKE  'P_FULL_NAME%'
+ AND B.NAME LIKE  'P_SUPERVISOR_NAME%'
+ and c.name='P_SELECTED_EMP_NAME'
+ and d.NAME LIKE 'P_EFFECTIVE_DATE%'
+ and E.name like 'P_ASSIGNMENT_ID%'
+ AND SUBSTR(A.NAME,12) = SUBSTR(B.NAME,18)
+ AND SUBSTR(A.NAME,12) = SUBSTR(d.NAME,17) 
+ AND SUBSTR(A.NAME,12) = SUBSTR(E.NAME,16)  
+ AND E.NUMBER_VALUE = paf.assignment_id
+ AND D.DATE_VALUE between paf.effective_start_date and paf.effective_end_date
+ AND paf.business_group_id = bus.organization_id
+ AND bus.language = userenv('LANG')
+ AND paf.job_id = jbs.job_id (+)
+ AND paf.position_id = pos.position_id (+)
+ AND paf.grade_id = pg.grade_id (+)
+ AND paf.organization_id = org.organization_id (+)
+ AND paf.location_id = loc.location_id(+)
+ AND org.language = userenv('LANG')
+ AND hrl.lookup_type(+) = 'YES_NO'
+ AND paf.primary_flag = hrl.lookup_code (+)
+
+AND f.transaction_step_id = :9
+AND f.name like 'P_SUPERVISOR_ID%'
+AND SUBSTR(A.NAME,12) = SUBSTR(f.NAME,16)  
+
+AND h.transaction_step_id(+) = a.transaction_step_id
+AND h.name(+) like 'P_SUPERVISOR_ASSIGNMENT_ID%'
+AND SUBSTR(A.NAME,12) = SUBSTR(h.NAME,27)  
+
+AND g.transaction_step_id(+) = a.transaction_step_id
+AND g.name(+) like 'P_OLD_SUPERVISOR_ASG_ID%'
+AND SUBSTR(A.NAME,12) = SUBSTR(g.NAME,24)  
+
+AND i.transaction_step_id = :10
+AND i.name = 'P_SELECTED_EMP_ID'
+
+AND j.transaction_step_id = :11
+AND j.name(+) like 'P_DIR_REP_EMP_ID%'
+AND SUBSTR(A.NAME,12) = SUBSTR(j.NAME,17)
+
+-- current supervisor details
+and i.number_value = paf1.person_id(+)
+and (
+     ((NVL(fnd_profile.value('HR_SUPERVISOR_HIERARCHY_USAGE'), 'P') <> 'A') and
+      (i.number_value is null or
+        ((paf1.primary_flag = 'Y') and (paf1.assignment_type in ('E','C','A')))
+      )
+     )
+ or  ( (NVL(fnd_profile.value('HR_SUPERVISOR_HIERARCHY_USAGE'), 'P') = 'A') and
+       (i.number_value is null or g.number_value = paf1.assignment_id)
+     )
+    )
+and ( :12 between paf1.effective_start_date(+) and paf1.effective_end_date(+))
+
+AND paf1.job_id = jbs1.job_id (+)
+AND paf1.position_id = pos1.position_id (+)
+AND paf1.organization_id = org1.organization_id (+)
+AND org1.language(+) = userenv('LANG')
+
+) emp 
+ 
+where emp.supervisor_id = ppf.person_id(+)    
+ and emp.date_value between ppf.effective_start_date(+) and ppf.effective_end_date(+) 
+
+and emp.supervisor_id = paf2.person_id(+)
+and (
+     ((NVL(fnd_profile.value('HR_SUPERVISOR_HIERARCHY_USAGE'), 'P') <> 'A') and
+      (emp.supervisor_id is null or
+        ((paf2.primary_flag = 'Y') and (paf2.assignment_type in ('E','C','A')))
+      )
+     )
+ or  ( (NVL(fnd_profile.value('HR_SUPERVISOR_HIERARCHY_USAGE'), 'P') = 'A') and
+       (emp.supervisor_id is null or emp.supervisor_assignment_id = paf2.assignment_id)
+     )
+    )
+and ( :13 between paf2.effective_start_date(+) and paf2.effective_end_date(+))
+
+
+ and paf2.job_id = jbs2.job_id (+) 
+ and jbs2.language(+) = userenv('LANG')
+ and paf2.position_id = pos2.position_id (+) 
+ and paf2.organization_id = org2.organization_id(+)
+ and org2.language(+) = userenv('LANG')
+
+order by emp.assignment_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EmployeeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="EMPLOYEE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisor"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="NEW_SUPERVISOR"
+      ColumnType="VARCHAR2"
+      Expression="NEW_SUPERVISOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupervisor"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="OLD_SUPERVISOR"
+      ColumnType="VARCHAR2"
+      Expression="OLD_SUPERVISOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Effectivedate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EFFECTIVEDATE"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVEDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      AliasName="JOB_NAME"
+      ColumnType="VARCHAR2"
+      Expression="JOB_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="POSITION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="POSITION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="GRADE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="GRADE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Organization"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="LOCATION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroup"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="BUSINESS_GROUP"
+      ColumnType="VARCHAR2"
+      Expression="BUSINESS_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PRIMARY_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PRIMARY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPERVISOR_ID"
+      ColumnType="VARCHAR2"
+      Expression="SUPERVISOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorAssignmentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPERVISOR_ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="SUPERVISOR_ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateValue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="DATE_VALUE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorAsgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      Expression="New Supervisor Asg Id"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupervisorJobName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Old Supervisor Job Name"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupervisorPositionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Old Supervisor Position Name"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupervisorOrganization"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Old Supervisor Organization"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupervisorAsgNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Old Supervisor Asg Number"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="NEW_SUPERVISOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="NEW_SUPERVISOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NEW_SUPERVISOR_ID"
+      ColumnType="VARCHAR2"
+      Expression="NEW_SUPERVISOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorJobName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="New Supervisor Job Name"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorPositionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="New Supervisor Position Name"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorOrganization"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="New Supervisor Organization"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupervisorAsgNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="New Supervisor Asg Number"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

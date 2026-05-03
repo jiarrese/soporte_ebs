@@ -1,0 +1,948 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MonitorBidItemsVO.xml 120.11 2006/01/12 22:46:58 pchintap noship $ -->
+
+<ViewObject
+   Name="MonitorBidItemsVO"
+   OrderBy="disp_line_number"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pon.response.inquiry.server.MonitorBidItemsVORowImpl"
+   ComponentClass="oracle.apps.pon.response.inquiry.server.MonitorBidItemsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+a.BID_VISIBILITY_CODE,
+al.BID_START_PRICE,
+al.LINE_NUMBER LINE,
+al.ITEM_DESCRIPTION,
+al.CATEGORY_NAME,
+al.CATEGORY_ID,
+al.UNIT_OF_MEASURE,
+al.UOM_CODE,
+al.RESERVE_PRICE,
+a.RANK_INDICATOR,
+al.DISPLAY_TARGET_PRICE_FLAG,
+al.TARGET_PRICE TARGET_PRICE,
+to_char(al.QUANTITY) QUANTITY,
+al.QUANTITY QUANTITY_NUM,
+al.BEST_BID_CURRENCY_CODE,
+al.BEST_BID_CURRENCY_PRICE,
+decode(a.bid_ranking,'PRICE_ONLY','N','Y') is_multi_attr_auction,
+to_char(decode(a.bid_ranking, 'PRICE_ONLY', al.best_bid_number, al.best_bid_bid_number)) best_bid_number,
+to_char(bip.BID_NUMBER) BID_NUMBER,
+bip.BID_NUMBER BID_NUMBER_NUM,
+bip.PRICE PRICE,
+to_char(bip.QUANTITY) BID_QUANTITY, 
+bip.TOTAL_WEIGHTED_SCORE TOTAL_WEIGHTED_SCORE, 
+bip.BID_CURRENCY_PRICE,
+bip.promised_date promised_date,
+bip.BID_CURRENCY_CODE, 
+to_char(bip.BID_CURRENCY_LIMIT_PRICE) BID_CURRENCY_LIMIT_PRICE, 
+to_char(bip.RANK) RANK, 
+decode(a.bid_ranking,'PRICE_ONLY', al.best_bid_price, al.best_bid_bid_price) best_bid_price,
+null as Best_Bid_Display_Price,
+decode(al.group_type, 'GROUP', 'BID_PRICE', decode(bip.bid_number, null, 'NO_BID_PRICE','BID_PRICE')) as BID_PRICE_SWITCHER,
+null  as Bid_Display_Price,
+ null need_by_display_date,
+        to_number(:1) rate_to_be_used,
+        :2 currency_to_be_used,
+        to_number(:3) precision_to_be_used,
+        to_number (:4) site_id_to_be_used,
+        :5 sealed_auction_status,
+al.best_bid_score,
+null target_display_price,
+null display_rank,
+:6 is_rank_visibility_blind,
+:7 sealed_lookup_meaning,
+:8 blind_lookup_meaning,
+a.auction_header_id AUCTION_HEADER_ID,
+al.need_by_date,
+al.need_by_start_date,
+nvl(bip.TRADING_PARTNER_CONTACT_ID,0)TRADING_PARTNER_CONTACT_ID,
+nvl(bip.TRADING_PARTNER_ID,0)TRADING_PARTNER_ID,
+a.auction_header_id BIDDER_AUCTION_HEADER_ID,
+a.contract_type,
+al.disp_line_number,
+decode (al.display_target_price_flag,'N',0,
+        nvl(al.target_price,0)) Target_Price_Sort,
+al.DOCUMENT_DISP_LINE_NUMBER,
+decode(al.GROUP_TYPE, 'LOT_LINE', 'SUB_LINE', 'GROUP_LINE', 'SUB_LINE', al.GROUP_TYPE) LineSwitcher,
+decode(al.group_type, 'GROUP', bip.group_amount, nvl(bip.quantity, decode(al.ORDER_TYPE_LOOKUP_CODE, 'FIXED PRICE', 1, al.quantity)) * bip.price) Bid_Amount,
+null Bid_Amount_Display,
+a.supplier_view_type,
+a.trading_partner_id buyer_trading_partner_id,
+to_number (:9) currency_precision,
+'N' as display_bid_lines_only,
+'N' as display_losing_lines_only,
+decode(al.group_type, 'GROUP', 'NoRebidLink', 'RebidLink') as rebid_link_switcher,
+a.display_best_price_blind_flag,
+PON_AUCTION_PKG.TIME_REMAINING(a.auction_header_id, al.line_number) as time_left,
+al.close_bidding_date
+from PON_AUCTION_HEADERS_ALL a,
+    PON_AUCTION_ITEM_PRICES_ALL al,
+     (SELECT bl.LINE_NUMBER,
+      bl.PRICE,
+      b.AUCTION_HEADER_ID,
+      b.BID_NUMBER,
+      bl.Rank,
+      bl.QUANTITY,
+      bl.TOTAL_WEIGHTED_SCORE,  
+      bl.BID_CURRENCY_PRICE,
+      b.BID_CURRENCY_CODE, 
+      b.RATE, 
+      b.NUMBER_PRICE_DECIMALS,
+      bl.BID_CURRENCY_LIMIT_PRICE, 
+      bl.PROMISED_DATE ,
+      b.TRADING_PARTNER_CONTACT_ID,
+      b.TRADING_PARTNER_ID,
+      bl.GROUP_AMOUNT,
+      bl.HAS_BID_FLAG
+      from PON_BID_HEADERS b,
+   PON_BID_ITEM_PRICES bl 
+ where b.TRADING_PARTNER_CONTACT_ID = :10
+ and b.AUCTION_HEADER_ID = :11
+ and b.TRADING_PARTNER_ID = :12
+ and b.VENDOR_SITE_ID = :13
+ and b.AUCTION_HEADER_ID = bl.AUCTION_HEADER_ID 
+ and b.BID_STATUS = 'ACTIVE' 
+ and bl.BID_NUMBER = b.BID_NUMBER) bip 
+where a.AUCTION_HEADER_ID = :14
+and   al.AUCTION_HEADER_ID = a.AUCTION_HEADER_ID 
+and   bip.AUCTION_HEADER_ID(+) = al.AUCTION_HEADER_ID 
+and   bip.LINE_NUMBER (+) = al.LINE_NUMBER
+and (not exists (select 'x'
+                   from pon_bidding_parties bp 
+                  where bp.auction_header_id = al.auction_header_id
+                    and bp.trading_partner_id = :15
+                    and bp.vendor_site_id = :16
+                    and bp.access_type = 'RESTRICTED')
+     or nvl(al.parent_line_number, al.line_number) not in (
+         select line_number 
+           from pon_party_line_exclusions pple
+          where pple.auction_header_id = al.auction_header_id
+            and pple.trading_partner_id = :17
+            and pple.vendor_site_id = :18))
+and ('N' = :19
+     OR nvl(bip.has_bid_flag, 'N') = 'Y')
+and ('N' = :20
+     OR decode(a.bid_ranking, 'PRICE_ONLY', al.best_bid_number, al.best_bid_bid_number) <> nvl(bip.bid_number, -1))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BidVisibilityCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="BID_VISIBILITY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="BID_VISIBILITY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidStartPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_START_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="BID_START_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Line"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE"
+      ColumnType="VARCHAR2"
+      Expression="LINE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2500"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2500" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      AliasName="CATEGORY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CATEGORY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CATEGORY_ID"
+      ColumnType="VARCHAR2"
+      Expression="CATEGORY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitOfMeasure"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="UNIT_OF_MEASURE"
+      ColumnType="VARCHAR2"
+      Expression="UNIT_OF_MEASURE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="UOM_CODE"
+      ColumnType="VARCHAR2"
+      Expression="UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReservePrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESERVE_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="RESERVE_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RankIndicator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="RANK_INDICATOR"
+      ColumnType="VARCHAR2"
+      Expression="RANK_INDICATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayTargetPriceFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DISPLAY_TARGET_PRICE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_TARGET_PRICE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TARGET_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="TARGET_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY_NUM"
+      ColumnType="NUMBER"
+      Expression="QUANTITY_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="BEST_BID_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="BEST_BID_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidCurrencyPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BEST_BID_CURRENCY_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="BEST_BID_CURRENCY_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsMultiAttrAuction"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="IsMultiAttrAuction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BestBidNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BidNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidNumberNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BidNumberNum"
+      ColumnType="NUMBER"
+      Expression="BID_NUMBER_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Price"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PRICE"
+      ColumnType="NUMBER"
+      Expression="Price"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="BID_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="BID_QUANTITY"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalWeightedScore"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_WEIGHTED_SCORE"
+      ColumnType="Number"
+      Expression="TOTAL_WEIGHTED_SCORE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidCurrencyPrice"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_CURRENCY_PRICE"
+      ColumnType="NUMBER"
+      Expression="BID_CURRENCY_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PromisedDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="PROMISED_DATE"
+      ColumnType="DATE"
+      Expression="Promised_Date"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidCurrencyCode"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="BIDCURRENCYCODE"
+      ColumnType="VARCHAR2"
+      Expression="BidCurrencyCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidCurrencyLimitPrice"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BidCurrencyLimitPrice"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rank"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Rank"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidPrice"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BESTBIDPRICE"
+      ColumnType="NUMBER"
+      Expression="BestBidPrice"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidDisplayPrice"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BestBidDisplayPrice"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidPriceSwitcher"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BidPriceSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidDisplayPrice"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="81"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="BidDisplayPrice"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDisplayDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="NeedByDisplayDate"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateToBeUsed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RATE_TO_BE_USED"
+      ColumnType="NUMBER"
+      Expression="Rate_To_Be_Used"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyToBeUsed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CURRENCY_TO_BE_USED"
+      ColumnType="VARCHAR2"
+      Expression="Currency_To_Be_Used"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrecisionToBeUsed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.Integer"
+      AliasName="PRECISION_TO_BE_USED"
+      ColumnType="Integer"
+      Expression="Precision_To_Be_Used"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SiteIdToBeUsed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SITE_ID_TO_BE_USED"
+      ColumnType="NUMBER"
+      Expression="Site_Id_To_Be_Used"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SealedAuctionStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="SEALED_AUCTION_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="SealedAuctionStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BestBidScore"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BEST_BID_SCORE"
+      ColumnType="NUMBER"
+      Expression="BEST_BID_SCORE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetDisplayPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="TARGET_DISPLAY_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="TARGET_DISPLAY_PRICE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayRank"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DISPLAY_RANK"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_RANK"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsRankVisibilityBlind"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="IS_RANK_VISIBILITY_BLIND"
+      ColumnType="VARCHAR2"
+      Expression="IS_RANK_VISIBILITY_BLIND"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SealedLookupMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="SEALED_LOOKUP_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="SEALED_LOOKUP_MEANING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BlindLookupMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="BLIND_LOOKUP_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="BLIND_LOOKUP_MEANING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuctionHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.lang.Integer"
+      AliasName="AUCTION_HEADER_ID"
+      ColumnType="INTEGER"
+      Expression="AUCTION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="NEED_BY_DATE"
+      ColumnType="DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="NEED_BY_START_DATE"
+      ColumnType="DATE"
+      Expression="NEED_BY_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TradingPartnerContactId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRADING_PARTNER_CONTACT_ID"
+      ColumnType="NUMBER"
+      Expression="TRADING_PARTNER_CONTACT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TradingPartnerId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRADING_PARTNER_ID"
+      ColumnType="NUMBER"
+      Expression="TRADING_PARTNER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidderAuctionHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.lang.Integer"
+      AliasName="BIDDER_AUCTION_HEADER_ID"
+      ColumnType="INTEGER"
+      Expression="BIDDER_AUCTION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="CONTRACT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="CONTRACT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispLineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DISP_LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DISP_LINE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetPriceSort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TARGET_PRICE_SORT"
+      ColumnType="VARCHAR2"
+      Expression="TARGET_PRICE_SORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentDispLineNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="DOCUMENT_DISP_LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DOCUMENT_DISP_LINE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lineswitcher"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="LINESWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="LINESWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="BID_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidAmountDisplay"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="BID_AMOUNT_DISPLAY"
+      ColumnType="VARCHAR2"
+      Expression="BID_AMOUNT_DISPLAY"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierViewType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SUPPLIER_VIEW_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER_VIEW_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BuyerTradingPartnerId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUYER_TRADING_PARTNER_ID"
+      ColumnType="NUMBER"
+      Expression="BUYER_TRADING_PARTNER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyPrecision"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENCY_PRECISION"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_PRECISION"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayBidLinesOnly"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayLosingLinesOnly"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RebidLinkSwitcher"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="REBID_LINK_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="REBID_LINK_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayBestPriceBlindFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DISPLAY_BEST_PRICE_BLIND_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_BEST_PRICE_BLIND_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimeLeft"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="TIME_LEFT"
+      ColumnType="VARCHAR2"
+      Expression="TIME_LEFT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CloseBiddingDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CLOSE_BIDDING_DATE"
+      ColumnType="DATE"
+      Expression="CLOSE_BIDDING_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RateToBeUsed" />
+      <Item Value="CurrencyToBeUsed" />
+      <Item Value="PrecisionToBeUsed" />
+      <Item Value="IsRankVisibilityBlind" />
+      <Item Value="SealedLookupMeaning" />
+      <Item Value="BlindLookupMeaning" />
+      <Item Value="AuctionHeaderId" />
+      <Item Value="BidderAuctionHeaderId" />
+   </AttrArray>
+</ViewObject>

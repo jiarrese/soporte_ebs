@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TotalAmountOutstandVO.xml 120.4 2006/06/07 23:49:42 abordia noship $ -->
+
+<ViewObject
+   Name="TotalAmountOutstandVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ap.oie.workflow.creditcard.server.TotalAmountOutstandVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  employee_id,
+             to_char(sum(amount))
+FROM   
+        (  SELECT 
+                ac.employee_id, 
+                cct.trx_id,
+                cct.billed_amount amount
+        FROM   
+                ap_cards_all ac,
+                ap_credit_card_trxns_all cct,
+                ap_expense_report_headers_all erh
+        WHERE   cct.card_program_id   = :1 
+                and cct.validate_code = 'Y'
+                and cct.payment_flag <> 'Y'
+                and nvl(cct.category, 'BUSINESS')  <> 'DEACTIVATED'
+                and nvl(AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode( erh.source,erh.workflow_approved_flag, 
+                    erh.report_header_id),'UNUSED') in ('EMPAPPR', 'RESOLUTN','RETURNED',
+                    'REJECTED','SAVED','WITHDRAWN','UNUSED')
+                and erh.report_header_id(+) = cct.report_header_id
+                and ac.employee_id          = erh.employee_id
+                and NVL(erh.vouchno, 0)     = 0
+                and ac.card_program_id      = cct.card_program_id
+                and ac.card_id          = cct.card_id
+                and ac.employee_id in
+                (SELECT p.person_id
+                FROM    PER_ALL_PEOPLE_F P,
+                        PER_ALL_ASSIGNMENTS_F A,
+                        PER_PERIODS_OF_SERVICE B
+                WHERE   A.PERSON_ID                = P.PERSON_ID
+                        AND DECODE(HR_SECURITY.VIEW_ALL ,'Y' , 'TRUE', HR_SECURITY.SHOW_PERSON (p.person_id,
+                                p.current_applicant_flag ,p.current_employee_Flag, p.current_npw_flag ,p.employee_number,
+                                p.applicant_number, p.npw_number)) = 'TRUE'
+                        AND decode(hr_general.get_xbg_profile,'Y',p.business_group_id , hr_general.get_business_group_id)
+                               = p.business_group_id
+                        AND A.PRIMARY_FLAG         = 'Y'
+                        AND A.ASSIGNMENT_TYPE      = 'E'
+                        AND A.PERIOD_OF_SERVICE_ID = B.PERIOD_OF_SERVICE_ID
+                        AND TRUNC(SYSDATE) BETWEEN P.EFFECTIVE_START_DATE AND P.EFFECTIVE_END_DATE
+                        AND (SELECT MAX(NVL(B2.ACTUAL_TERMINATION_DATE,TRUNC(SYSDATE)))
+                FROM    PER_PERIODS_OF_SERVICE B2
+                WHERE   B2.PERSON_ID       = A.PERSON_ID
+                        AND B2.DATE_START <= TRUNC(SYSDATE)) BETWEEN A.EFFECTIVE_START_DATE
+                        AND A.EFFECTIVE_END_DATE
+                        AND P.EMPLOYEE_NUMBER IS NOT NULL
+                AND a.supervisor_id = :2
+                AND NOT AP_WEB_DB_HR_INT_PKG.ispersoncwk(p.person_id)= 'Y'
+               )
+        )
+GROUP BY employee_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EmployeeId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EMPLOYEE_ID"
+      Expression="EMPLOYEE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SumAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="SumAmount"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

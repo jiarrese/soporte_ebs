@@ -1,0 +1,206 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ReturnsByReturnStreamComparisonVO.xml 120.0.12010000.3 2010/05/20 23:46:22 swai noship $ -->
+
+<ViewObject
+   Name="ReturnsByReturnStreamComparisonVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.bi.returns.server.ReturnsByReturnStreamComparisonVORowImpl"
+   ComponentClass="oracle.apps.csd.bi.returns.server.ReturnsByReturnStreamComparisonVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select rslkup.meaning return_stream_meaning,
+       round(sum(fact_view.received_quantity), 2) qty_received,
+       round(sum(fact_view.prior_quantity), 2) prior_qty_received, 
+       round((sum(fact_view.received_quantity) - sum(fact_view.prior_quantity))*100 / 
+             decode(sum(fact_view.prior_quantity), 0, null, sum(fact_view.prior_quantity)), 2) qty_pct_change,
+       round(sum(csd_returns_bi_util.convert_inv_uom(
+                p_qty       => fact_view.received_weight,
+                p_from_uom  => fact_view.weight_uom_code,
+                p_to_uom    => :1 ,
+                p_error_val => NULL)), 2) total_weight,
+       round(sum(csd_returns_bi_util.convert_inv_uom(
+                p_qty       => fact_view.prior_received_weight,
+                p_from_uom  => fact_view.weight_uom_code,
+                p_to_uom    => :2,
+                p_error_val => NULL)), 2) prior_total_weight,
+       round(sum(fact_view.received_value), 2) total_value, 
+       round(sum(fact_view.prior_received_value), 2) prior_total_value
+from
+    (select order_header_id,
+           order_line_id,
+           inventory_item_id,
+           received_quantity,
+           null prior_quantity,
+           inventory_org_id,
+           transaction_date,
+           return_stream_code,
+           operating_unit_id,
+           received_weight,
+           null prior_received_weight,
+           weight_uom_code,
+           csd_returns_bi_util.convert_currency(
+                 p_amount => received_value,
+                 p_from_currency => currency_code,
+                 p_to_currency => :3,
+                 p_conversion_date => transaction_date,
+                 p_error_val => null
+                 ) received_value,
+           null prior_received_value
+    from csd_returns_bi_rcv_txns_v
+    where trunc(transaction_date) between trunc(nvl(cast(:4 as date), sysdate), :5)
+                                      and trunc(nvl(cast(:6 as date), sysdate), :7)
+
+     union all
+
+    select order_header_id,
+           order_line_id,
+           inventory_item_id,
+           null received_quantity,
+           received_quantity prior_quantity,
+           inventory_org_id,
+           transaction_date,
+           return_stream_code,
+           operating_unit_id,
+           null received_weight,
+           received_weight prior_received_weight,
+           weight_uom_code,
+           null received_value,
+           csd_returns_bi_util.convert_currency(
+                 p_amount => received_value,
+                 p_from_currency => currency_code,
+                 p_to_currency => :8,
+                 p_conversion_date => transaction_date,
+                 p_error_val => null
+                 ) prior_received_value
+    from csd_returns_bi_rcv_txns_v
+    where trunc(transaction_date) between add_months(trunc(nvl(cast(:9 as date), sysdate), :10), -12) 
+                                      and add_months(trunc(nvl(cast(:11 as date), sysdate), :12), -12)
+) fact_view,
+  ORG_ORGANIZATION_DEFINITIONS orgs,
+  fnd_lookups rslkup 
+
+where orgs.ORGANIZATION_ID(+) = fact_view.inventory_org_id
+  and decode(nvl(:13, -1), -1, -1,fact_view.inventory_org_id(+)) = nvl(:14, -1)
+  and decode(nvl(:15, -1), -1, -1,fact_view.operating_unit_id(+)) = nvl(:16, -1)
+  and rslkup.lookup_code = fact_view.return_stream_code(+)
+  and rslkup.lookup_type = 'CSD_RETURN_STREAMS'
+  and rslkup.enabled_flag = 'Y'
+  and sysdate between nvl(rslkup.start_date_active, sysdate - 1) and nvl(rslkup.end_date_active, sysdate + 1)
+
+group by rslkup.meaning
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ReturnStreamMeaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RETURN_STREAM_MEANING"
+      Expression="RETURN_STREAM_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QtyReceived"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QTY_RECEIVED"
+      Expression="QTY_RECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorQtyReceived"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRIOR_QTY_RECEIVED"
+      Expression="PRIOR_QTY_RECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QtyPctChange"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QTY_PCT_CHANGE"
+      Expression="QTY_PCT_CHANGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalWeight"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_WEIGHT"
+      Expression="TOTAL_WEIGHT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorTotalWeight"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRIOR_TOTAL_WEIGHT"
+      Expression="PRIOR_TOTAL_WEIGHT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalValue"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_VALUE"
+      Expression="TOTAL_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorTotalValue"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRIOR_TOTAL_VALUE"
+      Expression="PRIOR_TOTAL_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,963 @@
+<!--
+/*=============================================================================+
+|      Copyright (c) 2007 Oracle Corporation, Redwood Shores, CA, USA          |
+|                         All rights reserved.                                 |
++==============================================================================+
+|  GLFSGSetup.xml                                                              |
+|                                                                              |
+| HISTORY                                                                      |
+| 120.0 03-Apr-2007 avmulroy Created.                                          |
+|       23-Jul-2007 bsrikant Migrated the file from izu_top to gl_top          |
+|       30-Oct-2008 bsrikant Bug7278629 Modified column name toENTERED_CURRENCY| 
+|                             in SQL_CURRENCY sql                              |
++=============================================================================*/
+$Header: GLFSGSetup.xml 120.4.12010000.2 2008/11/20 12:17:11 kmotepal ship $
+-->
+<XMLTest
+  xmlns="http://oracle.com/support/diag/XMLDiagTest"
+  file-name="GLFSGSetup" file-version="120.0" compatible-with="XMLEngine"
+  compatible-with-version="3.1">
+
+  <header>
+    <groupname>Setup</groupname>
+    <testName>Financial Statement Generator</testName>
+    <validApplications>
+      <application appId="101"/>
+      <application appId="7000"/>
+      <application appId="7002"/>
+      <application appId="7003"/>
+      <application appId="7004"/>
+    </validApplications>
+    <classNames>
+      <className name="oracle.apps.gl.diag.GLUtility"/>
+      <className name="oracle.apps.gl.diag.GLReportNameLov"/>
+    </classNames>
+    <description>This diagnostic test will collect and verify information stored
+    in the database on the given financial report name.</description>
+    <usageDescription>This diagnostic test should be used when a financial report is not reporting
+    as expected or information about the setup of a particular report is required.</usageDescription>
+   <parameterDescription>Responsibility Id - Required. Use list of values to select a valid responsibility. &lt;br/>
+   Report Name - Required. Use list of values to select a valid report name. &lt;br/></parameterDescription>
+    <inputParameters>
+      <inputParam name="reportName" dataType="String" lovClass="oracle.apps.gl.diag.GLReportNameLov"
+        displayName="Report Name" nullAllowed="false">
+        <sql name="SQL_IP_REPORT_NAME" fatalResult="0">
+          <statement>
+            SELECT name
+            FROM   RG_REPORTS
+            WHERE  UPPER(name) like UPPER(:1)
+          </statement>
+          <sqlParam bindTo="1" dataType="String" value="$reportName"/>
+        </sql>
+      </inputParam>
+    </inputParameters>
+  </header>
+
+  <api name="API_PRODUCT_STATUS">
+    <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductStatus</method>
+    <apiParam paramNumber="1" dataType="Report">report</apiParam>
+    <apiParam paramNumber="2" dataType="int[]">275,140,101,200,222</apiParam>
+  </api>
+
+  
+  <if test="$reportName = null">
+    <then>
+        <message type="error">
+            <issue>No report name  has been entered.</issue>
+            <action>Please resubmit this test providing a valid report from the list of values provided.</action>
+        </message>
+    </then>
+ </if>
+
+    <sql name="SQL_RG_REPORTS" actionType="storeOnly" saveAllColumns="true" showSql="false" maxStoreRows="1000">
+        <statement>select report_id, column_set_id, row_set_id, rounding_option,
+         report_display_set_id, content_set_id, row_order_id,
+         parameter_set_id, unit_of_measure_id, id_flex_code,
+         structure_id, segment_override, minimum_display_level,
+         description, output_option, report_title
+         from rg_reports rr
+         where rr.name = :1
+         and   rr.application_id = 101</statement>
+         <sqlParam bindTo="1" dataType="String" value="$reportName"/>
+         <storeColumn dataType="BigDecimal" name="report_id"/>
+         <storeColumn dataType="BigDecimal" name="column_set_id"/>
+         <storeColumn dataType="BigDecimal" name="row_set_id"/>
+         <storeColumn dataType="String" name="rounding_option"/>
+         <storeColumn dataType="BigDecimal" name="report_display_set_id"/>
+         <storeColumn dataType="BigDecimal" name="content_set_id"/>
+         <storeColumn dataType="BigDecimal" name="row_order_id"/>
+         <storeColumn dataType="BigDecimal" name="parameter_set_id"/>
+         <storeColumn dataType="String" name="unit_of_measure_id"/>
+         <storeColumn dataType="String" name="id_flex_code"/>
+         <storeColumn dataType="BigDecimal" name="structure_id"/>
+         <storeColumn dataType="String" name="segment_override"/>
+         <storeColumn dataType="int" name="minimum_display_level"/>
+         <storeColumn dataType="String" name="description"/>
+         <storeColumn dataType="String" name="output_option"/>
+         <storeColumn dataType="String" name="report_title"/>
+    </sql>
+    <if test="$SQL_RG_REPORTS._RowCount = 0">
+        <then>
+            <message type="error">
+                <issue>The report = <get value="$reportName"/>  does not exist.</issue>
+                <action>Please resubmit the test by providing a valid report from the list of values provided.</action>
+            </message>
+        </then>
+    </if>
+
+    <sql name="SQL_STRUCTURE_ID_AXIS_SET" actionType="storeOnly" saveAllColumns="true" showSql="false">
+        <statement>select distinct rras.structure_id
+        from rg_report_axis_sets rras, rg_reports rr
+        where (   rras.axis_set_id = rr.column_set_id
+        or rras.axis_set_id = rr.row_set_id)
+        and rr.report_id = :1
+        and rras.structure_id is not NULL</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.report_id"/>
+    </sql>
+    <if test="$SQL_STRUCTURE_ID_AXIS_SET._RowCount > 0">
+        <then>
+            <if test="$SQL_STRUCTURE_ID_AXIS_SET._RowCount > 1">
+                <then>
+                    <message type="error">
+                        <issue>The row set and column set assigned to this report are associated to different chart of accounts</issue>
+                        <action>Please review this report and ensure that the associated column and row sets are
+                        assigned to the same chart of accounts</action>
+                    </message>
+                </then>
+            </if>
+        </then>
+    <else>
+        <message type="warning">
+            <issue>Neither the row set nor the column set have any accounts defined. The report will only print descriptions and no accounting information</issue>
+            <action>Accounts should be assigned in either the row set or column set or both.</action>
+        </message>
+    </else>
+    </if>
+
+     <if test="$SQL_STRUCTURE_ID_AXIS_SET._RowCount > 0">
+        <then>
+             <if test="$SQL_STRUCTURE_ID_AXIS_SET._RowCount = 1">
+                <then>
+                    <sql name="SQL_COA_NAME" actionType="storeOnly" showSql="false">
+                        <statement> SELECT ifstt.id_flex_structure_name
+                        FROM   FND_ID_FLEX_STRUCTURES_TL ifstt
+                        WHERE  ifstt.application_id = 101
+                        AND    ifstt.id_flex_code = 'GL#'
+                        AND    ifstt.id_flex_num = :1 </statement>
+                        <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.structure_id"/>
+                    </sql>
+                    <if test="$SQL_COA_NAME._RowCount > 0">
+                        <then>
+                            
+                            <api name="API_KFF_INFO_COUNT">
+                                <method>oracle.apps.gl.diag.GLUtility.chartOfAccountSegments</method>
+                                <apiParam dataType="Report" paramNumber="1">report</apiParam>
+                                <apiParam dataType="BigDecimal" paramNumber="2">101</apiParam>
+                                <apiParam dataType="String" paramNumber="3">GL#</apiParam>
+                                <apiParam dataType="BigDecimal" paramNumber="4" value="$SQL_RG_REPORTS.structure_id"/>
+
+                            </api>
+                            <if test="$API_KFF_INFO_COUNT = 0">
+                                <then>
+                                    <message type="error">
+                                        <issue>Unable to retrieve segment information for chart of accounts id = <get value="$SQL_RG_REPORTS.structure_id"/></issue>
+                                        <action>Run the General Ledger Check Setup Diagnostic Test, with the same responsibility as used for this test to assist with resolving this error.
+                                        Refer <reference noteId="205198.1">205198.1</reference></action>
+                                    </message>
+                                </then>
+                            <else>
+                                <if test="$API_KFF_INFO_COUNT = 1">
+                                    <then>
+                                        <message type="error">
+                                            <issue>The chart of accounts has not been fully setup.Chart of accounts requires a minimum of 2 segments in order to assign
+                                            the mandatory flexfield qualifiers = Balancing and Account</issue>
+                                            <action>Review the chart of accounts and set up the missing segments/qualifiers</action>
+                                        </message>
+                                    </then>
+                                </if>
+                            </else>
+                            </if>
+
+                        </then>
+                    <else>
+                        <message type="error">
+                            <issue>Unable to retrieve chart of accounts name for the chart of accounts id = <get value="$SQL_RG_REPORTS.structure_id"/>
+                            associated to the row or column set.</issue>
+                            <action>Delete the offending row/column set and re-create the report component</action>
+                        </message>
+                    </else>
+                </if>
+                </then>
+            </if>
+        </then>
+        </if>
+        <store name="RG_REPORT_AXIS_SETS">
+            <sqlStatement>select rras.name, axis_set_type, description, segment_name,
+            structure_id, id_flex_code
+            from rg_report_axis_sets rras
+            where rras.axis_set_id = :1</sqlStatement>
+        </store>
+        <section>
+            <title>Report Component Information</title>
+             
+
+        <sql name="SQL_ROW_AXIS_SET" actionType="storeOnly" saveAllColumns="true">
+        <statement value="$RG_REPORT_AXIS_SETS"/>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+        </sql>
+        <if test="$SQL_ROW_AXIS_SET._RowCount > 0">
+            <then>
+                <message>RowSet name = <get value="$SQL_ROW_AXIS_SET.name"/>(Id = <get value="$SQL_RG_REPORTS.row_set_id"/>)</message>
+            </then>
+        <else>
+            <message type="error">
+                <issue>Unable to retrieve row set name for row set id = <get value="$SQL_RG_REPORTS.row_set_id"/> specified on the report.</issue>
+                <action>Check that the row set specified on the report is valid.</action>
+            </message>
+        </else>
+        </if>
+
+        <sql name="SQL_COL_AXIS_SET" actionType="storeOnly" saveAllColumns="true">
+        <statement value="$RG_REPORT_AXIS_SETS"/>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+        </sql>
+        <if test="$SQL_COL_AXIS_SET._RowCount > 0">
+            <then>
+                <message>ColumnSet name = <get value="$SQL_COL_AXIS_SET.name"/>(Id = <get value="$SQL_RG_REPORTS.column_set_id"/>)</message>
+            </then>
+        <else>
+            <message type="error">
+                <issue>Unable to retrieve column set name for column set id = <get value="$SQL_RG_REPORTS.column_set_id"/> specified on the report.</issue>
+                <action>Check that the column set specified on the report is valid.</action>
+            </message>
+        </else>
+        </if>
+        <if test="$SQL_RG_REPORTS.content_set_id = null">
+            <then>
+                <message>No content set associated with this report.</message>
+            </then>
+        <else>
+                <sql name="SQL_CONTENTSET_NAME" actionType="storeOnly" saveAllColumns="true">
+                    <statement> select rcs.name
+                    from rg_report_content_sets rcs
+                     where rcs.content_set_id = :1 </statement>
+                <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.content_set_id"/>
+                </sql>
+                <if test="$SQL_CONTENTSET_NAME._RowCount > 0">
+                    <then>
+                        <message>Contenent Set Name = <get value="$SQL_CONTENTSET_NAME.name"/>(Id = <get value="$SQL_RG_REPORTS.content_set_id"/>)</message>
+                    </then>
+                <else>
+                    <message type="error">
+                        <issue>Unable to retrieve content set name for content set id = <get value="$SQL_RG_REPORTS.content_set_id"/> specified on the report.</issue>
+                        <action>Check that the content set specified on the report is valid.</action>
+                    </message>
+                </else>
+                </if>                    
+
+        </else>
+        </if>
+
+        <if test="$SQL_RG_REPORTS.row_order_id = null">
+            <then>
+                <message>No row order associated with this report.</message>            
+                
+            </then>
+        <else>
+                <sql name="SQL_ROW_ORDER_NAME" actionType="storeOnly" saveAllColumns="true">
+                    <statement>select rro.name
+                    from rg_row_orders rro
+                    where rro.row_order_id = :1</statement>
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_order_id"/>
+                </sql>
+                <if test="$SQL_ROW_ORDER_NAME._RowCount > 0">
+                    <then>
+                        <message>Row Order Name = <get value="$SQL_ROW_ORDER_NAME.name"/>(Id = <get value="$SQL_RG_REPORTS.row_order_id"/>)</message>
+                    </then>
+                <else>
+                    <message type="error">
+                        <issue>Unable to retrieve row order name for row order id = <get value="$SQL_RG_REPORTS.row_order_id"/> specified on the report.</issue>
+                        <action>Check that the row order specified on the report is valid</action>
+                    </message>
+                </else>
+                </if>           
+        </else>
+        </if>
+
+        <if test="$SQL_RG_REPORTS.report_display_set_id = null">
+            <then>
+                <message>No Display Set Id associated with this report.</message>
+            </then>
+        <else>
+            
+            <sql name="SQL_REPORT_DISPLAY_SET_NAME" actionType="storeOnly" saveAllColumns="true">
+            <statement>select rds.name
+            from rg_report_display_sets rds
+            where rds.report_display_set_id = :1</statement>
+            <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.report_display_set_id"/>
+            </sql>
+            <if test="$SQL_REPORT_DISPLAY_SET_NAME._RowCount > 0">
+                <then>
+                    <message>Display Set Name = <get value="$SQL_REPORT_DISPLAY_SET_NAME.name"/>(Id = <get value="$SQL_RG_REPORTS.report_display_set_id"/>)</message>
+                </then>
+            <else>
+                <message type="error">
+                    <issue>Unable to retrieve display set name for display set id = <get value="$SQL_RG_REPORTS.report_display_set_id"/>
+                     specified on report.</issue>
+                     <action>Check that the display set specified on the report is valid.</action>
+                </message>
+            </else>
+            </if> 
+        </else>
+        </if>
+
+        <if test="$SQL_RG_REPORTS.parameter_set_id = null">
+            <then>
+                    <message>There are no control values defined for this report.</message> 
+              
+            </then>
+                <else>
+                  
+                           <sql name="SQL_CONTROL_VALUE" actionType="storeOnly" saveAllColumns="true" maxStoreRows="1000">
+                    <statement> SELECT distinct ra.parameter_num,
+                     nvl(rsa.simple_where_name, 'CURRENCY') control_type
+                     FROM   rg_report_axes ra, rg_report_standard_axes_b rsa
+                     WHERE  ra.standard_axis_id = rsa.standard_axis_id (+)
+                     AND    ra.axis_set_id in (:1, :2)
+                     AND    ra.parameter_num is not null</statement>
+                     <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+                     <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                </sql>
+                <if test="$SQL_CONTROL_VALUE._RowCount > 0">
+                    <then>
+                        <forEach items="$SQL_CONTROL_VALUE" var="row">
+                            <sql name="SQL_PARAM_DEFINED" actionType="storeOnly" showSql="false" maxStoreRows="1000">
+                            <statement> select count(1) param_row_count
+                             from rg_report_parameters rp
+                             where rp.parameter_set_id = :1
+                             and rp.parameter_num = :2</statement>
+                             <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.parameter_set_id"/>
+                             <sqlParam bindTo="2" dataType="BigDecimal" value="$row.parameter_num"/>
+                             </sql>
+                             <if test="$SQL_PARAM_DEFINED.param_row_count &lt; 0">
+                                <then>
+                                    <message type="warning">
+                                        <issue><get value="$SQL_CONTROL_VALUE.parameter_num"/>  = <get value="$SQL_CONTROL_VALUe.control_type"/>
+                                        is not set.</issue>
+                                        <action>For the report to run correctly, set the control value = <get value="$SQL_CONTROL_VALUE.control_type"/></action>
+                                    </message>
+                                </then>
+                            <else>
+                                <if test="$SQL_CONTROL_VALUE.control_type = 'BUDGET'">
+                                    <then>
+                                        <sql name="SQL_BUDGET" actionType="storeOnly" showSql="false" maxStoreRows="1000">
+                                            <statement>SELECT  brv.budget_name
+                                            FROM    rg_budgets_v brv
+                                            WHERE   brv.parameter_set_id = :1
+                                            AND     brv.parameter_num = :2
+                                            </statement>
+                                            <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_CONTROL_VALUE.parameter_num"/>
+                                        </sql>
+                                        <if test="$SQL_BUDGET._RowCount = 0">
+                                            <then>
+                                                <message>Zero records found in RG_BUDGETS_V with parameter set id = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and Parameter number = <get value="$SQL_CONTROL_VALUE.parameter_num"/> </message>
+                                            </then>
+                                        <else>
+                                            <if test="$SQL_BUDGET._RowCount > 1">
+                                                <then>
+                                                    <message>Query produced more than one record with parameter set id  = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and parameter number = <get value="$SQL_CONTROL_VALUE.parameter_num"/> from RG_BUDGETS_V</message>
+                                                </then>
+                                            </if>
+                                            <if test="$SQL_BUDGET._RowCount = 1">
+                                                <then>
+                                                    <message>Parameter Number = <get  value="$SQL_RG_REPORTS.parameter_set_id"/> Budget Name = <get value="$SQL_BUDGET.budget_name"/></message>
+                                                </then>
+                                            </if>
+                                        </else>
+                                        </if>
+                                    </then>
+                                </if>
+
+                                <if test="$SQL_CONTROL_VALUE.control_type = 'ENCUMBRANCE'">
+                                    <then>
+                                        <sql name="SQL_ENCUMBRANCE">
+                                            <statement>SELECT erv.encumbrance_type
+                                             FROM   rg_encumbrances_v erv
+                                             WHERE  erv.parameter_set_id = :1
+                                             AND    erv.parameter_num = :2
+                                            </statement>
+                                            <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_CONTROL_VALUE.parameter_num"/>
+                                        </sql>
+                                        <if test="$SQL_ENCUMBRANCE._RowCount = 0">
+                                            <then>
+                                                <message>Query failed to bring back any records with parameter set id = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and Parameter number = <get value="$SQL_CONTROL_VALUE.parameter_number"/> from rg_encumbrances_v</message>
+                                            </then>
+                                        <else>
+                                            <if test="$SQL_ENCUMBRANCE._RowCount > 1">
+                                                <then>
+                                                    <message>Query produced more than one record with parameter set id = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and parameter number = <get value="$SQL_CONTROL_VALUE.parameter_number"/> from rg_encumbrances_v</message>
+                                                </then>
+                                            </if>
+                                            <if test="$SQL_ENCUMBRANCE._RowCount = 1">
+                                                <then>
+                                                    <message>Parameter Number = <get  value="$SQL_RG_REPORTS.parameter_set_id"/> ENCUMBRANCE = <get value="$SQL_BUDGET.budget_name"/></message>
+                                                </then>
+                                            </if>
+                                        </else>
+                                        </if>
+                                    </then>
+                                </if>
+
+                                 <if test="$SQL_CONTROL_VALUE.control_type = 'CURRENCY'">
+                                    <then>
+                                        <sql name="SQL_CURRENCY">
+                                            <statement> SELECT decode(crv.currency_type, 'E', 'Entered', 'Accounted') entered_type ,
+                                            crv.entered_currency
+                                            FROM   rg_currencies_v crv
+                                            WHERE  crv.parameter_set_id = :1
+                                            AND    crv.parameter_num = :2 </statement>
+                                            <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_CONTROL_VALUE.parameter_num"/>
+                                        </sql>
+                                        <if test="$SQL_CURRENCY._RowCount = 0">
+                                            <then>
+                                                <message>Query failed to bring back any records with parameter set id = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and Parameter number = <get value="$SQL_CONTROL_VALUE.parameter_number"/> from RG_CURRENCIES_V</message>
+                                            </then>
+                                        <else>
+                                            <if test="$SQL_CURRENCY._RowCount > 1">
+                                                <then>
+                                                    <message>Query produced more than one record with parameter set id = <get  value="$SQL_RG_REPORTS.parameter_set_id"/>
+                                                    and parameter number = <get value="$SQL_CONTROL_VALUE.parameter_number"/> from RG_CURRENCIES_V</message>
+                                                </then>
+                                            </if>
+                                            <if test="$SQL_CURRENCY._RowCount = 1">
+                                                <then>
+                                                    <message>Parameter Number = <get  value="$SQL_RG_REPORTS.parameter_set_id"/> Currency Name = <get value="$SQL_CURRENCY.entered_currency"/>
+                                                    as <get value="$SQL_CURRENCY.entered_type"/> </message>
+                                                </then>
+                                            </if>
+                                        </else>
+                                        </if>
+                                    </then>
+                                </if>
+                        </else>
+                    </if>
+                    </forEach>
+                </then>
+                </if>
+                    
+                </else>
+            </if>
+        </section>
+        
+        <!-- displayRowSetInformation()
+            displayColumnSetInformation()
+            displayAccountAssignments()
+             <sqlStatement> select rras.name, axis_set_type, description, segment_name,
+            structure_id, id_flex_code
+            from rg_report_axis_sets rras
+            where rras.axis_set_id = :1</sqlStatement>-->
+        <section>
+            <title>Row Set Information</title>
+                <if test="$SQL_ROW_AXIS_SET._RowCount = 0">
+                <then>
+                    <message type="error">
+                        <issue>There are no records associated with row set id = <get value="$SQL_RG_REPORTS.row_set_id"/></issue>
+                        <action>Please redefine the rowset.</action>
+                    </message>
+                </then>
+                <else>
+                    <message>Name = <get value="$SQL_ROW_AXIS_SET.name"/>(Id = <get value="$SQL_RG_REPORTS.row_set_id"/>)</message>
+                    <message>Type = ROW</message>
+                    <message>Description = <get value="$SQL_ROW_AXIS_SET.description"/></message>
+                    <message>Chart of Accounts Id = <get value="$SQL_ROW_AXIS_SET.structure_id"/></message>
+
+                    <sql name="SQL_DETAIL_RECORDS" actionType="display" showSql="false">
+                    <statement> SELECT axis_name ,
+                        axis_seq ,
+                        description ,
+                        display_flag ,
+                       before_axis_string ,
+                         after_axis_string ,
+                        number_characters_indented ,
+                       page_break_after_flag ,
+                                page_break_before_flag ,
+                   number_lines_skipped_before ,
+                   number_lines_skipped_after ,
+                    display_level ,
+                    display_zero_amount_flag ,
+                    change_sign_flag ,
+                    change_variance_sign_flag ,
+                    standard_axis_id ,
+                    position ,
+                    unit_of_measure_id ,
+                    parameter_num ,
+                   period_offset ,
+                    display_units ,
+                    display_format, calculation_precedence_flag, percentage_divisor_seq ,
+                   format_before_text, format_after_text, format_mask_width ,
+                  display_precision, segment_override_value, axis_type, axis_set_id, amount_id
+                   FROM   rg_report_axes
+                    WHERE  axis_set_id = :1
+                    ORDER BY axis_seq</statement>
+                    
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+                    <tableHeading>RG_REPORT_AXES</tableHeading>
+                    </sql>
+                    
+                    <if test="$SQL_DETAIL_RECORDS._RowCount = 0">
+                        <then>
+                            <message type="warning">
+                                <issue>No detail records have been defined Define details for this Row set</issue>
+                                <action></action>
+                            </message>
+                        </then>
+                    </if>
+
+                    <!-- Segment Structures -->
+                    <api name="API_ROW_SEGMENT_STRUCTURES">
+                        <method>oracle.apps.gl.diag.GLUtility.displayAccountAssignments</method>
+                        <apiParam dataType="Report" paramNumber="1">report</apiParam>
+                        <apiParam dataType="BigDecimal" paramNumber="2" value="$SQL_RG_REPORTS.structure_id"/>
+                        <apiParam dataType="BigDecimal" paramNumber="3" value="$SQL_RG_REPORTS.row_set_id"/>
+                    </api>
+                    <sql name="SQL_DISPLAY_CALCULATIONS" actionType="display" showSql="false">
+                    <statement> SELECT axis_seq,
+                    calculation_seq ,
+                     operator ,
+                     axis_seq_low ,
+                     axis_name_low ,
+                    axis_seq_high ,
+                    axis_name_high ,
+                    constant ,
+                     axis_set_id
+                     FROM   rg_report_calculations
+                    WHERE  axis_set_id = :1
+                     ORDER BY axis_seq, calculation_seq </statement>
+                     <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+                     <tableHeading>RG_REPORT_CALCULATIONS</tableHeading>
+                     </sql>
+                     <if test="$SQL_DISPLAY_CALCULATIONS._RowCount = 0">
+                        <then>
+                            <message>There are no calculations in this set</message>
+                        </then>
+                    </if>
+
+
+
+                    <sql name="SQL_CIRCULAR_REFERENCES" actionType="display" showSql="false">
+                    <statement>select rc1.axis_seq Child, rc2.axis_seq Parent, 'By sequence number'
+                     from rg_report_calculations rc1, rg_report_calculations rc2
+                     where rc1.axis_set_id = rc2.axis_set_id
+                     and rc1.axis_seq = rc2.axis_seq
+                     and rc2.axis_seq BETWEEN rc1.axis_seq_low
+                     AND rc1.axis_seq_high
+                     and rc1.axis_set_id = :1
+                     UNION ALL
+                    select rc1.axis_seq, ra.axis_seq, 'Name refers to this sequence'
+                     from rg_report_calculations rc1, rg_report_axes ra
+                    where rc1.axis_set_id = ra.axis_set_id
+                    and rc1.axis_seq = ra.axis_seq
+                    and rc1.axis_name_low = ra.axis_name
+                    and rc1.axis_set_id = :2</statement>
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+                    <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+                    <tableHeading>CIRCULAR REFERENCES</tableHeading>
+                    </sql>
+                    <if test="$SQL_CIRCULAR_REFERENCES._RowCount = 0">
+                        <then>
+                            <message>There are no circular references in this set</message>
+                        </then>
+                    <else>
+                        <message type="error">
+                            <issue>Circular references exist</issue>
+                            <action>Please review the following table and resolve circular references shown</action>
+                        </message>
+                    </else>
+                    </if>
+                </else>
+                </if>
+
+        </section>
+         <section>
+            <title>Column Set Information</title>
+                <if test="$SQL_COL_AXIS_SET._RowCount = 0">
+                <then>
+                    <message type="error">
+                        <issue>There are no records associated with column set id = <get value="$SQL_RG_REPORTScolumn_set_id"/></issue>
+                        <action>Please redefine the columnset.</action>
+                    </message>
+                </then>
+                <else>
+                    <message>Name = <get value="$SQL_COL_AXIS_SET.name"/>(Id = <get value="$SQL_RG_REPORTS.column_set_id"/>)</message>
+                    <message>Type = COLUMN</message>
+                    <message>Description = <get value="$SQL_COL_AXIS_SET.description"/></message>
+                    <message>Chart of Accounts Id = <get value="$SQL_COL_AXIS_SET.structure_id"/></message>
+
+                    <sql name="SQL_DETAIL_RECORDS_COL" actionType="display" showSql="false">
+                    
+                    <statement> SELECT axis_name ,
+                        axis_seq ,
+                        description ,
+                        display_flag ,
+                       before_axis_string ,
+                         after_axis_string ,
+                        number_characters_indented ,
+                       page_break_after_flag ,
+                                page_break_before_flag ,
+                   number_lines_skipped_before ,
+                   number_lines_skipped_after ,
+                    display_level ,
+                    display_zero_amount_flag ,
+                    change_sign_flag ,
+                    change_variance_sign_flag ,
+                    standard_axis_id ,
+                    position ,
+                    unit_of_measure_id ,
+                    parameter_num ,
+                   period_offset ,
+                    display_units ,
+                    display_format, calculation_precedence_flag, percentage_divisor_seq ,
+                   format_before_text, format_after_text, format_mask_width ,
+                  display_precision, segment_override_value, axis_type, axis_set_id, amount_id
+                   FROM   rg_report_axes
+                    WHERE  axis_set_id = :1
+                    ORDER BY axis_seq</statement>
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                    <tableHeading>RG_REPORT_AXES</tableHeading>
+                    </sql>
+                    
+                    <if test="$SQL_DETAIL_RECORDS_COL._RowCount = 0">
+                        <then>
+                            <message type="warning">
+                                <issue>No detail records have been defined Define details for this Column set</issue>
+                                <action></action>
+                            </message>
+                        </then>
+                    </if>
+
+                    <!-- Segment Structures -->
+                    <api name="API_COLUMN_SEGMENT_STRUCTURES">
+                        <method>oracle.apps.gl.diag.GLUtility.displayAccountAssignments</method>
+                        <apiParam dataType="Report" paramNumber="1">report</apiParam>
+                        <apiParam dataType="BigDecimal" paramNumber="2" value="$SQL_RG_REPORTS.structure_id"/>
+                        <apiParam dataType="BigDecimal" paramNumber="3" value="$SQL_RG_REPORTS.column_set_id"/>
+                    </api>
+
+                    <sql name="SQL_DISPLAY_CALCULATIONS_CAL" actionType="display" showSql="false">
+                    <statement> SELECT axis_seq,
+                    calculation_seq ,
+                     operator ,
+                     axis_seq_low ,
+                     axis_name_low ,
+                    axis_seq_high ,
+                    axis_name_high ,
+                    constant ,
+                     axis_set_id
+                     FROM   rg_report_calculations
+                    WHERE  axis_set_id = :1
+                     ORDER BY axis_seq, calculation_seq </statement>
+                     <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                     <tableHeading>RG_REPORT_CALCULATIONS</tableHeading>
+                     </sql>
+                     <if test="$SQL_DISPLAY_CALCULATIONS_CAL._RowCount = 0">
+                        <then>
+                            <message>There are no calculations in this set</message>
+                        </then>
+                    </if>
+
+
+
+                    <sql name="SQL_CIRCULAR_REFERENCES_COL" actionType="display" showSql="false">
+                    <statement>select rc1.axis_seq Child, rc2.axis_seq Parent, 'By sequence number'
+                     from rg_report_calculations rc1, rg_report_calculations rc2
+                     where rc1.axis_set_id = rc2.axis_set_id
+                     and rc1.axis_seq = rc2.axis_seq
+                     and rc2.axis_seq BETWEEN rc1.axis_seq_low
+                     AND rc1.axis_seq_high
+                     and rc1.axis_set_id = :1
+                     UNION ALL
+                    select rc1.axis_seq, ra.axis_seq, 'Name refers to this sequence'
+                     from rg_report_calculations rc1, rg_report_axes ra
+                    where rc1.axis_set_id = ra.axis_set_id
+                    and rc1.axis_seq = ra.axis_seq
+                    and rc1.axis_name_low = ra.axis_name
+                    and rc1.axis_set_id = :2</statement>
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                    <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                    <tableHeading>CIRCULAR_REFERENCES</tableHeading>
+                    </sql>
+                    <if test="$SQL_CIRCULAR_REFERENCES_COL._RowCount = 0">
+                        <then>
+                            <message>There are no circular references in this set</message>
+                        </then>
+                    <else>
+                        <message type="error">
+                            <issue>Circular references exist</issue>
+                            <action>Please review the following table and resolve circular references shown</action>
+                        </message>
+                    </else>
+                    </if>
+                </else>
+                </if>
+
+        </section>
+
+        <section>
+            <title>Intersection of Row and Column Account Assignments</title>
+            <sql name="SQL_DISPLAY_ACCOUNT_ASSIGNMENTS" actionType="storeOnly" showSql="false">
+            <statement>SELECT (num_col * num_row) row_col_count
+              FROM   (SELECT count(rc_col.application_id) num_col
+             FROM   rg_report_calculations rc_col
+             WHERE  rc_col.axis_set_id = :1) Num_of_Col_Calcs,
+            (SELECT count(rc_row.application_id) num_row
+             FROM   rg_report_calculations rc_row
+             WHERE  rc_row.axis_set_id = :2) Num_of_Row_Calcs</statement>
+             <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+             <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_set_id"/>
+            </sql>
+            <if test="$SQL_DISPLAY_ACCOUNT_ASSIGNMENTS.row_col_count > 0">
+            <then>
+                <message type="warning">
+                    <issue>There are account assignments for both the column and row sets.
+                    If both rows and columns are entered, the financial report will only provide
+                     information on the intersecting accounts.
+                     Example: row has account range 1000 > 1200 and column has account range 1150 > 1300.
+                    Only those accounts in the range 1150 > 1200 will appear at the intersection
+                    between the row and the column.</issue>
+                    <action>See the Oracle General Ledger User Guide > Financial Reporting > Assigning Accounts for more information</action>
+                </message>
+            </then>
+            <else>
+                <message>There are no intersections of account assignments on the row and column sets</message>
+            </else>
+            </if>
+        </section>
+
+
+
+
+
+        <section>
+            <title>User Defined Exceptions</title>
+            <sql name="SQL_USER_DEFINED_EXCEPTION" actionType="display" showSql="false">
+                <statement>select re.condition, re.constant, rfl.flag
+                from rg_report_exceptions re, rg_report_exception_flags rfl
+                where re.axis_set_id = rfl.axis_set_id
+                and re.axis_seq = rfl.axis_seq
+                and re.exception_id = rfl.exception_id
+                and re.axis_set_id = :1</statement>
+                <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.column_set_id"/>
+                <tableHeading>USER_DEFINED_EXCEPTIONS</tableHeading>
+            </sql>
+            <if test="$SQL_USER_DEFINED_EXCEPTION._RowCount = 0">
+                <then>
+                    <message>No Exceptions have been defined</message>
+                </then>
+            </if>
+        </section>
+
+        <!-- displayContentset info() -->
+        
+            
+            <api name="API_CONTENT_SET">
+            <method>oracle.apps.gl.diag.GLUtility.displayContentSetInformation</method>
+            <apiParam dataType="Report" paramNumber="1">report</apiParam>
+            <apiParam dataType="BigDecimal" paramNumber="2" value="$SQL_RG_REPORTS.content_set_id"/>
+            <apiParam dataType="BigDecimal" paramNumber="3" value="$SQL_RG_REPORTS.structure_id"/>
+            </api>
+        
+
+        <section>
+            <title>Row Order Information</title>
+            <if test="$SQL_RG_REPORTS.row_order_id != null">
+                <then>
+                    <message>No row order associated with this report.</message>
+                </then>
+            <else>
+                <sql name="SQL_ROW_ORDER" actionType="display" showSql="false">
+                <statement>SELECT rowOrder.name,lookup.meaning,
+                rowOrder.row_rank_type ,rowOrder.structure_id ,rowOrder.description
+                 FROM   RG_ROW_ORDERS rowOrder ,RG_LOOKUPS lookup
+                 WHERE  lookup.lookup_type = 'RANKING_TYPE'
+                 AND    lookup.lookup_code (+) = rowOrder.row_rank_type
+                 AND    rowOrder.row_order_id = :1 </statement>
+                 <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_order_id"/>
+                 <tableHeading>ROW_ORDER_INFORMATION</tableHeading>
+                 </sql>
+                 <if test="$SQL_ROW_ORDER._RowCount > 0">
+                    <then>
+                        <message>Name = <get value="$SQL_ROW_ORDER.name"/>(Id = <get value="$SQL_RG_REPORTS.row_order_id"/>)</message>
+                        <message>Type = <get value="$SQL_ROW_ORDER.meaning"/>
+                        (<get value="$SQL_ROW_ORDER.row_rank_type"/>)</message>
+                        <message>Chart of Accounts Id = <get value="$SQL_ROW_ORDER.structure_id"/></message>
+                        <message>Description = <get value="$SQL_ROW_ORDER.description"/></message>
+                    </then>
+                <else>
+                    <message>Unable to retrieve row order information for row order id = <get value="$SQL_RG_REPORTS.row_order_id"/>
+                    specified on the report</message>
+                </else>
+                </if>
+
+                <sql name="SQL_ROW_ORDER_DETAIL" actionType="display" showSql="false">
+                <statement>SELECT segment_sequence,
+                 lookup2.meaning Segment_Order_Type,
+                 lookup.meaning Segment_Display_Type,
+                 structure_id Chart_Of_Accounts_Id,
+                 segment_name ,
+                 segment_width
+                 FROM rg_row_segment_sequences seq ,
+                      rg_lookups lookup ,
+                      rg_lookups lookup2
+                 WHERE  lookup.lookup_type = 'SEG_DISPLAY_TYPE'
+                 AND    lookup.lookup_code (+) = seq.seg_display_type
+                 AND    lookup2.lookup_type = 'ORDERING_TYPE'
+                 AND    lookup2.lookup_code (+) = seq.seg_order_type
+                 AND    row_order_id = :1</statement>
+                <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.row_order_id"/>
+                <tableHeading>ROW_ORDER_DETAILS</tableHeading>
+                </sql>
+                <if test="$SQL_ROW_ORDER_DETAIL._RowCount = 0">
+                    <then>
+                        <message>Unable to retrieve row order details for row order id =  <get value="$SQL_RG_REPORTS.row_order_id"/>
+                        specified on the report</message>
+                    </then>
+                </if>
+            </else>
+            </if>
+
+        </section>
+
+        <store name="GROUP_DETAIL_SQL">
+            <sqlStatement>SELECT report_display_group_id, name, from_sequence, to_sequence,
+            description, row_set_id, column_set_id
+            FROM   rg_report_display_groups
+             WHERE  report_display_group_id = :1 </sqlStatement>
+        </store>
+        <section>
+            <title>Display Set and Group Information</title>
+            <if test="$SQL_RG_REPORTS.report_display_set_id != null">
+                <then>
+                    <message>No display set associated with this report.</message>
+                </then>
+            <else>
+                <sql name="SQL_REPORT_DISPLAY_SETS" actionType="display" showSql="false">
+                    <statement> SELECT name, row_set_id, column_set_id, description
+                    FROM   rg_report_display_sets
+                     WHERE  report_display_set_id = :1 </statement>
+                     <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.report_display_set_id"/>
+                     
+                </sql>
+                <if test="$SQL_REPORT_DISPLAY_SETS._RowCount > 0">
+                    <then>
+                        <message>Name = <get value="$SQL_REPORT_DISPLAY_SETS.name"/>(Id = <get value="$SQL_RG_REPORTS.report_display_set_id"/>)</message>
+                        <message>RowSetId = <get value="$SQL_REPORT_DISPLAY_SETS.row_set_id"/></message>
+                        <message>ColumnSetId = <get value="$SQL_REPORT_DISPLAY_SETS.column_set_id"/></message>
+                        <message>Description = <get value="$SQL_REPORT_DISPLAY_SETS.description"/></message>
+                        <if test="$SQL_REPORT_DISPLAY_SETS.row_set_id != $SQL_RG_REPORTS.row_set_id">
+                            <then>
+                                <message>The row set Id is not equal to the one in the RG report</message>
+                            </then>
+                        </if>
+                         <if test="$SQL_REPORT_DISPLAY_SETS.column_set_id != $SQL_RG_REPORTS.column_set_id">
+                             <then>
+                                <message>The column set Id is not equal to the one in the RG report</message>
+                            </then>
+                        </if>
+                    </then>
+                <else>
+                    <message>The display set id is set but no matching record is
+                    found in table RG_REPORT_DISPLAY_SETS</message>
+                </else>
+                </if>
+                <sql name="SQL_REPORT_DISPLAYS" actionType="display" showSql="false">
+                    <statement>SELECT report_display_id, sequence, display_flag,
+                    row_group_id, column_group_id, description
+                    FROM   rg_report_displays
+                    WHERE  report_display_set_id = :1 </statement>
+                    <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RG_REPORTS.report_display_set_id"/>
+                </sql>
+                <forEach items="$SQL_REPORT_DISPLAYS" var="row">
+                <message>Report Display Id = <get value="$row.report_display_id"/></message>
+                <message>Report Display Set Id = <get value="$SQL_RG_REPORTS.report_display_set_id"/></message>
+                <message>Sequence = <get value="$row.sequence"/></message>
+                <message>Display Flag = <get value="$row.display_flag"/></message>
+                <message>Description = <get value="$row.description"/></message>
+                <if test="$row.row_group_id != null">
+                    <then>
+                        <message>Row Group Details</message>
+                        <sql name="SQL_ROW_GROUP_DETAILS">
+                            <statement>$GROUP_DETAIL_SQL</statement>
+                            <sqlParam bindTo="1" dataType="BigDecimal" value="$row.row_group_id"/>
+                        </sql>
+                        <if test="$SQL_ROW_GROUP_DETAILS._RowCount = 0">
+                            <then>
+                                <message>No Display Groups Found</message>
+                            </then>
+                        </if>
+                    </then>
+                </if>
+                 <if test="$row.column_group_id != null">
+                    <then>
+                        <message>Column Group Details</message>
+                        <sql name="SQL_COLUMN_GROUP_DETAILS">
+                            <statement>$GROUP_DETAIL_SQL</statement>
+                            <sqlParam bindTo="1" dataType="BigDecimal" value="$row.column_group_id"/>
+                        </sql>
+                        <if test="$SQL_COLUMN_GROUP_DETAILS._RowCount = 0">
+                            <then>
+                                <message>No Display Groups Found</message>
+                            </then>
+                        </if>
+                    </then>
+                </if>
+            </forEach>
+            </else>
+        </if>
+
+        </section>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- Not used as too many rows are returned.  Api needs to be narrowed to only
+     return profile options setting relevant for the user/resp entered.
+  <api name="API_PRODUCT_PROFILES">
+    <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductProfiles</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="int" paramNumber="2">101</apiParam>
+    <apiParam dataType="String" paramNumber="3">General Ledger Profile Options</apiParam>
+    <apiParam dataType="String" paramNumber="4">General Ledger Profile Options</apiParam>
+  </api>
+-->
+
+  <section title="References">
+     <reference noteId="108236.1">FSG Functional Frequently Asked Questions</reference>
+     <reference noteId="116495.1">GL FSG Printing Frequently Asked Questions</reference>
+     <reference noteId="136328.1">FSG Functional Troubleshooting Guide</reference>
+     <reference noteId="189275.1">How to Debug GL FSG (Financial Statement Generator) Signal 10 OR Signal 11 Issues</reference>
+     <reference noteId="189265.1">How to Debug GL FSG (Financial Statement Generator) Performance Issues</reference>
+  </section>
+
+</XMLTest>
+
+

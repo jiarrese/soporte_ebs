@@ -1,0 +1,260 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: NegotiationContextVO.xml 120.0.12010000.2 2009/06/09 10:58:35 puppulur noship $ -->
+<ViewObject
+   Name="NegotiationContextVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.pon.emd.creation.server.NegotiationContextVORowImpl"
+   ComponentClass="oracle.apps.pon.emd.creation.server.NegotiationContextVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+      pah.document_number doc_number, 
+      pah.auction_title doc_title, 
+      padt.NAME AS doc_type,
+     (SELECT Decode ((SELECT doctype_id FROM pon_auction_headers_all WHERE auction_header_id = :1 ) , 21, 'None', t1.display_name)  from 
+                                          (SELECT display_name FROM PO_ALL_DOC_STYLE_LINES docLines  ,  (SELECT Nvl(style_id , po_style_id) style_id, contract_type FROM pon_auction_headers_all WHERE auction_header_id = :2) tempT1
+                                                WHERE  docLines.style_id =   tempT1.style_id
+                                                   AND docLines.LANGUAGE = userenv('lang')
+                                                   AND docLines.document_subtype=  tempT1.contract_type
+                                           ) t1) AS doc_outcome,
+      pah.close_bidding_date,
+      pah.OPEN_BIDDING_DATE,
+      ou.name as doc_orgName,
+      PON_LOCALE_PKG.party_display_name(hz.person_first_name,
+                                                  hz.PERSON_LAST_NAME,
+                                                  hz.person_middle_name,
+                                                  f1.MEANING,
+                                                  hz.PERSON_NAME_SUFFIX,
+                                                  userenv('LANG')) doc_createdBy,
+      (
+       SELECT 0 AS doc_amount FROM dual WHERE NOT EXISTS ( SELECT 1 FROM pon_auction_item_prices_all WHERE auction_header_id = :3 )
+        UNION 
+       SELECT Sum(Nvl(quantity,0) * Nvl(current_price,0)) AS doc_amount 
+              FROM pon_auction_item_prices_all
+              WHERE 
+              group_type NOT IN ('GROUP', 'LOT_LINE')
+              GROUP BY auction_header_id
+            HAVING auction_header_id = :4
+      ) AS doc_Amount,
+
+      (
+       SELECT 'N' AS doc_warning_flag FROM dual WHERE NOT EXISTS ( SELECT 1 FROM pon_auction_item_prices_all WHERE auction_header_id = :5)
+        UNION 
+       SELECT Decode(t1.doc_amount,NULL,'Y','N') FROM 
+              (SELECT Sum(Nvl(quantity,0) * current_price) AS doc_amount 
+              FROM pon_auction_item_prices_all
+              WHERE 
+              group_type NOT IN ('GROUP', 'LOT_LINE')
+              GROUP BY auction_header_id
+            HAVING auction_header_id =:6) t1
+      ) AS doc_warning_flag,
+	pah.doctype_id,
+	pah.currency_code
+    FROM pon_auction_headers_all pah, 
+      pon_auc_doctypes_tl padt,
+      --po_all_doc_style_lines padsl,
+      HR_ALL_ORGANIZATION_UNITS_TL ou,
+      HZ_PARTIES hz,
+      fnd_lookups                  f1,
+      pon_auc_doctypes             doc      
+
+WHERE 
+    pah.doctype_id = padt.doctype_id 
+    AND padt.LANGUAGE = userenv('lang')
+    and hz.party_id(+) = pah.trading_partner_contact_id
+    and ou.ORGANIZATION_ID = pah.org_id
+    and ou.language = userenv('lang')
+    and f1.lookup_type = 'PON_AUCTION_DOC_TYPES'
+    and doc.doctype_id = pah.doctype_id
+    and f1.lookup_code = doc.internal_name
+    AND pah.auction_header_id = :7
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DocNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_NUMBER"
+      Expression="DOC_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocTitle"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TITLE"
+      Expression="DOC_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE"
+      Expression="DOC_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocOutcome"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_OUTCOME"
+      Expression="DOC_OUTCOME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CloseBiddingDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CLOSE_BIDDING_DATE"
+      Expression="CLOSE_BIDDING_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenBiddingDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="OPEN_BIDDING_DATE"
+      Expression="OPEN_BIDDING_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocOrgname"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_ORGNAME"
+      Expression="DOC_ORGNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocCreatedby"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_CREATEDBY"
+      Expression="DOC_CREATEDBY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DOC_AMOUNT"
+      Expression="DOC_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocWarningFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_WARNING_FLAG"
+      Expression="DOC_WARNING_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DoctypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DOCTYPE_ID"
+      Expression="DOCTYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowFootNote"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowWarnImg"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

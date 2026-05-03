@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--  $Header: txk_integration_unpackager.xml 120.1.12010000.2 2009/08/07 13:19:15 mmanku noship $ -->
+<project name="EBS_Technology_Integration_UnPackager_For_Generic_Integration" default="init" basedir="."   xmlns:oracle="antlib:oracle">
+	<property environment="env"/>
+	<property name="oracle.home" value="${env.ORACLE_HOME}" />
+	<property name="EBS_SOAHOME" value="${env.EBS_SOAHOME}" />
+	<property name="bpel.dir" value="${env.ORACLE_HOME}/bpel" />
+	<property name="deployerUri" value="deployer:oc4j:opmn://${http.hostname}:${opmn.requestport}/${oc4jinstancename}" />
+	<property name="appsLibraryName" value="oracle.apps.fnd.appsds" />
+	<property name="appsLibraryVersion" value="1.0" />
+	<property name="jmxServiceUrl" value="service:jmx:ormi:///opmn://${http.hostname}:${opmn.requestport}/${oc4jinstancename}" />
+	<property name="bpel.domain" value="EBS${dbsid_apps}domain" />
+	<property name="admin.password" value="password" />
+	<property name="connectionPoolName" value="JdbcConn${bpel.domain}"/>
+	<property name="dataSourceName" value="DataSource${bpel.domain}"/>
+	<property name="EbsAppsAdapter" value="eis/Apps/AppsAdapter${bpel.domain}"/>
+	<property name="EbsDbAdapter" value="eis/DB/DbAdapter${bpel.domain}"/>
+	<property name="EbsAqAdapter" value="eis/AQ/AqAdapter${bpel.domain}"/>
+	<property name="asadminPassword" value="password"/>
+	<property name="asadminUser" value="asadmin"/>
+	<property name="appspass" value="password"/>	
+	<property name="stage.dir" value="${env.EBS_SOAHOME}" />
+	<property name="platform" value="oc4j_10g" />
+	<property name="deploy.target" value="all" />
+	<property name="FutilJar" value="${env.ORACLE_HOME}/webservices/lib/futils.jar" />	
+    <property name="EbsAppsAdapterName" value="${connectionPoolName}"/>
+	<property name="storeBpelInfoClass" value="oracle.apps.fnd.txk.ecoprint.extraction.StoreBpelInfo"/> 	
+	<property name="SoaConfigUtility" value="oracle.apps.fnd.txk.bpel.SoaConfigUtility"/> 	
+    <property name="mode" value="all"/>
+	
+	
+	<!--  -->
+	<!-- Set the path  -->
+	<!--  -->
+	
+    <path id="soautil.class.path">
+        <pathelement location="${EBS_SOAHOME}"/>
+		<pathelement location="${oracle.home}/ant/lib/ant-oracle.jar"/>
+        <pathelement location="${oracle.home}/j2ee/home/admin.jar"/>
+		<pathelement location="${oracle.home}/bpel/lib/bpm-infra.jar"/>
+        <pathelement location="${oracle.home}/bpel/lib/orabpel.jar"/>
+        <pathelement location="${oracle.home}/bpel/system/services/lib/bpm-install.jar"/>
+        <pathelement location="${oracle.home}/bpel/system/services/lib/bpm-services.jar"/>
+        <pathelement location="${oracle.home}/bpel/lib/orabpel-common.jar"/>
+        <pathelement location="${oracle.home}/bpel/lib/orabpel-thirdparty.jar"/>
+        <pathelement location="${oracle.home}/jlib/jaxen.jar"/>
+        <pathelement location="${oracle.home}/webservices/lib/mdds.jar"/>
+        <pathelement location="${oracle.home}/webservices/lib/wsclient.jar"/>
+        <pathelement location="${oracle.home}/webservices/lib/orawsrm.jar"/>		
+    </path>
+	
+	<!--  -->
+	<!-- Set the path  in property -->
+	<!--  -->
+	
+	<property name="soautil.class.path" refid="soautil.class.path"/>
+
+	<!--  -->
+	<!-- Initial target which calls all other targtes -->
+	<!--  -->		
+	
+	<target name="init" depends="selectMode,onlyConfig,onlyDeploy,configureAndDeploy">
+	</target>
+
+	<!--  -->
+	<!-- Check the mode of Integration and call respective target -->
+	<!--  -->
+	
+	<target name="selectMode">
+		<echo>Mode is ${mode}</echo>
+	    <condition property="onlyConfigProp">
+			<equals arg1="${mode}" arg2="config" casesensitive="true"/>				
+		</condition>
+		<condition property="onlyDeployProp">
+				<equals arg1="${mode}" arg2="deploy" casesensitive="true"/>				
+		</condition>
+	    <condition property="configureAndDeployProp">
+				<equals arg1="${mode}" arg2="all" casesensitive="true"/>				
+		</condition>
+	</target>
+
+	<!--  -->
+	<!-- Target to perform only configuration on SOA Suite -->
+	<!--  -->	
+	
+	<target name="onlyConfig" if="onlyConfigProp">
+		<echo>Target :onlyConfig is called </echo>
+		<antcall target="configureSOA"/>
+	</target>
+
+	<!--  -->
+	<!-- Target to perform only Deployment  on SOA Suite -->
+	<!--  -->	
+	
+	<target name="onlyDeploy" if="onlyDeployProp">
+		<echo>Target :onlyDeploy is called</echo>
+		<antcall target="performDeploy"/>
+	</target>
+
+	<!--  -->
+	<!-- Target to perform Configuration and  Deployment  on SOA Suite -->
+	<!--  -->	
+	
+	<target name="configureAndDeploy" if="configureAndDeployProp">
+		<echo> Target :configureAndDeploy is called </echo>
+		<antcall target="configureAndDeployActions"/>
+	</target>
+
+	<!--  -->
+	<!-- Target to call configuration related targets-->
+	<!--  -->	
+	
+	<target name="configureSOA" depends="testConnections,checkDomainExists,checkSOAConfigExists,doSoaConfig">
+	</target>
+
+	<!--  -->
+	<!-- Target to call configuration and deployment related targets-->
+	<!--  -->	
+
+	<target name="configureAndDeployActions" depends="configureSOA,performDeploy">
+	</target>
+
+	<!--  -->
+	<!-- Target to test all the connections-->
+	<!--  -->
+
+	<target name="testConnections" depends="testDepolymentURI,testJMXConnection,testBPELServerConnection">
+		<echo>All the Connections are tested.</echo>
+	</target>
+
+
+	<!--  -->
+	<!-- Target to test Deployment URI-->
+	<!--  -->
+
+
+	<target name="testDepolymentURI">
+		<echo message=" ---------- This Test is to validate the Deployment URI ---------- "/>
+		<oracle:getJMSConnectionFactories
+			deployerUri="${deployerUri}"
+			userid="${admin.user}"
+			password="${admin.password}"
+			/>
+		<echo>Depolyment URI Specified is correct</echo>
+	</target>
+
+
+	<!--  -->
+	<!-- Target to test JMX Connection-->
+	<!--  -->
+
+
+	<target name="testJMXConnection">
+		<echo message=" ---------- This Test is to check the JMX Connection ---------- "/>
+	        <java classname="${SoaConfigUtility}" fork="yes" failonerror="false" outputproperty="jmxTestOutput">
+				<arg value="jmxSrvUrl=${jmxServiceUrl}"/>
+	            <arg value="login=${admin.user}"/>
+	            <arg value="passwd=${admin.password}"/>
+				<arg value="operation=testJMXConnection"/>
+	           <classpath>
+	                <pathelement path="${soautil.class.path}"/>				
+	                <pathelement path="${env.CLASSPATH}"/>
+			   </classpath>
+	        </java>
+			<echo>Result: ${jmxTestOutput}</echo>
+	</target>
+
+	<!--  -->
+	<!-- Target to test BPEL Server Connection-->
+	<!--  -->
+
+	<target name="testBPELServerConnection">
+		<echo message=" ---------- This Test is to check the BPEL Server Connection ---------- "/>
+	     <java classname="${SoaConfigUtility}" fork="yes" failonerror="true" outputproperty="bpelOutput">
+				<arg value="providerUrl=opmn:ormi://${http.hostname}:${opmn.requestport}:${oc4jinstancename}/orabpel"/>
+	            <arg value="login=${admin.user}"/>
+	            <arg value="passwd=${admin.password}"/>
+	            <arg value="operation=testBPELConnection"/>
+	            <arg value="bpelPlatform=${platform}"/>
+	           <classpath>
+	                <pathelement path="${soautil.class.path}"/>				
+	                <pathelement path="${env.CLASSPATH}"/>
+	            </classpath>
+	        </java>
+		<echo>Result: ${bpelOutput}</echo>
+	</target>
+
+		<!--  -->
+		<!-- Target to Check BPEL Domain  exists or not -->
+		<!--  -->
+
+	<target name="createBPELDomain">
+	    	<echo message=" ---------- Creating BPEL Domain ---------- "/>
+	        <java classname="${SoaConfigUtility}" fork="yes" failonerror="true">
+				<arg value="providerUrl=opmn:ormi://${http.hostname}:${opmn.requestport}:${oc4jinstancename}/orabpel"/>
+				<arg value="login=${admin.user}"/>
+	            <arg value="passwd=${admin.password}"/>
+				<arg value="operation=createBPELDomain"/>
+	            <arg value="bpelPlatform=${platform}"/>
+	            <arg value="bpelDomain=${bpel.domain}"/>
+	           <classpath>
+	                <pathelement path="${soautil.class.path}"/>				
+	                <pathelement path="${env.CLASSPATH}"/>
+	            </classpath>
+	        </java>
+	</target>
+
+		<!--  -->
+		<!-- Target to Check Shared Library exists or not  -->
+		<!--  -->
+
+
+	<target name="checkSharedLibraryAlreadyExists">
+	   	   <echo message=" ---------- Check Shared Library Already Exists ---------- "/>
+	       <java jar="${oracle.home}/j2ee/home/admin_client.jar"
+	           fork="true"
+	           failonerror="true"
+			   output ="sharedlibrary.log"	
+	           >
+	            <arg value="${deployerUri}"/>
+	            <arg value="${admin.user}"/>
+	            <arg value="${admin.password}"/>
+	            <arg value="-listSharedLibraries"/>
+	            <classpath>
+	                <pathelement path="${env.CLASSPATH}"/>
+	            </classpath>
+	       </java>
+			<exec executable="grep"  outputproperty="sharedLibrary.present">
+				<arg line="${appsLibraryName}"/>
+				<arg line="sharedlibrary.log"/>
+			</exec>
+	    	<condition property="sharedLibraryExists">
+	    		<equals arg1="${sharedLibrary.present}" arg2="${appsLibraryName} version ${appsLibraryVersion}" trim="true"> </equals>
+	   		</condition>
+			<delete file="sharedlibrary.log"/>
+	</target>
+
+		<!--  -->
+		<!-- Target to Create Shared Library -->
+		<!--  -->
+
+	<target name="publishSharedLibrary" unless="sharedLibraryExists" depends="checkSharedLibraryAlreadyExists">
+			<echo message=" ---------- Publishing shared Library ---------- "/>
+			<oracle:publishSharedLibrary
+			deployerUri="${deployerUri}"
+			userid="${admin.user}"
+			password="${admin.password}"
+			libraryName="${appsLibraryName}"
+			libraryVersion="${appsLibraryVersion}">
+			<oracle:addCodeSource path="${EBS_SOAHOME}/fndds.jar" />
+			<oracle:sharedLibraryImport libraryname="oracle.jdbc"  />
+			</oracle:publishSharedLibrary>
+			<antcall target="patch-application-xml"/>
+	</target>
+
+	<!--  -->
+	<!--  Target to Add Shared Library to Application.xml-->
+	<!--  -->
+
+    <target name="patch-application-xml">
+    	<echo message=" ---------- Adding Shared Library to application.xml ---------- "/>
+        <echo message="Patching application.xml for import oracle.apps.fnd.appsds." />
+        <java jar="${FutilJar}" fork="true" failonerror="false">
+                <arg value="-sourceFile" />
+                <arg value="${oracle.home}/j2ee/${oc4jinstancename}/config/application.xml" />
+                <arg value="-destFile" />
+                <arg value="${oracle.home}/j2ee/${oc4jinstancename}/config/application.xml" />
+                <arg value="-searchString" />
+                <arg value="&lt;/imported-shared-libraries&gt;" />
+                <arg value="-insertString" />
+                <arg value="      &lt;import-shared-library name=''oracle.apps.fnd.appsds''/>  " />
+                <arg value="-insertBefore" />
+        </java>
+		<antcall target="restart-oc4j"/>
+    </target>
+
+
+	<!--  -->
+	<!-- Target to Restart OC4J -->
+	<!--  -->
+
+	<target name="restart-oc4j">
+	    <echo message=" ---------- Restarting OC4J ---------- "/>
+	    <condition property="opmnctl" value="${oracle.home}/opmn/bin/opmnctl"
+	         else="${oracle.home}\opmn\bin\opmnctl.exe">
+			<os family="unix"/>
+	    </condition>
+	    <property name="opmnctl.args" value="restartproc process-type=${oc4jinstancename}"/>
+	    <echo>Running: ${opmnctl} ${opmnctl.args}</echo>
+	    <exec executable="${opmnctl}">
+	        <arg line="${opmnctl.args}"/>
+	    </exec>
+	</target>
+
+	<!--  -->
+	<!-- Target to Create JDBC Connection POOL -->
+	<!--  -->
+
+	<target name="createJDBCConnPool" >
+		<echo message=" ---------- Create JDBC Connection POOL ---------- "/>
+		<oracle:createJDBCConnectionPool 
+		deployerUri="${deployerUri}"
+		userid="${admin.user}"
+		password="${admin.password}"
+		applicationName="default"
+		name="${connectionPoolName}"
+		factoryClass="oracle.apps.fnd.security.AppsDataSource"        
+		dbUser="${asadminUser}"                                          
+		dbPassword="${asadminPassword}"                                      
+		url="dbcbasedconnection"
+		>
+		<oracle:connectionFactoryProperty name="dbcFile" value="${EBS_SOAHOME}/${dbcFileName}" />
+		</oracle:createJDBCConnectionPool>
+	</target>
+
+	<!--  -->
+	<!-- Target to Test JDBC Connection POOL -->
+	<!--  -->
+
+	<target name="testDataSourceConnectionPool" >
+		<echo message=" ---------- Test JDBC Connection POOL ---------- "/>
+		<oracle:testConnectionPool
+		deployerUri="${deployerUri}"
+		userid="${admin.user}"
+		password="${admin.password}"
+		applicationName="default" 
+		connectionPoolName="${connectionPoolName}" 
+		sqlStatement="select * from dual" 
+		continueOnError="true"
+		/>
+	</target>
+
+	<!--  -->
+	<!--Target to Create Data Source -->
+	<!--  -->
+
+	<target name="createManagedDataSource" >
+		<echo message=" ---------- Create Managed Data Source ---------- "/>
+		<oracle:createManagedDataSource
+		deployerUri="${deployerUri}"
+		userid="${admin.user}"
+		password="${admin.password}"
+		applicationName="default"                               
+		dataSourceName="${dataSourceName}"
+		jndiLocation="jdbc/${dataSourceName}"
+		connectionPoolName="${connectionPoolName}" />
+		<antcall target="restart-oc4j"/>
+	</target>
+
+	<!--  -->
+	<!-- Target toTest Data Source -->
+	<!--  -->
+
+	<target name="testManagedDataSource" >
+		<echo message=" ---------- Test Managed Data Source ---------- "/>
+		<oracle:testDataSource
+		deployerUri="${deployerUri}"
+		userid="${admin.user}"
+		password="${admin.password}"
+		applicationName="default" 
+		dataSourceName="${dataSourceName}"
+		sqlStatement="select * from dual" />
+	</target>
+
+	<!--  -->
+	<!-- Target to Create Connection Factories for Apps, DB, AQ adapter  -->
+	<!--  -->
+
+	<target name="createAdapterConnections">
+		<echo message=" ---------- Creating Connection Factories for Resource Adapters ---------- "/>
+		<java classname="${SoaConfigUtility}" fork="yes" failonerror="true" outputproperty="adapterOutput">
+			<arg value="jmxSrvUrl=${jmxServiceUrl}"/>
+			<arg value="login=${admin.user}"/>
+			<arg value="passwd=${admin.password}"/>
+			<arg value="operation=createConnFactoryForRA"/>
+			<arg value="connectionStringAQ=EMPTY"/>    
+			<arg value="appsConnectionFactoryName=${EbsAppsAdapter}"/>
+			<arg value="dbConnectionFactoryName=${EbsDbAdapter}"/>
+			<arg value="aqConnectionFactoryName=${EbsAqAdapter}"/>    
+			<arg value="dataSourceName=jdbc/${dataSourceName}"/>
+		   <classpath>
+				<pathelement path="${soautil.class.path}"/>				
+				<pathelement path="${env.CLASSPATH}"/>
+			</classpath>
+		</java>
+			<echo>Result: ${adapterOutput}</echo>
+
+	</target>
+
+	<!--  -->
+	<!-- Target to Check Domain Exists  -->
+	<!--  -->
+
+	<target name="checkDomainExists">
+		<echo message="---------- Check if Domain Already Exists ----------"/>
+		<java classname="${SoaConfigUtility}" fork="yes" failonerror="false" outputproperty="domainOutput" resultproperty="domainExistResult">
+			<arg value="providerUrl=opmn:ormi://${http.hostname}:${opmn.requestport}:${oc4jinstancename}/orabpel"/>
+			<arg value="login=${admin.user}"/>
+			<arg value="passwd=${admin.password}"/>
+			<arg value="operation=testBPELDomain"/>
+			<arg value="bpelPlatform=${platform}"/>
+			<arg value="bpelDomain=${bpel.domain}"/>
+		   <classpath>
+				<pathelement path="${soautil.class.path}"/>				
+				<pathelement path="${env.CLASSPATH}"/>
+			</classpath>
+		</java>
+
+		<echo>Result : ${domainOutput} </echo>
+
+		<condition property="BPELdomainExists">
+				<equals arg1="${domainExistResult}" arg2="2" />				
+		</condition>
+
+		<condition property="ExitDomainCheck">
+				<equals arg1="${domainExistResult}" arg2="1" />				
+		</condition>
+
+		<fail if="ExitDomainCheck" Message="Error encountered in checking if domain ${bpel.domain} already exists."/>	
+
+	</target>
+
+	<!--  -->
+	<!--Target to  Check SOA Configuration Exists  -->
+	<!--  -->
+
+	<target name="checkSOAConfigExists" if="BPELdomainExists">
+        <echo message="---------- Check if SOA Configuration Already Exists ----------"/>
+		<antcall target="checkConnectionPool"/>
+ 		<antcall target="checkDataSource"/>	
+ 		<antcall target="checkConnectionFactoryAdapters"/>
+	</target>
+
+	<!--  -->
+	<!-- Target to Perform SOA Configuration  -->
+	<!--  -->
+
+	<target name="doSoaConfig" unless="BPELdomainExists">
+        <echo message="---------- Perform SOA Configuration ----------"/>
+	 	<antcall target="createBPELDomain"/>
+ 		<antcall target="publishSharedLibrary"/>
+ 		<antcall target="createJDBCConnPool"/> 		
+ 		<antcall target="testDataSourceConnectionPool"/> 		 		
+ 		<antcall target="createManagedDataSource"/>
+ 		<antcall target="testManagedDataSource"/>
+ 		<antcall target="createAdapterConnections"/>
+		<antcall target="ebsConfig"/>		
+	</target>
+
+	<!--  -->
+	<!-- Target to Check Connection Pool Exists  -->
+	<!--  -->
+
+		
+	<target name="checkConnectionPool">
+        <echo message="---------- Check if Connection Pool Already Exists ----------"/>
+        <java classname="${SoaConfigUtility}" fork="yes" failonerror="false" outputproperty="connectionOutput" resultproperty="connectionResult">
+			<arg value="jmxSrvUrl=${jmxServiceUrl}"/>
+            <arg value="login=${admin.user}"/>
+            <arg value="passwd=${admin.password}"/>
+            <arg value="operation=testConnectionPool"/>
+            <arg value="connectionPoolName=${connectionPoolName}"/>
+           <classpath>
+                <pathelement path="${soautil.class.path}"/>				
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+        </java>
+
+		<echo>Result : ${connectionOutput} </echo>
+
+	    <condition property="connectionPoolExists">
+				<equals arg1="${connectionResult}" arg2="2" />				
+		</condition>
+
+	    <condition property="ExitconnectionPoolCheck">
+				<equals arg1="${connectionResult}" arg2="1" />				
+		</condition>
+
+		<fail if="ExitconnectionPoolCheck" Message="Error encountered in checking if connection pool ${connectionPoolName} already exists."/>	
+	
+		<fail unless="connectionPoolExists" Message="${line.separator} Connection Pool ${connectionPoolName} doesn't exist or it is not working. 
+		To create a new doamin, pass argument -Dbpel.domain=value and re-run the script. This will create a new domain, connection pool, data source and connection factories for resource adapters.
+		"/>
+
+	</target>
+
+	<!--  -->
+	<!-- Target to Check Data Source Exists -->
+	<!--  -->
+
+
+	<target name="checkDataSource">
+	   <echo message="---------- Check if Data Source Already Exists ----------"/>
+
+        <java classname="${SoaConfigUtility}" fork="yes" failonerror="false" outputproperty="dataSourceOutput" resultproperty="datasourceResult">
+
+			<arg value="jmxSrvUrl=${jmxServiceUrl}"/>
+            <arg value="login=${admin.user}"/>
+            <arg value="passwd=${admin.password}"/>
+			<arg value="operation=testDataSource"/>
+            <arg value="dataSourceName=${dataSourceName}"/>
+           <classpath>
+                <pathelement path="${soautil.class.path}"/>				
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+        </java>
+
+		<echo>Result : ${dataSourceOutput} </echo>
+
+	    <condition property="dataSourceExists">
+				<equals arg1="${datasourceResult}" arg2="2" />				
+		</condition>
+
+	    <condition property="ExitdataSourceExistsCheck">
+				<equals arg1="${datasourceResult}" arg2="1" />				
+		</condition>
+
+		<fail if="ExitdataSourceExistsCheck" Message="Error encountered in checking if data source ${dataSourceName} already exists."/>	
+
+		<fail unless="dataSourceExists" Message="${line.separator}data Source ${dataSourceName} doesn't exist or it is not working. ${line.separator} To create a new doamin, pass argument -Dbpel.domain=value and re-run the script. This will create  a new domain, connection pool, data source and connection factories for resource adapters.
+		"/>
+
+	</target>
+	
+	<!--  -->
+	<!-- Target to Check if Connection Factories for the Resource Adapters Exist -->
+	<!--  -->
+
+
+	<target name="checkConnectionFactoryAdapters">
+	    <echo message="---------- Check if Connection Factories for Resource Adapters Already Exists ----------"/>
+        <java classname="${SoaConfigUtility}" fork="yes" failonerror="false" outputproperty="connectionFactoryOutput" resultproperty="connectionFactoryResult">
+			<arg value="jmxSrvUrl=${jmxServiceUrl}"/>
+			<arg value="login=${admin.user}"/>
+            <arg value="passwd=${admin.password}"/>
+			<arg value="operation=testConnectionFactories"/>
+        	<arg value="appsConnectionFactoryName=${EbsAppsAdapter}"/>
+        	<arg value="dbConnectionFactoryName=${EbsDbAdapter}"/>
+          	<arg value="aqConnectionFactoryName=${EbsAqAdapter}"/>        		
+           <classpath>
+                <pathelement path="${soautil.class.path}"/>				
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+        </java>
+
+		<echo>Result : ${connectionFactoryOutput} </echo>
+
+	    <condition property="connectionFactoryExists">
+				<equals arg1="${connectionFactoryResult}" arg2="2" />				
+		</condition>
+
+	    <condition property="ExitconnectionFactoryExistsCheck">
+				<equals arg1="${connectionFactoryResult}" arg2="1" />				
+		</condition>
+
+		<fail if="ExitconnectionFactoryExistsCheck" Message="Error encountered in checking if the connection factories for the resource adapters already exists."/>	
+
+		<fail unless="connectionFactoryExists" Message="${line.separator}Connection Factories for the Resource Adapters doesn't exist. Script expects ${EbsAppsAdapter},${EbsDbAdapter},${EbsAqAdapter} to exist.  ${line.separator} To create a new doamin, pass argument -Dbpel.domain=value and re-run the script. This will create  a new domain, connection pool, data source and connection factories for resource adapters.
+		"/>
+	</target>
+	
+	<!--  -->
+	<!-- Target to Run the BPEL Central ANT Script -->
+	<!--  -->
+	
+	<target name="performDeploy">
+	   <ant inheritAll="true" antfile="${stage.dir}/EbsBpelMasterBuild.xml" target="${deploy.target}">
+		   	<property name="EbsDbAdapter" value="eis/DB/DbAdapter"/>
+			<property name="EbsAqAdapter" value="eis/AQ/AqAdapter"/>
+		</ant>
+	</target>
+
+	<!--  -->
+	<!-- Target to Run  storeBpelInfo.class -->
+	<!--  -->
+
+	
+	<target name="ebsConfig">
+        <echo message=" ---------- Perfom the Configuration on EBS Instance ----------"/>
+        <java classname="${storeBpelInfoClass}" fork="yes" failonerror="false" outputproperty="ebsConfigOutput">
+            <arg value="${EBS_SOAHOME}/${dbcFileName}"/>
+            <arg value="${appspass}"/>
+            <arg value="bpel.domain=${bpel.domain}"/>
+            <arg value="http.hostname=${http.hostname}"/>
+            <arg value="http.port=${http.port}"/>
+            <arg value="platform=${platform}"/>
+            <arg value="opmn.requestport=${opmn.requestport}"/>
+            <arg value="oc4jinstancename=${oc4jinstancename}"/>
+            <arg value="rmi.port=${rmi.port}"/>
+            <arg value="soa.dir=${env.ORACLE_HOME}"/>
+            <arg value="dataSourceName=${dataSourceName}"/>
+            <arg value="EbsAppsAdapter=${EbsAppsAdapter}"/>
+            <arg value="admin.user=${admin.user}"/>
+            <arg value="soa.url=${soa.url}"/>
+            <arg value="ap.BPEL_DEMANTRA_WORKFLOW_URL=${ap.BPEL_DEMANTRA_WORKFLOW_URL}"/>
+            <arg value="asadminUser=${asadminUser}"/>
+            <arg value="dbsid_apps=${dbsid_apps}"/>
+           <classpath>
+                <pathelement path="${soautil.class.path}"/>
+                <pathelement path="${env.CLASSPATH}"/>
+           </classpath>
+        </java>
+        <echo>Result: ${ebsConfigOutput}</echo>
+	</target>
+	
+	
+</project>

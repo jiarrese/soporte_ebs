@@ -1,0 +1,296 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: SuitabilityAnalysisAplQueryVO.xml 120.0.12010000.7 2010/05/31 09:27:32 amikukum noship $ -->
+
+<ViewObject
+   Name="SuitabilityAnalysisAplQueryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.candidateProfile.applications.server.SuitabilityAnalysisAplQueryVORowImpl"
+   ComponentClass="oracle.apps.irc.candidateProfile.applications.server.SuitabilityAnalysisAplQueryVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+decode( irc_skills_matching_pkg.vacancy_match_percent  
+                               (
+                                ppf.person_id,
+                                :1
+                               )
+        ,-1
+        ,'0%'
+        ,irc_skills_matching_pkg.vacancy_match_percent  
+                               (
+                                ppf.person_id,
+                                :2
+                               )  || '%'
+       ) skill_match_percent,
+  null as qualifications,   
+  (
+   select nvl2(
+               aplatmpt.raw_score
+              ,decode(
+                      aplatmpt.raw_score,
+                      -1000,
+                      null,
+                      aplatmpt.raw_score||'/'||(
+                                                 select sum(suggested_points) 
+                                                 from ota_utest_questions 
+                                                 where attempt_id = iad.attempt_id
+                                              )
+                     )
+              ,aplatmpt.raw_score
+           )
+   from
+   irc_assignment_details_f iad,
+   ota_attempts aplatmpt
+   where 
+       :3 = iad.assignment_id (+)
+   and :4  BETWEEN iad.effective_start_date (+) AND iad.effective_end_date (+)
+   and iad.latest_details (+) = 'Y'
+   and iad.attempt_id = aplatmpt.attempt_id (+)
+  ) as assessment_score,  
+  nvl2( iwp.min_salary 
+       ,decode(
+               :5 ,'NULL'             ,iwp.min_salary ||' '||iwp.salary_currency
+                  ,iwp.salary_currency,iwp.min_salary ||' '||iwp.salary_currency
+	                              ,decode(
+                                              irc_seeker_vac_matching_pkg.convert_vacancy_amount(iwp.salary_currency,
+                                                                                                 :6, 
+                                                                                                 iwp.min_salary,
+                                                                                                 :7,
+                                                                                                 :8,
+                                                                                                 'P'
+                                                                                                 ),
+                                              0,
+                                              iwp.min_salary ||' '||iwp.salary_currency,
+                                              irc_seeker_vac_matching_pkg.convert_vacancy_amount(iwp.salary_currency,
+                                                                                                 :9, 
+                                                                                                 iwp.min_salary,
+                                                                                                 :10,
+                                                                                                 :11,
+                                                                                                 'P'
+                                                                                                 )  ||' ' ||:12
+                                              )
+              )
+       ,iwp.min_salary 
+      )  salary,  
+  trv.meaning travel,
+  wah.meaning work_from_home,
+  null as professional_area, 
+  addr.derived_locale  as location,
+  empcat.meaning employment_category,
+  emp.meaning employee,
+  cont.meaning contractor,
+  iwp.search_criteria_id,
+  ppf.person_id as person_id
+FROM
+  per_all_people_f ppf,
+  per_addresses addr,
+  irc_search_criteria iwp,
+  hr_lookups emp,
+  hr_lookups cont,
+  hr_lookups empcat,
+  hr_lookups trv,
+  hr_lookups wah
+WHERE
+      ppf.person_id = :13
+  AND :14 between ppf.effective_start_date and ppf.effective_end_date 
+  AND iwp.object_id(+) = ppf.person_id
+  AND iwp.object_type(+) = 'WPREF'
+  AND iwp.object_id = addr.person_id (+)
+  AND addr.address_type (+) = 'REC'
+  AND emp.lookup_type (+) = 'YES_NO'
+  AND iwp.employee = emp.lookup_code (+)
+  AND cont.lookup_type (+) = 'YES_NO'
+  AND iwp.contractor = cont.lookup_code (+)
+  AND empcat.lookup_type (+) = 'IRC_EMP_CAT'
+  AND iwp.employment_category = empcat.lookup_code (+)
+  AND trv.lookup_type (+) = 'IRC_TRAVEL_PERCENTAGE'
+  AND iwp.travel_percentage = trv.lookup_code (+)
+  AND wah.lookup_type (+) = 'IRC_WORK_AT_HOME'
+  AND iwp.work_at_home = wah.lookup_code (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SkillMatchPercent"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SKILL_MATCH_PERCENT"
+      Expression="SKILL_MATCH_PERCENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Qualifications"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUALIFICATIONS"
+      Expression="QUALIFICATIONS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssessmentScore"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="ASSESSMENT_SCORE"
+      Expression="ASSESSMENT_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salary"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="71"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SALARY"
+      Expression="SALARY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="71" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Travel"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRAVEL"
+      Expression="TRAVEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkFromHome"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORK_FROM_HOME"
+      Expression="WORK_FROM_HOME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProfessionalArea"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROFESSIONAL_AREA"
+      Expression="PROFESSIONAL_AREA"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION"
+      Expression="LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmploymentCategory"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYMENT_CATEGORY"
+      Expression="EMPLOYMENT_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Employee"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE"
+      Expression="EMPLOYEE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contractor"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACTOR"
+      Expression="CONTRACTOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SearchCriteriaId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SEARCH_CRITERIA_ID"
+      Expression="SEARCH_CRITERIA_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

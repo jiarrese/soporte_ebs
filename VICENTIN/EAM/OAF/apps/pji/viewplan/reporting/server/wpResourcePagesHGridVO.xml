@@ -1,0 +1,1244 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: wpResourcePagesHGridVO.xml 120.6 2007/08/02 06:53:45 vvjoshi ship $ -->
+
+<ViewObject
+   Name="wpResourcePagesHGridVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.viewplan.reporting.server.wpResourcePagesHGridVORowImpl"
+   ComponentClass="oracle.apps.pji.viewplan.reporting.server.wpResourcePagesHGridVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+	TO_CHAR(child_element_id) child_element_id,
+	name,
+	TO_CHAR(parent_element_id) parent_element_id,
+	has_child_element,
+	SUM(labor_hrs*current_mask*ac_mask)			current_people_effort,
+	SUM(act_labor_hrs*current_mask*itd_mask) 						actual_people_effort, -- SUM(labor_hrs*actual_mask)
+	SUM(labor_hrs*plan1_mask*ac_mask)			plan1_people_effort,
+	SUM(labor_hrs*plan2_mask*ac_mask)			plan2_people_effort,
+	SUM(labor_hrs*latest_mask*ac_mask)			latest_people_effort,
+	SUM(labor_hrs*baselined_mask*ac_mask)		based_people_effort,
+	SUM(equipment_hours*current_mask*ac_mask)	current_equipment_effort,
+ 	SUM(act_equip_hrs*current_mask*itd_mask) 						actual_equipment_effort, -- SUM(equipment_hours*actual_mask)
+	SUM(equipment_hours*plan1_mask*ac_mask)		plan1_equipment_effort,
+	SUM(equipment_hours*plan2_mask*ac_mask)		plan2_equipment_effort,
+	SUM(equipment_hours*latest_mask*ac_mask)	latest_equipment_effort,
+	SUM(equipment_hours*baselined_mask*ac_mask)	based_equipment_effort,
+	SUM(raw_cost*current_mask*ac_mask)			current_raw_cost,
+	SUM(act_raw_cost*current_mask*itd_mask) 						actual_raw_cost, --   SUM(raw_cost*actual_mask)
+	SUM(raw_cost*plan1_mask*ac_mask)			plan1_raw_cost,
+	SUM(raw_cost*plan2_mask*ac_mask)			plan2_raw_cost,
+	SUM(raw_cost*latest_mask*ac_mask)			latest_raw_cost,
+	SUM(raw_cost*baselined_mask*ac_mask)		based_raw_cost,
+	SUM(brdn_cost*current_mask*ac_mask)			current_burdened_cost,
+	SUM(act_brdn_cost*current_mask*itd_mask) 						actual_burdened_cost, -- SUM(brdn_cost*actual_mask)
+	SUM(brdn_cost*plan1_mask*ac_mask)			plan1_burdened_cost,
+	SUM(brdn_cost*plan2_mask*ac_mask)			plan2_burdened_cost,
+	SUM(brdn_cost*latest_mask*ac_mask)			latest_burdened_cost,
+	SUM(brdn_cost*baselined_mask*ac_mask)		based_burdened_cost,
+	SUM(etc_labor_hrs*current_mask*ac_mask) 		 				remaining_pub_people_effort,
+	SUM(etc_equip_hrs*current_mask*ac_mask) 						remaining_pub_equipment_effort,
+	SUM(etc_raw_cost*current_mask*ac_mask)  		 				remaining_pub_raw_cost, 
+	SUM(etc_brdn_cost*current_mask*ac_mask) 						remaining_pub_burdened_cost,
+	rollup_flag		
+FROM 
+(
+ SELECT 
+	plan_version_id,
+    	rbs_aggr_level,
+    	fact.wbs_rollup_flag, 
+	denorm.child_element_id		child_element_id,
+	denorm.parent_element_id 	parent_element_id,
+	denorm.name 			name,
+	denorm.has_child_element 	has_child_element,
+	denorm.rollup_flag 		rollup_flag,
+	fact.labor_hrs 			labor_hrs,
+	fact.equipment_hours 		equipment_hours,
+	fact.raw_cost 			raw_cost,
+	fact.brdn_cost 			brdn_cost,	
+	fact.act_labor_hrs 		act_labor_hrs,
+	fact.act_equip_hrs 		act_equip_hrs,
+	fact.act_raw_cost 		act_raw_cost,
+	fact.act_brdn_cost 		act_brdn_cost,	
+	fact.etc_labor_hrs 		etc_labor_hrs,
+	fact.etc_equip_hrs 		etc_equip_hrs,	
+	fact.etc_raw_cost 		etc_raw_cost,
+	fact.etc_brdn_cost 		etc_brdn_cost,		
+	TO_NUMBER(DECODE(fact.plan_version_id, parameters.current_version_id, 1, null)) 	current_mask,
+	TO_NUMBER(DECODE(fact.plan_version_id, parameters.plan1_version_id, 1, null)) 	plan1_mask,
+	TO_NUMBER(DECODE(fact.plan_version_id, parameters.plan2_version_id, 1, null))		plan2_mask,
+	TO_NUMBER(DECODE(fact.plan_version_id, parameters.latest_version_id, 1, null))	latest_mask,
+	TO_NUMBER(DECODE(fact.plan_version_id, parameters.baselined_version_id, 1, null)) 	baselined_mask,
+	order_number,
+	-- ac or itd (itd is only for published versions)
+	TO_NUMBER(DECODE(fact.calendar_type, parameters.calendar_type, 1, null))                               			   ac_mask,
+	DECODE(fact.calendar_type, parameters.calendar_type, 1*working_version_flag, 1*published_version_flag)  itd_mask	
+ FROM 	
+	PJI_FP_XBS_ACCUM_F fact,
+ 	(
+	 SELECT 
+		:1 project_id, 
+	 	:2 wbs_element_id, -- parent_element_id
+	 	:3 wbs_version_id, -- element_version_id
+	 	:4 rbs_element_id,
+	 	:5 rbs_version_id,
+		:6 current_version_id,
+		:7 latest_version_id,
+		:8 baselined_version_id,
+		:9 plan1_version_id,
+		:10 plan2_version_id,		
+		:11 calendar_type,		
+		:12 calendar_id,
+	 	:13 currency_code,
+	 	:14 curr_record_type_id,
+		:15 prg_rollup_flag,
+		:16 yes_flag,
+		:17 no_flag,
+		:18 rbs_aggr_level_flag1,
+		:19 rbs_aggr_level_flag2,
+		:20 wbs_rollup_flag,
+		:21 working_version_flag,
+		:22 published_version_flag, 
+		:23 show_data_flag
+	 FROM 	dual 
+	 ) parameters,
+	(	
+	 SELECT
+		time_id, 
+		period_type_id
+	 FROM 	pji_time_cal_rpt_struct   report_times
+	 WHERE 	1=1
+	 AND 	report_times.report_date = TO_DATE(:24, :25)
+	 AND 	bitand(report_times.record_type_id, :26) = report_times.record_type_id	 
+         AND 	report_times.calendar_id = :27
+    UNION ALL
+	 SELECT
+	 	   -1, 2048
+	 FROM DUAL  	
+	) times,	
+	 (		
+	 SELECT 
+		struct_version_id, 
+		sup_id 			parent_element_id, 
+		sub_id 			child_element_id,
+		DECODE(param.level_diff, 0, param.yes_flag, DECODE(sub_leaf_flag, param.yes_flag, param.no_flag, param.yes_flag)) has_child_element,
+		DECODE(param.level_diff, 0, param.yes_flag, DECODE(denorm.sub_level - denorm.sup_level, 0, param.no_flag, param.yes_flag)) rollup_flag,
+		resource_name 	  	name,
+		sup_level, 
+		sub_level,
+		elements.order_number
+  	 FROM   PJI_RBS_DENORM 	  	denorm, 
+		PA_RBS_ELEMENTS   	elements, 
+		PA_RBS_ELEMENT_NAMES_TL name, 	
+		(
+		 SELECT 
+			:28 level_diff,
+			:29 yes_flag,
+			:30 no_flag
+		 FROM 	dual
+		) param
+	 WHERE  1=1
+	 AND  	name.LANGUAGE=USERENV('LANG')
+	 AND 	denorm.sub_id = elements.rbs_element_id
+	 AND   	elements.rbs_element_name_id = name.rbs_element_name_id 
+	 AND 	denorm.sub_level-denorm.sup_level <= param.level_diff
+	 ) denorm
+ WHERE 1=1
+	 AND fact.project_id = parameters.project_id
+	 AND fact.project_element_id = parameters.wbs_element_id
+	 -- parameters.wbs_version_id (missing)
+	 AND denorm.parent_element_id = parameters.rbs_element_id
+	 AND denorm.child_element_id = fact.rbs_element_id
+	 AND denorm.struct_version_id = parameters.rbs_version_id
+	 AND fact.rbs_version_id = parameters.rbs_version_id	
+	 AND fact.plan_version_id IN (
+		parameters.current_version_id,
+		parameters.latest_version_id,
+		parameters.baselined_version_id,
+		parameters.plan1_version_id,
+		parameters.plan2_version_id
+		)
+--	 AND fact.calendar_type = parameters.calendar_type
+	 -- parameters.calendar_id (missing)
+	 AND fact.currency_code = parameters.currency_code
+	 AND bitand(fact.curr_record_type_id, parameters.curr_record_type_id) = parameters.curr_record_type_id
+	 AND fact.prg_rollup_flag IN (parameters.prg_rollup_flag, parameters.no_flag)
+	 -- filtering
+	 AND (
+	       (
+		denorm.rollup_flag = parameters.no_flag
+		AND fact.rbs_aggr_level = parameters.rbs_aggr_level_flag1
+	       ) 
+	       OR 
+	       (
+		denorm.rollup_flag = parameters.yes_flag
+		AND (fact.rbs_aggr_level IN (parameters.rbs_aggr_level_flag1, parameters.rbs_aggr_level_flag2))
+	       )
+	     )
+	 -- wbs rollup flag
+	 AND fact.wbs_rollup_flag IN (parameters.no_flag, parameters.wbs_rollup_flag)
+ 	 -- ac or itd
+	 AND fact.time_id = times.time_id
+	 AND fact.period_type_id = times.period_type_id 
+	 AND parameters.show_data_flag = parameters.yes_flag 
+ ) fact				
+ GROUP BY 
+	child_element_id,
+	parent_element_id,
+	name,
+	has_child_element,
+	rollup_flag,
+	order_number
+ ORDER BY 
+	-- rollup_flag, has_child_element desc, name
+	rollup_flag, order_number
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChildElementId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      AliasName="CHILD_ELEMENT_ID"
+      ColumnType="NUMBER"
+      Expression="CHILD_ELEMENT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentElementId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      AliasName="PARENT_ELEMENT_ID"
+      ColumnType="NUMBER"
+      Expression="PARENT_ELEMENT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HasChildElement"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="HAS_CHILD_ELEMENT"
+      ColumnType="VARCHAR2"
+      Expression="HAS_CHILD_ELEMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="CURRENT_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="ACTUAL_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1PeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="PLAN1_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2PeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="PLAN2_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="LATEST_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="BASED_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="CURRENT_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="ACTUAL_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1EquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="PLAN1_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2EquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="PLAN2_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="LATEST_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="BASED_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="CURRENT_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="ACTUAL_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1RawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="PLAN1_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2RawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="PLAN2_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="LATEST_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="BASED_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="CURRENT_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="ACTUAL_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1BurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="PLAN1_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2BurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="PLAN2_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="LATEST_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="BASED_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_RAW_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_BURDENED_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_TOTAL_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_TOTAL_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualPeopleEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_PEOPLE_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1PeopleEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_PEOPLE_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2PeopleEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_PEOPLE_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestPeopleEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_PEOPLE_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedPeopleEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_PEOPLE_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualPeopleEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_PEOPLE_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1PeopleEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_PEOPLE_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2PeopleEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_PEOPLE_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestPeopleEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_PEOPLE_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedPeopleEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_PEOPLE_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualEquipmentEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_EQUIPMENT_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1EquipmentEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_EQUIPMENT_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2EquipmentEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_EQUIPMENT_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestEquipmentEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_EQUIPMENT_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedEquipmentEffortVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_EQUIPMENT_EFFORT_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualEquipmentEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_EQUIPMENT_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1EquipmentEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_EQUIPMENT_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2EquipmentEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_EQUIPMENT_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestEquipmentEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_EQUIPMENT_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedEquipmentEffortVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_EQUIPMENT_EFFORT_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualRawCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_RAW_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1RawCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_RAW_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2RawCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_RAW_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestRawCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_RAW_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedRawCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_RAW_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualRawCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_RAW_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1RawCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_RAW_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2RawCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_RAW_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestRawCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_RAW_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedRawCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_RAW_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualBurdenedCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_BURDENED_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1BurdenedCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_BURDENED_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2BurdenedCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_BURDENED_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestBurdenedCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_BURDENED_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedBurdenedCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_BURDENED_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualBurdenedCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_BURDENED_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1BurdenedCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_BURDENED_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2BurdenedCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_BURDENED_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestBurdenedCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_BURDENED_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedBurdenedCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_BURDENED_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPubPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_PUB_PEOPLE_EFFORT"
+      ColumnType="NUMBER"
+      Expression="RemainingPubPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPubEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_PUB_EQUIPMENT_EFFORT"
+      ColumnType="NUMBER"
+      Expression="RemainingPubEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPubRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_PUB_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="RemainingPubRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPubBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REMAINING_PUB_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="RemainingPubBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RollupFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="RollupFlag"
+      ColumnType="VARCHAR2"
+      Expression="RollupFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingPubTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RemainingPubTotalCost"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_TOTAL_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalCostVariance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_COST_VARIANCE"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACTUAL_TOTAL_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan1TotalCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN1_TOTAL_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plan2TotalCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN2_TOTAL_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestTotalCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LATEST_TOTAL_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasedTotalCostVariancePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASED_TOTAL_COST_VARIANCE_PERCENT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemainingTotalCost"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RemainingTotalCost"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ChildElementIdwpResourcePagesHGridVO"
+      ViewLink="oracle.apps.pji.viewplan.reporting.server.wpResourcePagesHGridVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>
+

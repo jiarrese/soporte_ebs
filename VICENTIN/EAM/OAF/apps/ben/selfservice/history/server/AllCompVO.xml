@@ -1,0 +1,487 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AllCompVO.xml 120.4 2006/08/10 11:45:08 ddeb noship $ -->
+
+<ViewObject
+   Name="AllCompVO"
+   OrderBy="sort_order1 desc, sort_order2 desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.history.server.AllCompVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+/* Change of Pay and Initial Pay */
+
+select 'y' || to_char(ppp.change_date,'YYYY/MM/DD') sort_order1
+      ,2 sort_order2
+      ,to_char(ppp.change_date) effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP', 'ICM7') type
+      ,decode(ppp2.change_date, ppp.change_date
+                     ,hr_general.decode_lookup('BEN_CWB_MISC_TEXT','BEG_PAY')
+                     ,hr_general.decode_lookup('BEN_CWB_MISC_TEXT','CHG_PAY'))
+                  description
+      ,to_char(ppp.proposed_salary_n,fnd_currency.get_format_mask(
+                     pet.input_currency_code,40)) || ' '||pet.input_currency_code 
+                  amount
+      ,decode(ppp2.change_date,ppp.change_date,null,
+              to_char(((to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                                                    ,ppp.change_date)) - 
+                        to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                                                    ,ppp2.change_date))) /
+                        bases.pay_annualization_factor)
+                       ,'S'||replace(fnd_currency.get_format_mask(pet.input_currency_code,40),'MI',''))
+              ||'  '||abs(round(((to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                                                          ,ppp.change_date)) - 
+                              to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                                                          ,ppp2.change_date))) /
+                              to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                  ,ppp2.change_date)) * 100),2))||'%') 
+                  change
+      ,initcap(bases.pay_basis) frequency
+      ,decode(ppp2.change_date, ppp.change_date,'AllCompAmt','AllCompAmtChg') amount_switcher
+      ,ppp.proposed_salary_n amtval
+from per_all_assignments_f asg
+    ,per_pay_proposals     ppp
+    ,per_pay_proposals     ppp2
+    ,per_pay_bases         bases 
+    ,pay_element_types_f   pet
+    ,pay_input_values_f    piv
+where asg.assignment_id = :1
+and   ppp.change_date between asg.effective_start_date and asg.effective_end_date
+and   ppp.assignment_id = asg.assignment_id
+and   ppp.approved = 'Y'
+and   ppp2.assignment_id = asg.assignment_id
+and   ppp2.approved = 'Y'
+and   ppp2.change_date = (select nvl(max(ppp3.change_date),ppp.change_date)
+                          from  per_pay_proposals ppp3
+                          where ppp3.assignment_id = ppp.assignment_id
+                          and ppp3.approved = 'Y'
+                          and ppp3.change_date < ppp.change_date)
+and   bases.pay_basis_id = asg.pay_basis_id
+and   bases.input_value_id =  piv.input_value_id
+and   ppp.change_date  between piv.effective_start_date and piv.effective_end_date
+and   piv.element_type_id = pet.element_type_id
+and   ppp.change_date  between pet.effective_start_date and pet.effective_end_date
+
+union all
+
+
+/* Change of Pay Basis */
+
+select 'y' || to_char(asg.effective_start_date,'YYYY/MM/DD') sort_order1
+      ,1 sort_order2
+      ,to_char(asg.effective_start_date) effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP','ICM7') type
+      ,hr_general.decode_lookup('BEN_CWB_MISC_TEXT','CHG_PAY_BASIS') description
+      ,to_char(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                                   ,ppp.change_date) / bases.pay_annualization_factor,
+               fnd_currency.get_format_mask(pet.input_currency_code,40)) || ' '||pet.input_currency_code
+           amount
+      ,null change1
+      ,initcap(bases.pay_basis) frequency
+      ,'AllCompAmt' amount_switcher
+      ,to_number(hr_mee_views_gen.get_annual_salary(asg.assignment_id
+                                          ,ppp.change_date)) / bases.pay_annualization_factor
+           amtval
+from per_all_assignments_f asg
+    ,per_all_assignments_f asg2
+    ,per_pay_proposals ppp
+    ,per_pay_bases bases
+    ,pay_element_types_f pet
+    ,pay_input_values_f piv
+where asg.assignment_id = :2
+and   asg2.assignment_id = asg.assignment_id
+and   asg2.effective_start_date =  (select max(asg3.effective_start_date)
+                                    from per_all_assignments_f asg3
+                                    where asg3.assignment_id = asg.assignment_id
+                                    and   asg3.effective_start_date < asg.effective_start_date)
+and   asg.pay_basis_id <> asg2.pay_basis_id
+and   ppp.assignment_id = asg.assignment_id
+and   ppp.change_date = (select max(change_date)
+                         from per_pay_proposals ppp2
+                         where ppp2.assignment_id = asg.assignment_id
+                         and   ppp2.change_date < asg.effective_start_date)
+and   asg.pay_basis_id = bases.pay_basis_id
+and   bases.input_value_id =  piv.input_value_id
+and   ppp.change_date  between piv.effective_start_date and piv.effective_end_date
+and   piv.element_type_id = pet.element_type_id
+and   ppp.change_date  between pet.effective_start_date and pet.effective_end_date
+
+
+union all
+
+
+/* Salary Transactions from CWB Tables */
+
+select 'z' || to_char(nvl(rates.ws_rt_start_date,to_date(:3, 'rrrr/mm/dd')),'YYYY/MM/DD') /* bind date */
+               sort_order1                 
+      ,1 sort_order2
+      ,hr_general.decode_lookup('BEN_WS_STAT','IP') effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP','ICM7') type
+      ,hr_general.decode_lookup('BEN_CWB_MISC_TEXT','CHG_PAY') description
+      ,to_char((rates.ws_val * pl.pl_annulization_factor / per.pay_annulization_factor) +
+            per.base_salary, fnd_currency.get_format_mask(pl.pl_uom,40))||' ' ||pl.pl_uom
+               amount
+      ,to_char((rates.ws_val * pl.pl_annulization_factor / per.pay_annulization_factor),
+            'S'||replace(fnd_currency.get_format_mask(pl.pl_uom,40),'MI','')) || '  '||
+            abs(round((rates.ws_val * pl.pl_annulization_factor / per.pay_annulization_factor) /
+                      per.base_salary * 100,2))||'%'
+               change1
+      ,initcap(per.base_salary_frequency) frequency
+      ,'AllCompAmtChg' amount_switcher
+      ,(rates.ws_val * pl.pl_annulization_factor / per.pay_annulization_factor) +
+            per.base_salary amtval
+from ben_cwb_pl_dsgn pl
+    ,ben_cwb_person_rates rates
+    ,ben_cwb_person_info per
+where  per.assignment_id = :4  /* bind in asgn id */    
+and    rates.group_per_in_ler_id  =  per.group_per_in_ler_id /* to join with rates table */
+and    rates.elig_flag = 'Y'
+and    rates.ws_val <> 0
+and    pl.pl_id = rates.pl_id  /*join to plan dsgn on plan_id, oipl_id & lf_evt_ocrd_dt */
+and    pl.lf_evt_ocrd_dt = rates.lf_evt_ocrd_dt
+and    pl.oipl_id = rates.oipl_id
+and    pl.ws_sub_acty_typ_cd = 'ICM7'
+
+
+union all
+
+/* Bonus, Basic Stock and Other transactions from element entries */
+
+select 'y' || to_char(decode(et.processing_type, 'R', eev.effective_start_date
+                            , eev.effective_end_date),'YYYY/MM/DD')    sort_order1
+      ,1 sort_order2
+      ,to_char(decode(et.processing_type, 'R', eev.effective_start_date,                    eev.effective_end_date))
+       effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP',
+                               (select distinct abr.sub_acty_typ_cd
+                                from   ben_acty_base_rt_f abr
+                                where  abr.element_type_id = et.element_type_id
+                                and    abr.input_value_id  = eev.input_value_id
+                                and    :5 between                                               abr.effective_start_date and abr.effective_end_date
+                                and    abr.sub_acty_typ_cd in ('ICM'       -- Bonus
+                                                             ,'ICM5'       -- Other
+                                                                                          ,decode(fnd_profile.value('BEN_CWB_HISTORY_TYPE_DISPLAY')
+                                                             ,'BSH','ICM4'  -- Basic
+                                                             ,null))
+                               )) type
+      ,decode(et.processing_type, 'R', 
+                  nvl(et.reporting_name,et.element_name)||' '||
+                     decode(eev.effective_end_date,to_date('4712/12/31', 'rrrr/mm/dd'),
+                        '('||hr_general.decode_lookup('BEN_CWB_MISC_TEXT','ONGOING')||')',
+                        '('||hr_general.decode_lookup('BEN_CWB_MISC_TEXT','THRU')||' '
+                        ||eev.effective_end_date||')'),
+                  nvl(et.reporting_name,et.element_name))
+               decsription
+      ,to_number(eev.screen_entry_value,'999999999999999999.99999999')||' '||
+                  et.input_currency_code
+               amount
+      ,null change1
+      ,initcap(decode(et.processing_type,'R'
+                        ,hr_general.decode_lookup('BEN_ENRT_INFO_RT_FREQ','PP')
+                        ,hr_general.decode_lookup('BEN_RCRRG','ONCE')))
+               frequency
+      ,'AllCompAmt' amount_switcher
+      ,to_number(eev.screen_entry_value,'999999999999999999.99999999') amtval
+from pay_element_entries_f ee
+    ,pay_element_entry_values_f eev
+    ,pay_element_types_f et
+    ,pay_input_values_f iv
+where ee.assignment_id  = :6  /* bind asgn id */
+and   ee.element_entry_id = eev.element_entry_id
+and   ee.effective_start_date between eev.effective_start_date and eev.effective_end_date
+and   eev.screen_entry_value is not null 
+and   decode(translate(eev.screen_entry_value,'A0123456789.,','a'),null
+                  ,translate(eev.screen_entry_value,'0123456789.,','0123456789')
+                  ,0) <> 0
+and   eev.input_value_id = iv.input_value_id
+and   eev.effective_start_date between iv.effective_start_date and iv.effective_end_date
+and   iv.element_type_id = et.element_type_id
+and   ee.effective_start_date between et.effective_start_date and et.effective_end_date
+/*
+and   abr.element_type_id = et.element_type_id
+and   abr.input_value_id = eev.input_value_id
+and   ee.effective_start_date between abr.effective_start_date and abr.effective_end_date
+and   abr.sub_acty_typ_cd in ('ICM'        -- Bonus
+                             ,'ICM5'       -- Other
+                             ,decode(fnd_profile.value('BEN_CWB_HISTORY_TYPE_DISPLAY')
+                                          ,'BSH','ICM4'  -- Basic
+                                          ,null))
+*/
+/* Check if any record exists */
+and EXISTS ( select null                        
+               from ben_acty_base_rt_f abr                                          
+              where abr.element_type_id = et.element_type_id
+                and abr.input_value_id  = eev.input_value_id
+                and :7 between abr.effective_start_date and abr.effective_end_date       
+                and abr.sub_acty_typ_cd in ('ICM'        -- Bonus
+                                           ,'ICM5'       -- Other
+                                           ,decode(fnd_profile.value('BEN_CWB_HISTORY_TYPE_DISPLAY')
+                                                ,'BSH','ICM4'  -- Basic
+                                          ,null))
+           ) 
+                              
+union all
+
+/* In Progress Bonus, Stock and Other Transactions from CWB tables */
+
+select 'z' || to_char(nvl(rates.ws_rt_start_date,to_date(:8, 'rrrr/mm/dd')),'YYYY/MM/DD')  /* bind date */
+                     sort_order1
+      ,1 sort_order2
+      ,hr_general.decode_lookup('BEN_WS_STAT','IP') effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP',pl.ws_sub_acty_typ_cd) type
+      ,nvl(et.reporting_name,et.element_name) decsription
+      ,rates.ws_val||' '||et.input_currency_code amount
+      ,null change1
+      ,initcap(decode(et.processing_type,'R'
+                        ,hr_general.decode_lookup('BEN_ENRT_INFO_RT_FREQ','PP')
+                        ,hr_general.decode_lookup('BEN_RCRRG','ONCE')))
+               frequency
+      ,'AllCompAmt' amount_switcher
+      ,rates.ws_val amtval
+from ben_per_in_ler pil
+    ,ben_cwb_person_rates rates
+    ,ben_cwb_pl_dsgn pl
+    ,pay_element_types_f et        
+where pil.assignment_id = :9        /* bind in asgn id */    
+and   pil.per_in_ler_stat_cd  = 'STRTD'    
+and   pil.per_in_ler_id = rates.group_per_in_ler_id   /* join with rates table */
+and   rates.elig_flag = 'Y'
+and   nvl(rates.ws_val,0) <>  0
+and   rates.pl_id = pl.pl_id              /* Join with plan design */ 
+and   rates.lf_evt_ocrd_dt = pl.lf_evt_ocrd_dt
+and   rates.oipl_id = pl.oipl_id
+and   pl.ws_sub_acty_typ_cd  in ('ICM'       -- Bonus
+                                ,'ICM4'      -- Stock
+                                ,'ICM5')     -- Other
+and   pl.ws_element_type_id = et.element_type_id
+and   nvl(rates.ws_rt_start_date, to_date(:10, 'yyyy/mm/dd')) 
+         between et.effective_start_date and et.effective_end_date
+
+
+
+union all
+
+
+/* In Progress, Stock and Other Transactions from ICD tables */
+
+select 'z' || to_char(nvl(tx_rt_strt_dt.date_value, to_date(:11, 'rrrr/mm/dd')),'YYYY/MM/DD')  /* bind date */
+               sort_order1
+      ,1 sort_order2    
+      ,hr_general.decode_lookup('BEN_WS_STAT','IP') effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP',abr.sub_acty_typ_cd) type
+      ,nvl(et.reporting_name,et.element_name) decsription
+      ,tx_val.number_value||' '||et.input_currency_code amount
+      ,null change1
+      ,initcap(decode(et.processing_type,'R'
+                        ,hr_general.decode_lookup('BEN_ENRT_INFO_RT_FREQ','PP')
+                        ,hr_general.decode_lookup('BEN_RCRRG','ONCE')))
+               frequency
+      ,'AllCompAmt' amount_switcher
+      ,tx_val.number_value amtval
+from ben_per_in_ler pil
+    ,ben_elig_per_elctbl_chc chc
+    ,ben_pl_f pl 
+    ,pay_element_types_f et
+    ,ben_acty_base_rt_f abr
+    ,ben_enrt_rt enr
+    ,hr_api_transactions tx
+    ,hr_api_transaction_steps  tx_step
+    ,hr_api_transaction_values tx_enr
+    ,hr_api_transaction_values tx_val
+    ,hr_api_transaction_values tx_rt_strt_dt
+where pil.assignment_id = :12   /* bind assignment Id */
+and   pil.per_in_ler_stat_cd = 'STRTD'
+and   chc.per_in_ler_id = pil.per_in_ler_id
+and   chc.elctbl_flag = 'Y'
+and   chc.elig_flag = 'Y'
+and   pl.pl_id = chc.pl_id
+and   enr.elig_per_elctbl_chc_id = chc.elig_per_elctbl_chc_id
+and   abr.acty_base_rt_id = enr.acty_base_rt_id
+and   abr.sub_acty_typ_cd in ('ICM'    -- Bonus
+                             ,'ICM4'   -- Stock
+                             ,'ICM5')  -- Other
+and   et.element_type_id = abr.element_type_id
+and   enr.enrt_rt_id = tx_enr.number_value
+and   tx_enr.name = 'P_ENRT_RT_ID'
+and   tx_enr.transaction_step_id = tx_step.transaction_step_id
+and   tx_val.name = 'P_RT_VAL'
+and   nvl(tx_val.number_value,0) <> 0
+and   tx_step.transaction_step_id = tx_val.transaction_step_id
+and   tx_rt_strt_dt.name(+) = 'P_RT_STRT_DT'
+and   tx_step.transaction_step_id = tx_rt_strt_dt.transaction_step_id(+)
+and   tx_step.api_name = 'BEN_PROCESS_COMPENSATION_W.PROCESS_API'
+and   tx_step.transaction_id = tx.transaction_id
+and   tx.item_type = 'HRSSA'
+and   tx.selected_person_id = pil.person_id
+and   tx.selected_person_id = :13  /** bind person and asgn id **/
+and   tx.assignment_id = :14
+and   tx.status  <> 'D'
+and   nvl(tx_rt_strt_dt.date_value, to_date(:15, 'yyyy/mm/dd')) between 
+          abr.effective_start_date and abr.effective_end_date
+and   nvl(tx_rt_strt_dt.date_value, to_date(:16, 'yyyy/mm/dd')) between 
+          et.effective_start_date and et.effective_end_date
+and   nvl(tx_rt_strt_dt.date_value, to_date(:17, 'yyyy/mm/dd')) between 
+          pl.effective_start_date and pl.effective_end_date
+          
+          
+union all
+
+
+/* Extended Stock History */
+
+select 'y'||to_char(grant_date,'YYYY/MM/DD') sort_order1
+      ,1 sort_order2
+      ,to_char(grant_date) effective_date
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP','ICM4') type
+      ,hr_general.decode_lookup('BEN_SUB_ACTY_TYP','ICM4')||' '||
+         grant_name||' '||grant_number||' '||grant_type||' '||trading_symbol
+               description               
+      ,nvl(current_shares_outstanding, grant_shares)||' '||
+         hr_general.decode_lookup('BEN_CWB_MISC_TEXT','SHARES') amount
+      ,'Grant Price: '||nvl(current_share_price,grant_price) change1
+      ,hr_general.decode_lookup('BEN_RCRRG','ONCE') frequency
+      ,'AllCompAmtChg' amount_switcher
+      ,nvl(current_shares_outstanding, grant_shares) amtval
+from ben_cwb_stock_optn_dtls
+where person_id = :18 
+or (business_group_id = :19 and employee_number = :20)
+and  'ESH' = fnd_profile.value('BEN_CWB_HISTORY_TYPE_DISPLAY')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="32" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SortOrder1"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="SORT_ORDER1"
+      ColumnType="VARCHAR2"
+      Expression="SORT_ORDER1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SortOrder2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SORT_ORDER2"
+      ColumnType="VARCHAR2"
+      Expression="SORT_ORDER2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="EFFECTIVE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TYPE"
+      ColumnType="VARCHAR2"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Change"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CHANGE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="FREQUENCY"
+      ColumnType="VARCHAR2"
+      Expression="FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountSwitcher"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      AliasName="AMOUNT_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amtval"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMTVAL"
+      ColumnType="VARCHAR2"
+      Expression="AMTVAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

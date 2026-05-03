@@ -1,0 +1,374 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CountersSummaryExpVO.xml 120.12 2006/05/01 13:24 sasethi noship $ -->
+
+<ViewObject
+   Name="CountersSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.inquiry.server.CountersSummaryExpVORowImpl"
+   ComponentClass="oracle.apps.oks.inquiry.server.CountersSummaryExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select /*+ leading(y) */
+                y.id,
+                usageLine.line_number||'.'||y.line_number line_number,
+                countersTL.name counter_name,
+                csi.instance_number instance_number,
+                csi.instance_description item_instance,
+                usageServiceLine.usage_period usage_period_code,
+                period_UOM.UNIT_OF_MEASURE_TL usage_period,
+                countersB.uom_code uom,
+                uom_meaning.UNIT_OF_MEASURE_TL uom_code,
+                serviceSubLine.fixed_quantity,
+                sourceObjectLookup.meaning association_type,
+                NVL(y.total_usage_billed, 0) total_usage_billed,
+                NVL(y.total_amount,0) total_amount_billed,
+                NVL(y.last_amount_billed, 0) last_usage_amount,
+                NVL(y.last_usage_billed, 0) last_usage_billed,
+                usageline.currency_code,
+                y.cle_id usage_line_id
+from
+(
+select /*+ no_merge */ x.cle_id,
+        x.id,
+        x.line_number,
+        sum (x.total_usage_billed) total_usage_billed,
+        SUM(decode(x.r, 1, x.total_usage_billed, 0)) last_usage_billed,
+        SUM(decode(x.r, 1, nvl(x.trx_amount,0)+ nvl(x.trx_tax_amount,0), 0))  last_amount_billed,
+        NVL(SUM(x.trx_amount),0) + NVL(SUM(x.trx_tax_amount),0) total_amount
+from
+(
+select  counterssubline.cle_id,
+        counterssubline.id id,
+        counterssubline.line_number,
+        billsublines.date_billed_from,
+rank() over (partition by counterssubline.cle_id, counterssubline.id order by DECODE (billcontlines.bill_action, 'RI', 'Z', 'A') desc, billsublines.date_billed_from desc, COALESCE (btl.trx_number, btr.trx_number, '-99') desc ) r,
+
+	DECODE (COALESCE (btl.trx_number, btr.trx_number, '-99'), 
+		'-99', 0, 
+		SUM(DECODE(billcontlines.bill_action, 'RI', billsublinedtls.result,0)) ) total_usage_billed,
+		
+    DECODE (COALESCE (btl.trx_number, btr.trx_number, '-99'), 
+		'-99', 0, 
+		SUM(DECODE(billcontlines.bill_action, 'RI', btl.trx_amount, 0)) ) trx_amount,
+		
+	DECODE (COALESCE (btl.trx_number, btr.trx_number, '-99'), 
+		'-99', 0, 
+		SUM(DECODE(billcontlines.bill_action, 'RI', btl.trx_line_tax_amount,0)) ) trx_tax_amount
+   from okc_k_lines_b counterssubline,
+        oks_bill_sub_lines billsublines,
+        oks_bill_cont_lines billcontlines,
+        oks_bill_sub_line_dtls billsublinedtls,
+        oks_bill_txn_lines btl,
+        oks_bill_transactions btr
+    where
+    counterssubline.lse_id = 13 and
+    counterssubline.id = billsublines.cle_id (+)
+    and billsublines.bcl_id = billcontlines.id (+)
+    and billsublines.id = billsublinedtls.bsl_id (+)
+    and billsublines.id = btl.bsl_id (+)
+    and btl.btn_id = btr.id (+)
+  group by counterssubline.cle_id, counterssubline.id,
+  billsublines.date_billed_from, counterssubline.line_number,
+  btl.trx_number, btr.trx_number, billcontlines.bill_action
+) x
+  group by x.cle_id, x.id, x.line_number
+) y
+,       okc_k_lines_b usageline,
+        oks_k_lines_b usageserviceline,
+        oks_k_lines_b servicesubline,
+        okc_k_items items,
+        CSI_COUNTERS_B countersB,
+        CSI_COUNTERS_TL countersTL,
+        csi_counter_associations ctrassociations,
+        mtl_units_of_measure_tl period_uom,
+        mtl_units_of_measure_tl uom_meaning,
+        csi_lookups sourceobjectlookup,
+        csi_item_instances csi
+  where usageline.id = y.cle_id
+    and y.id = servicesubline.cle_id
+    and usageline.id = usageserviceline.cle_id
+    and usageserviceline.usage_type <> 'NPR'
+    and items.cle_id = y.id
+    and countersB.counter_id = items.object1_id1
+    and countersTL.LANGUAGE = USERENV('LANG')
+    AND countersB.COUNTER_ID = countersTL.COUNTER_ID
+    and period_uom.uom_code = usageserviceline.usage_period
+    and period_uom.LANGUAGE = USERENV('LANG')
+    and uom_meaning.uom_code = countersB.uom_code
+    and uom_meaning.LANGUAGE = USERENV('LANG')
+    and countersB.counter_id = ctrassociations.counter_id
+    and sourceobjectlookup.lookup_type (+) = 'CSI_CTR_SOURCE_OBJECT_CODE'
+    and ctrassociations.source_object_code = sourceobjectlookup.lookup_code (+)
+    and ctrassociations.source_object_id = csi.instance_id (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Id"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ID"
+      Expression="ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="301"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NUMBER"
+      Expression="LINE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="301" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CounterName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COUNTER_NAME"
+      Expression="COUNTER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_NUMBER"
+      Expression="INSTANCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemInstance"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_INSTANCE"
+      Expression="ITEM_INSTANCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsagePeriodCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USAGE_PERIOD_CODE"
+      Expression="USAGE_PERIOD_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsagePeriod"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USAGE_PERIOD"
+      Expression="USAGE_PERIOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM_CODE"
+      Expression="UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FixedQuantity"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FIXED_QUANTITY"
+      Expression="FIXED_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssociationType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSOCIATION_TYPE"
+      Expression="ASSOCIATION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalUsageBilled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_USAGE_BILLED"
+      Expression="TOTAL_USAGE_BILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmountBilled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_AMOUNT_BILLED"
+      Expression="TOTAL_AMOUNT_BILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUsageAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_USAGE_AMOUNT"
+      Expression="LAST_USAGE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUsageBilled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_USAGE_BILLED"
+      Expression="LAST_USAGE_BILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsageLineId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="USAGE_LINE_ID"
+      Expression="USAGE_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedLastAmountBilled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTotalAmountBilled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Id" />
+   </AttrArray>
+</ViewObject>

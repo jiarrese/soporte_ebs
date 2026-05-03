@@ -1,0 +1,692 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CartUnitVO.xml 120.2 2005/12/02 02:59:15 appldev noship $ -->
+
+<ViewObject
+   Name="CartUnitVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.igs.enrollment.server.CartUnitVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT    sua.person_id,
+          sua.course_cd,
+          sua.uoo_id,
+          sua.unit_cd,
+          sua.section section,
+          sua.call_number call_number,
+          sua.titlesubtitle Title_Subtitle,
+          sua.semester teach_cal_desc,
+          igs_ss_enr_details.get_meeting_pattern(sua.uoo_id) MeetingPattern,
+          igs_ss_enr_details.get_apor_credits(sua.uoo_id ,sua.creditPoints,ltt.load_cal_type,ltt.load_ci_sequence_number ) apor_credits,
+          sua.unit_attempt_status,
+          sua.version_number,
+          sua.cal_type,
+          sua.ci_sequence_number,
+          igs_ss_enr_details.get_usec_instructors(sua.uoo_id) UnitInstructor,
+          ltt.load_cal_type term_cal_type,
+          ltt.load_ci_sequence_number Term_Sequence_Number,
+          ltt.load_description Term_Description,
+          sua.unit_cd||'/' || sua.section  UsecSort,
+          igs_ss_enr_details.get_sua_core_disp_unit(sua.person_id,sua.course_cd,sua.uoo_id) core_unit_cd,
+          igs_ss_enr_details.get_sup_sub_text(sua.uoo_id,sua.sup_uoo_id,sua.relation_type) Sup_Sub_Details,
+          sua.location_cd,
+          (select loc.description from  IGS_AD_LOCATION loc where loc.location_cd = sua.location_cd ) loc_description,
+          ltt.teach_description || ' (' || ltt.teach_start_dt || '-' || ltt.teach_end_dt || ')'  Teach_Cal_Description,
+          (Select um.description from IGS_AS_UNIT_CLASS uc, igs_as_unit_mode um where uc.unit_mode = um.unit_mode
+          and uc.unit_class = sua.section)   unit_mode_desc,
+          DECODE(sua.practical_ind,'Y','PlacementY','PlacementN') Placement_Switcher,
+          DECODE(sua.prereq_flag,'Yes','PrereqY','PrereqN') Prereq_Switcher,
+          DECODE(sua.coreq_flag,'Yes','CoreqY','CoreqN')    Coreq_Switcher,
+          igs_ss_enr_details.get_special_audit_status(sua.uoo_id) Permission_required,
+          sua.enroll_capacity,
+          sua.waitlist_capacity,
+          sua.Gradingschema Grading_Schema,
+          sua.GS_VERSION_NUMBER Grading_Version,
+         DECODE(sua.no_assessment_ind,'Y','AuditY','AuditN') no_assessment_ind,
+          sua.creditPoints ,
+          sua.total_credit_points total_credit_points,
+          sua.billable_credits billable_credit_points,
+          'N' detailFlag,
+          sua.core_indicator_code core_indicator_code,
+          DECODE(sua.core_indicator_code,'CORE','CoreY','CoreN') core_switcher,
+          'CART' source_flag,
+           'DeleteY' Delete_Switcher
+
+ FROM     igs_ss_en_sua_dtls_v sua,
+          igs_ca_teach_to_load_v ltt,
+          igs_en_usec_stat_dsp_v EnUsecStat
+
+ WHERE    ltt.teach_cal_type = sua.cal_type
+ AND      ltt.teach_ci_sequence_number = sua.ci_sequence_number
+ AND      EnUsecStat.UNIT_SECTION_STATUS = sua.UNIT_SECTION_STATUS
+ AND      sua.unit_attempt_status='UNCONFIRM'
+ AND      EnUsecStat.DISPLAYED = 'Y'AND NVL(sua.ss_source_indicator,'N') <> 'S'
+
+ UNION ALL
+
+SELECT    plan.person_id,
+          plan.course_cd,
+          plan.uoo_id,
+          uoo.unit_cd,
+          uoo.unit_class section,
+          uoo.call_number  call_number,
+          igs_ss_enr_details.get_title_section ( NULL, uoo.uoo_id,   uoo.unit_cd,   uoo.version_number,   NULL ) Title_Subtitle,
+          ltt.teach_cal_description teach_cal_desc,
+          igs_ss_enr_details.get_meeting_pattern(plan.uoo_id) MeetingPattern,
+          igs_ss_enr_details.get_apor_credits(plan.uoo_id,plan.override_enrolled_cp,plan.term_cal_type,plan.term_ci_sequence_number) apor_credits,
+          lkup.lookup_code unit_attempt_status,
+          uv.version_number,
+          uoo.cal_type,
+          uoo.ci_sequence_number,
+          igs_ss_enr_details.get_usec_instructors(plan.uoo_id) UnitInstructor,
+          ltt.load_cal_type term_cal_type,
+          ltt.load_ci_sequence_number Term_Sequence_Number,
+          ltt.load_cal_description Term_Description,
+          uoo.UNIT_CD ||'/'|| uoo.UNIT_CLASS UsecSort,
+          igs_ss_enr_details.get_core_disp_unit(plan.person_id,plan.course_cd,plan.uoo_id) core_unit_cd,
+          igs_ss_enr_details.get_sup_sub_text(plan.uoo_id,plan.sup_uoo_id,uoo.relation_type) Sup_Sub_Details,
+          uoo.location_cd,
+          (select loc.description from  IGS_AD_LOCATION loc where loc.location_cd = uoo.location_cd ) loc_description,
+          ltt.teach_cal_description || ' (' || ltt.teach_start_dt || '-' || ltt.teach_end_dt || ')'  Teach_Cal_Description,
+
+         (Select um.description from IGS_AS_UNIT_CLASS uc, igs_as_unit_mode um where uc.unit_mode = um.unit_mode
+          and uc.unit_class = uoo.UNIT_CLASS)   unit_mode_desc,
+          DECODE(uv.practical_ind,'Y','PlacementY','PlacementN') Placement_Switcher,
+          DECODE(igs_ss_enr_details.is_unit_rule_defined(plan.uoo_id,'PREREQ'),'Yes','PrereqY','PrereqN') Prereq_Switcher,
+          DECODE(igs_ss_enr_details.is_unit_rule_defined(plan.uoo_id,'COREQ'),'Yes','CoreqY','CoreqN')  Coreq_Switcher,
+          igs_ss_enr_details.get_special_audit_status(plan.uoo_id) Permission_required,
+          igs_ss_enr_details.get_enrollment_capacity(plan.uoo_id) Enroll_capacity,
+          NVL(TO_CHAR(IGS_SS_ENR_DETAILS.get_max_waitlist_for_unit(plan.uoo_id,
+                                                                   uoo.unit_cd,
+                                                                   uoo.version_number,
+                                                                   uoo.cal_type,
+                                                                   uoo.ci_sequence_number,
+                                                                   uoo.owner_org_unit_cd )),  '-')
+             ||'/'||  NVL(TO_CHAR(uoo.waitlist_actual), '0') Waitlist_capacity ,
+          decode(NVL(plan.grading_schema_code, 'NULL'), 'NULL',  igs_ss_enr_details.get_grading_schema(plan.person_id,plan.uoo_id,uoo.unit_cd,uoo.version_number,plan.course_cd), plan.grading_schema_code) Grading_Schema,
+          plan.gs_version_number   Grading_Version,
+          DECODE(plan.no_assessment_ind,'Y','AuditY','AuditN') no_assessment_ind,
+          DECODE(NVL(plan.override_enrolled_cp, -1), -1, igs_ss_enr_details.get_credit_points(plan.person_id, plan.uoo_id, uoo.unit_cd, uoo.version_number,plan.course_cd), plan.override_enrolled_cp) creditPoints,
+          igs_ss_enr_details.get_credit_points(null,uoo.uoo_id,uoo.unit_cd,uoo.version_number,null) Total_credit_points,
+
+          igs_ss_enr_details.get_billable_credit_points(plan.uoo_id) billable_credit_points,
+          'N' detailFlag,
+           plan.core_indicator_code core_indicator_code,
+           DECODE(plan.core_indicator_code,'CORE','CoreY','CoreN') core_switcher,
+          'PLAN'  source_flag,
+           'DeleteY' Delete_Switcher
+
+  FROM IGS_EN_PLAN_UNITS  plan,
+       IGS_PS_UNIT_OFR_OPT  uoo,
+       IGS_PS_UNIT_VER uv,
+       IGS_LOOKUP_VALUES LKUP,
+       IGS_CA_LOAD_TO_TEACH_V ltt
+
+  WHERE  LKUP.LOOKUP_TYPE = 'UNIT_SECTION_STATUS'
+  AND  uoo.unit_section_status = LKUP.lookup_code
+  AND  plan.uoo_id = uoo.uoo_id
+  AND  uoo.unit_cd = uv.unit_cd
+  AND  uoo.version_number = uv.version_number
+  AND  uoo.cal_type = ltt.teach_cal_type
+  AND  uoo.ci_sequence_number = ltt.teach_ci_sequence_number
+  AND  ltt.load_cal_type   = plan.term_cal_type
+  AND  ltt.load_ci_sequence_number = plan.term_ci_sequence_number
+  AND  plan.cart_error_flag = 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSON_ID"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseCd"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      AliasName="COURSE_CD"
+      ColumnType="VARCHAR2"
+      Expression="COURSE_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UooId"
+      IsPersistent="false"
+      Precision="7"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UOO_ID"
+      ColumnType="VARCHAR2"
+      Expression="UOO_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitCd"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="UNIT_CD"
+      ColumnType="VARCHAR2"
+      Expression="UNIT_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Section"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="SECTION"
+      ColumnType="VARCHAR2"
+      Expression="SECTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CallNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CALL_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="CALL_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TitleSubtitle"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TITLE_SUBTITLE"
+      ColumnType="VARCHAR2"
+      Expression="TITLE_SUBTITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TeachCalDesc"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TEACH_CAL_DESC"
+      ColumnType="VARCHAR2"
+      Expression="TEACH_CAL_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meetingpattern"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="MEETINGPATTERN"
+      ColumnType="VARCHAR2"
+      Expression="MEETINGPATTERN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AporCredits"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="APOR_CREDITS"
+      ColumnType="VARCHAR2"
+      Expression="APOR_CREDITS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitAttemptStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="UNIT_ATTEMPT_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="UNIT_ATTEMPT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersionNumber"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VERSION_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="VERSION_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalType"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="CAL_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="CAL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CiSequenceNumber"
+      IsPersistent="false"
+      Precision="6"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CI_SEQUENCE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="CI_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Unitinstructor"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="UNITINSTRUCTOR"
+      ColumnType="VARCHAR2"
+      Expression="UNITINSTRUCTOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermCalType"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="TERM_CAL_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="TERM_CAL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermSequenceNumber"
+      IsPersistent="false"
+      Precision="6"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TERM_SEQUENCE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="TERM_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermDescription"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TERM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="TERM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Usecsort"
+      IsPersistent="false"
+      Precision="21"
+      Type="java.lang.String"
+      AliasName="USECSORT"
+      ColumnType="VARCHAR2"
+      Expression="USECSORT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="21" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoreUnitCd"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CORE_UNIT_CD"
+      ColumnType="VARCHAR2"
+      Expression="CORE_UNIT_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupSubDetails"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="SUP_SUB_DETAILS"
+      ColumnType="VARCHAR2"
+      Expression="SUP_SUB_DETAILS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCd"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="LOCATION_CD"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocDescription"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="LOC_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="LOC_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TeachCalDescription"
+      IsPersistent="false"
+      Precision="52"
+      Type="java.lang.String"
+      AliasName="TEACH_CAL_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="TEACH_CAL_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="52" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitModeDesc"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="UNIT_MODE_DESC"
+      ColumnType="VARCHAR2"
+      Expression="UNIT_MODE_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlacementSwitcher"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="PLACEMENT_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="PLACEMENT_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrereqSwitcher"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="PREREQ_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="PREREQ_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoreqSwitcher"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      AliasName="COREQ_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="COREQ_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PermissionRequired"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PERMISSION_REQUIRED"
+      ColumnType="VARCHAR2"
+      Expression="PERMISSION_REQUIRED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnrollCapacity"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ENROLL_CAPACITY"
+      ColumnType="VARCHAR2"
+      Expression="ENROLL_CAPACITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WaitlistCapacity"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="WAITLIST_CAPACITY"
+      ColumnType="VARCHAR2"
+      Expression="WAITLIST_CAPACITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradingSchema"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="GRADING_SCHEMA"
+      ColumnType="VARCHAR2"
+      Expression="GRADING_SCHEMA"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradingVersion"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GRADING_VERSION"
+      ColumnType="VARCHAR2"
+      Expression="GRADING_VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoAssessmentInd"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="NO_ASSESSMENT_IND"
+      ColumnType="VARCHAR2"
+      Expression="NO_ASSESSMENT_IND"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Creditpoints"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CREDITPOINTS"
+      ColumnType="VARCHAR2"
+      Expression="CREDITPOINTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalCreditPoints"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_CREDIT_POINTS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_CREDIT_POINTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillableCreditPoints"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILLABLE_CREDIT_POINTS"
+      ColumnType="VARCHAR2"
+      Expression="BILLABLE_CREDIT_POINTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Detailflag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DETAILFLAG"
+      ColumnType="VARCHAR2"
+      Expression="DETAILFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoreIndicatorCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CORE_INDICATOR_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CORE_INDICATOR_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoreSwitcher"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="CORE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="CORE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceFlag"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      AliasName="SOURCE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SOURCE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteSwitcher"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="DELETE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="DELETE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

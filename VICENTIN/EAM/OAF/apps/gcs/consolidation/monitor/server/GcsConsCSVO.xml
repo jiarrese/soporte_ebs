@@ -1,0 +1,299 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: GcsConsCSVO.xml 120.10 2008/03/10 12:07:36 vkosuri ship $ -->
+
+<ViewObject
+   Name="GcsConsCSVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.consolidation.monitor.server.GcsConsCSVORowImpl"
+   ComponentClass="oracle.apps.gcs.consolidation.monitor.server.GcsConsCSVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT fetl.entity_id,
+       fetl.entity_name,
+       cert.certification_id,
+       decode(cert.TOTAL_PROCESSES - OPER_AGGR.TOTAL_PROCESSES,
+              0,
+              0,
+              trunc(100 * (cert.INEFF_PROCESSES - OPER_AGGR.INEFF_PROCESSES) /
+                    (cert.TOTAL_PROCESSES - OPER_AGGR.TOTAL_PROCESSES))) INEFF_PROCESSES_PRCNT,
+       decode(cert.TOTAL_RISKS - OPER_AGGR.TOTAL_RISKS,
+              0,
+              0,
+              trunc(100 *
+                    (cert.UNMITIGATED_RISKS - OPER_AGGR.UNMITIGATED_RISKS) /
+                    (cert.TOTAL_RISKS - OPER_AGGR.TOTAL_RISKS))) UNMITIGATED_RISKS_PRCNT,
+       decode(cert.TOTAL_CONTROLS - OPER_AGGR.TOTAL_CONTROLS,
+              0,
+              0,
+              trunc(100 * (cert.INEFFECTIVE_CONTROLS -
+                    OPER_AGGR.INEFFECTIVE_CONTROLS) /
+                    (cert.TOTAL_CONTROLS - OPER_AGGR.TOTAL_CONTROLS))) INEFF_CONTROLS_PRCNT,
+       cert.OPEN_FINDINGS - OPER_AGGR.OPEN_FINDINGS OPEN_FINDINGS,
+       fea.dim_attribute_varchar_member entity_type,
+       rel.hierarchy_id,
+       to_number(:1) cal_period_id
+  FROM gcs_cons_relationships rel,
+       fem_entities_tl fetl,
+       fem_entities_attr fea,
+       AMW_ORG_CERT_AGGR_SUM cert,
+       (SELECT SUM(cert.INEFF_PROCESSES_PRCNT) INEFF_PROCESSES_PRCNT,
+               SUM(cert.UNMITIGATED_RISKS_PRCNT) UNMITIGATED_RISKS_PRCNT,
+               SUM(cert.INEFF_CONTROLS_PRCNT) INEFF_CONTROLS_PRCNT,
+               SUM(cert.OPEN_FINDINGS) OPEN_FINDINGS,
+               SUM(cert.TOTAL_PROCESSES) TOTAL_PROCESSES,
+               SUM(cert.INEFF_PROCESSES) INEFF_PROCESSES,
+               SUM(cert.UNMITIGATED_RISKS) UNMITIGATED_RISKS,
+               SUM(cert.INEFFECTIVE_CONTROLS) INEFFECTIVE_CONTROLS,
+               SUM(cert.TOTAL_CONTROLS) TOTAL_CONTROLS,
+               SUM(cert.TOTAL_RISKS) TOTAL_RISKS
+          FROM gcs_cons_relationships rel,
+               fem_entities_tl        fetl,
+               fem_cal_periods_attr   cpa,
+               AMW_ORG_CERT_AGGR_SUM  cert
+         WHERE rel.hierarchy_id = :2
+           AND rel.parent_entity_id = :3
+           AND cpa.cal_period_id = :4
+           AND cpa.attribute_id = :5
+           AND cpa.version_id = :6
+           AND cpa.date_assign_value BETWEEN rel.start_date AND
+               nvl(rel.end_date, cpa.date_assign_value)
+           AND fetl.entity_id = rel.child_entity_id
+           AND fetl.language = userenv('LANG')
+           AND cert.certification_id(+) = :7
+           AND cert.object_id(+) = rel.child_entity_id
+           AND cert.object_type(+) = 'SUBSIDIARY'
+         GROUP BY rel.parent_entity_id) OPER_AGGR
+ WHERE rel.hierarchy_id = :8
+   AND rel.parent_entity_id = :9
+   AND fetl.entity_id = rel.parent_entity_id
+   AND fetl.language = userenv('LANG')
+   AND fea.entity_id = rel.parent_entity_id
+   AND fea.attribute_id = :10
+   AND fea.version_id = :11
+   AND fea.dim_attribute_varchar_member = 'C'
+   AND cert.certification_id(+) = :12
+   AND cert.object_id(+) = fetl.entity_id
+   AND cert.object_type(+) = 'SUBSIDIARY'
+UNION
+SELECT fetl.entity_id,
+       fetl.entity_name,
+       cert.certification_id,
+       cert.INEFF_PROCESSES_PRCNT,
+       cert.UNMITIGATED_RISKS_PRCNT,
+       cert.INEFF_CONTROLS_PRCNT,
+       cert.OPEN_FINDINGS,
+       fea.dim_attribute_varchar_member entity_type,
+       rel.hierarchy_id,
+       cpa.cal_period_id
+  FROM gcs_cons_relationships rel,
+       fem_entities_tl        fetl,
+       fem_entities_attr      fea,
+       fem_cal_periods_attr   cpa,
+       AMW_ORG_CERT_AGGR_SUM  cert
+ WHERE rel.hierarchy_id = :13
+   AND rel.parent_entity_id = :14
+   AND cpa.cal_period_id = :15
+   AND cpa.attribute_id = :16
+   AND cpa.version_id = :17
+   AND cpa.date_assign_value BETWEEN rel.start_date AND
+       nvl(rel.end_date, cpa.date_assign_value)
+   AND fetl.entity_id = rel.child_entity_id
+   AND fetl.language = userenv('LANG')
+   AND fea.entity_id = rel.child_entity_id
+   AND fea.attribute_id = :18
+   AND fea.version_id = :19
+   AND fea.dim_attribute_varchar_member = 'O'
+   AND cert.certification_id(+) = :20
+   AND cert.object_id(+) = fea.entity_id
+   AND cert.object_type(+) = 'SUBSIDIARY'
+ Order by entity_type
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENTITY_ID"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertificationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CERTIFICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="CERTIFICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffProcessesPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INEFF_PROCESSES_PRCNT"
+      ColumnType="VARCHAR2"
+      Expression="INEFF_PROCESSES_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisksPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNMITIGATED_RISKS_PRCNT"
+      ColumnType="VARCHAR2"
+      Expression="UNMITIGATED_RISKS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffControlsPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INEFF_CONTROLS_PRCNT"
+      ColumnType="VARCHAR2"
+      Expression="INEFF_CONTROLS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenFindings"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPEN_FINDINGS"
+      ColumnType="VARCHAR2"
+      Expression="OPEN_FINDINGS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EntityType"
+      ColumnType="VARCHAR2"
+      Expression="EntityType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="switcherAttr"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="certStatusImg"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffProcPct_str"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnMitigRisksPct_str"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffCtrlPct_str"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="certPercentage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HierarchyId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="HierarchyId"
+      ColumnType="VARCHAR2"
+      Expression="HierarchyId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalPeriodId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CalPeriodId"
+      ColumnType="VARCHAR2"
+      Expression="CalPeriodId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

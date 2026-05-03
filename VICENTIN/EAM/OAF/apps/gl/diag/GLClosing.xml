@@ -1,0 +1,1211 @@
+<?xml version = '1.0' encoding = 'utf-8'?>
+<!-- 
+/*=============================================================================+
+|      Copyright (c) 2006 Oracle Corporation, Redwood Shores, CA, USA          |
+|                         All rights reserved.                                 |
++==============================================================================+
+|  GLDuplicatesDiag.xml                                                        |
+|                                                                              |
+| HISTORY                                                                      |
+| 120.0 08-Aug-2007 bsrikant Created                                           |
++=============================================================================*/
+$Header: GLClosing.xml 120.3 2007/09/05 07:42:21 bsrikant noship $
+-->
+
+<XMLTest 
+  xmlns="http://oracle.com/support/diag/XMLDiagTest" 
+  file-name="GLClosing.xml" file-version="115.0" compatible-with="XMLEngine" 
+  compatible-with-version="3.1" logging="false">
+  
+  <header>
+    <groupname>Period</groupname>
+    <testName>Period Closing</testName>
+    <validApplications>
+      <application appId="101"/>
+      <application appId="7000"/>
+      <application appId="7002"/>
+      <application appId="7003"/>
+      <application appId="7004"/>
+    </validApplications>
+    <classNames>
+      <className name="oracle.apps.gl.diag.GLUtility"/>
+      <className name="oracle.apps.gl.diag.GLLedgerIdLov"/>
+      <className name="oracle.apps.gl.diag.GLPeriodLov"/>
+    </classNames>
+    <description>This diagnostic test will assist with checking that a ledger period is ready to
+    close in General Ledger.This test should be executed prior to running the open periods program
+    to open the next period.</description>
+    <usageDescription>This test should be used to check whether a period is ready to close or
+    not in the General Ledger</usageDescription>
+    <parameterDescription>Responsibility Id - Required. Use the list of values to select a valid responsibility. &lt;br/>
+     LedgerId - Required. Use the List of values to select a  valid ledger Id. &lt;br/>
+      Period Name - Required. Use the list of values to select a valid period name.&lt;br/></parameterDescription>
+    <inputParameters>
+      <inputParam dataType="String" displayName="Ledger Id" name="ledgerId" 
+        nullAllowed="false" lovClass="oracle.apps.gl.diag.GLLedgerIdLov">
+        <sql  name="SQL_IP_LEDGER_ID" fatalResult="0">
+          <statement>select ledger_id from GL_LEDGERS where ledger_id=:1</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+      </inputParam>
+      <inputParam dataType="String" displayName="Period Name" name="periodName"
+        lovClass="oracle.apps.gl.diag.GLPeriodLov" nullAllowed="false">
+        <sql name="SQL_IP_PERIOD_SET_NAME" fatalResult="0">
+          <statement>select PERIOD_NAME,START_DATE,END_DATE,PERIOD_NUM,PERIOD_YEAR
+          from gl_periods where period_name=:1 and
+          period_set_name = (select period_set_name from GL_LEDGERS where ledger_id=:2)</statement>
+          <sqlParam bindTo="1" dataType="String" value="$periodName"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+      </inputParam>
+    </inputParameters>
+  </header>
+
+  <api name="API_PRODUCT_STATUS">
+    <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductStatus</method>
+    <apiParam paramNumber="1" dataType="Report">report</apiParam>
+    <apiParam paramNumber="2" dataType="int[]">275,140,101,200,222</apiParam>
+  </api>
+
+  <section>
+    <title>Ledger Information</title>
+    <api name="API_LEDGER_INFO">
+      <method>oracle.apps.gl.diag.GLUtility.displayLedger</method>
+      <apiParam dataType="Report" paramNumber="1" >report</apiParam>
+      <apiParam dataType="BigDecimal" paramNumber="2"  value="$ledgerId"/>
+    </api>
+  </section>        
+
+  <api name="API_OVERLAP_CHILD_RANGES">
+    <method>oracle.apps.gl.diag.GLUtility.checkOverlapChildRanges</method>
+    <apiParam paramNumber="1" dataType="Report">report</apiParam>
+  </api>
+
+  <section>
+    <title>Retained Earnings</title>
+    <sql name="SQL_RETAINED_EARNINGS" actionType="storeOnly" showSql="false">
+      <statement>select RET_EARN_CODE_COMBINATION_ID from gl_ledgers where
+      ledger_id = :1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+    <if test="$SQL_RETAINED_EARNINGS._RowCount > 0">
+      <then>
+        <sql name="SQL_RETAINED_SEGMENTS" actionType="storeOnly" showSql="false">
+          <statement>SELECT   concatenated_segments 
+           FROM     GL_CODE_COMBINATIONS_KFV 
+           WHERE    code_combination_id = :1 </statement>
+           <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_RETAINED_EARNINGS.RET_EARN_CODE_COMBINATION_ID"/>
+         </sql>
+         <if test="$SQL_RETAINED_SEGMENTS._RowCount > 0">
+           <then>
+             <message>Retained Earnings Account Template = <get value="$SQL_RETAINED_SEGMENTS.concatenated_segments"/> (Id=<get value="$SQL_RETAINED_EARNINGS.RET_EARN_CODE_COMBINATION_ID"/>)</message>
+             <message>For more information on retained earnings accounts or if errors are being returned from the Open/Close Period program
+                please review the following notes - 
+                <reference noteId="1048779.6">Posting in General Ledger</reference>,
+                <reference noteId="1037598.6">Opening GL Periods</reference>,
+                <reference noteId="1025048.6">Procedures Required for Closing Out a Year in General Ledger</reference>
+              </message>
+            </then>
+          </if>
+        </then>
+     </if>
+  </section>        
+    
+  <store name="STATEMENT_GL_PERIODS">
+    <sqlStatement>select period_name,start_date,end_date,period_num,period_year,
+     decode(closing_status,'O','Open','N','Never Opened','C','Closed'
+     ,'F','Future Entry','P','Permanently Closed',closing_status) period_status from gl_period_statuses
+     where period_name=:1
+     and ledger_id=:2
+     and application_id = 101</sqlStatement>
+  </store> 
+  <store name="METHOD_GET_ADJACENT_PERIODS">
+    <apiMethod>oracle.apps.gl.diag.GLUtility.getAdjacentPeriod</apiMethod>
+  </store>
+
+  <section>
+    <title>Accounting Calendar Setup</title>
+    
+    <sql name="SQL_PERIOD_TYPES" actionType="storeOnly" saveAllColumns="true" maxStoreRows="1">
+      <statement>SELECT number_per_fiscal_year from GL_PERIOD_TYPES
+         WHERE period_type in (select ACCOUNTED_PERIOD_TYPE from gl_ledgers where ledger_id = :1)</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+    <message>Number of periods per fiscal year = <get value="$SQL_PERIOD_TYPES.number_per_fiscal_year"/></message>
+
+    <sql name="SQL_GL_LEDGERS" actionType="storeOnly" saveAllColumns="true" maxStoreRows="1">
+      <statement>select short_name,
+        accounted_period_type,
+        ret_earn_code_combination_id,
+        currency_code,
+        latest_opened_period_name,
+        chart_of_accounts_id,
+        period_set_name,
+        future_enterable_periods_limit
+        from gl_ledgers where ledger_id=:1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>  
+
+    <sql name="SQL_GL_PERIODS_LATEST" actionType="storeOnly" maxStoreRows="1" saveAllColumns="true">
+      <statement value="$STATEMENT_GL_PERIODS"/>
+      <sqlParam bindTo="1" dataType="String" value="$SQL_GL_LEDGERS.latest_opened_period_name"/>
+      <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+
+    <section>
+      <title>Latest Opened Period Name = <get value="$SQL_GL_LEDGERS.latest_opened_period_name"/></title>
+      <if test="$SQL_GL_PERIODS_LATEST._RowCount != 0">
+        <then>
+          <message>Period Status = <get value="$SQL_GL_PERIODS_LATEST.period_status"/></message>
+          <message>Start Date = <get value="$SQL_GL_PERIODS_LATEST.start_date"/></message>
+          <message>End Date = <get value="$SQL_GL_PERIODS_LATEST.end_date"/></message>
+        </then>
+        <else>
+          <message type="error">
+            <issue>Unable to retrieve data for latest opened period name = <get value="$SQL_GL_LEDGERS.latest_opened_period_name"/></issue>
+            <action>Please contact Oracle Support Services, providing output of this report</action>
+          </message>
+        </else>
+      </if>
+    </section>
+
+    <sql name="SQL_GL_PERIODS_ENTERED" actionType="storeOnly" saveAllColumns="true">
+      <statement value="$STATEMENT_GL_PERIODS"/>
+      <sqlParam bindTo="1" dataType="String" value="$periodName"/>
+      <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+
+    <section>
+      <title>Enter Period Name = <get value="$periodName"/></title>
+      <if test="$SQL_GL_PERIODS_ENTERED._RowCount != 0">
+        <then>
+          <message>Period Status = <get value="$SQL_GL_PERIODS_ENTERED.period_status"/></message>
+          <message>Start Date = <get value="$SQL_GL_PERIODS_ENTERED.start_date"/></message>
+          <message>End Date = <get value="$SQL_GL_PERIODS_ENTERED.end_date"/></message>
+        </then>
+        <else>
+          <message type="error">
+            <issue>Unable to retrieve data for entered period name = <get value="$periodName"/></issue>
+            <action>Please re-execute the test providing a valid period name</action>
+          </message>
+        </else>
+      </if>
+    </section>
+   
+    <api name="API_GET_ADJACENT_PERIODS_NEXT">
+      <method value="$METHOD_GET_ADJACENT_PERIODS"/>
+      <apiParam dataType="Report" paramNumber="1">report</apiParam>
+      <apiParam dataType="String" paramNumber="2" value="$periodName"/>
+      <apiParam dataType="BigDecimal" paramNumber="3" value="$ledgerId"/>
+      <apiParam dataType="String" paramNumber="4">N</apiParam>
+    </api>
+    <if test="$API_GET_ADJACENT_PERIODS_NEXT = 'LastPeriod'">
+      <then>
+        <message>Entered period is the last calendar period</message>
+      </then>
+    </if>
+    <if test="$API_GET_ADJACENT_PERIODS_NEXT != 'NotFound'">
+      <then>
+        <sql name="SQL_GL_PERIODS_NEXT" actionType="storeOnly" saveAllColumns="true">
+          <statement value="$STATEMENT_GL_PERIODS"/>
+          <sqlParam bindTo="1" dataType="String" value="$API_GET_ADJACENT_PERIODS_NEXT"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+        <section>
+        <title>Next Period Name = <get value="$SQL_GL_PERIODS_NEXT.period_name"/></title>
+          <if test="$SQL_GL_PERIODS_NEXT._RowCount != 0">
+            <then>
+              <message>Period Status = <get value="$SQL_GL_PERIODS_NEXT.period_status"/></message>
+              <message>Start Date = <get value="$SQL_GL_PERIODS_NEXT.start_date"/></message>
+              <message>End Date = <get value="$SQL_GL_PERIODS_NEXT.end_date"/></message>
+            </then>
+            <else>
+              <message type="error">
+                <issue>Unable to retrieve next period data for entered period name = <get value="$API_GET_ADJACENT_PERIODS_NEXT"/></issue>
+                <action>Please contact Oracle Support Services, providing output of this report</action>
+              </message>
+            </else>
+          </if>
+        </section>
+      </then>
+    </if>
+
+    <api name="API_GET_ADJACENT_PERIODS_PRIOR">
+      <method value="$METHOD_GET_ADJACENT_PERIODS"/>
+      <apiParam dataType="Report" paramNumber="1">report</apiParam>
+      <apiParam dataType="String" paramNumber="2" value="$periodName"/>
+      <apiParam dataType="BigDecimal" paramNumber="3" value="$ledgerId"/>
+      <apiParam dataType="String" paramNumber="4">P</apiParam>
+    </api>
+    <if test="$API_GET_ADJACENT_PERIODS_PRIOR = 'FirstPeriod'">
+      <then>
+        <message>Entered period is the first calendar period</message>
+      </then>
+    </if>
+    <if test="$API_GET_ADJACENT_PERIODS_PRIOR != 'NotFound'">
+      <then>
+        <sql name="SQL_GL_PERIODS_PRIOR" actionType="storeOnly" saveAllColumns="true">
+          <statement value="$STATEMENT_GL_PERIODS"/>
+          <sqlParam bindTo="1" dataType="String" value="$API_GET_ADJACENT_PERIODS_PRIOR"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+        <section>
+        <title>Prior Period Name = <get value="$SQL_GL_PERIODS_PRIOR.period_name"/></title>
+          <if test="$SQL_GL_PERIODS_PRIOR._RowCount != 0">
+            <then>
+              <message>Period Status = <get value="$SQL_GL_PERIODS_PRIOR.period_status"/></message>
+              <message>Start Date = <get value="$SQL_GL_PERIODS_PRIOR.start_date"/></message>
+              <message>End Date = <get value="$SQL_GL_PERIODS_PRIOR.end_date"/></message>
+            </then>
+            <else>
+              <message type="error">
+                <issue>Unable to retrieve prior period data for entered period name = <get value="$API_GET_ADJACENT_PERIODS_PRIOR"/></issue>
+                <action>Please contact Oracle Support Services, providing output of this report</action>
+              </message>
+            </else>
+          </if>
+        </section>
+      </then>
+    </if>
+
+    <section>
+      <title>Open Periods</title>
+        <sql name="SQL_GL_OPEN_PERIODS" actionType="storeOnly" showSql="false">
+        <statement> SELECT total.tot_open_periods , part.open_periods 
+         FROM   (SELECT count(*) tot_open_periods
+         FROM   gl_ledgers a , gl_period_statuses b 
+         WHERE  a.ledger_id = b.ledger_id 
+         AND    b.application_id = 101
+         AND    a.ledger_id = :2
+         AND    b.period_type = a.accounted_period_type 
+         AND    b.closing_status = 'O') total ,
+         (SELECT count(*) open_periods FROM   gl_ledgers a ,gl_period_statuses b 
+         WHERE  a.ledger_id = b.ledger_id 
+         AND    b.application_id = 101 
+         AND    a.ledger_id = :2
+         AND    b.period_type = a.accounted_period_type
+         AND    b.closing_status = 'O' 
+         AND    b.start_date > to_date(:3, 'yyyy-mm-dd')) part </statement>
+         <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+         <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+         <sqlParam bindTo="3" dataType="String" value="$SQL_GL_PERIODS_ENTERED.start_date"/>
+         </sql>
+         <message>Total number of Open Periods = <get value="$SQL_GL_OPEN_PERIODS.tot_open_periods"/></message>
+         <if test="$SQL_GL_OPEN_PERIODS.tot_open_periods > 0">
+            <then>
+                <if test="$SQL_GL_OPEN_PERIODS.open_periods > 10">
+                    <then>
+                        <message type="warning">
+                            <issue>There are '<get value="$SQL_GL_OPEN_PERIODS.open_periods"/>' periods opened after 
+                            period entered '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' which may impact on performance.</issue>
+                            <action>If performance issues are being experienced , then please log a Service Request 
+                            with the Oracle Support Services</action>
+                        </message>
+                    </then>
+                </if>
+            </then>
+        </if>
+    </section>
+
+    <api name="API_GAPS_IN_CALENDAR">
+        <method>oracle.apps.gl.diag.GLUtility.checkGapsInAccountingCalendar</method>
+        <apiParam dataType="Report" paramNumber="1">report</apiParam>
+        <apiParam dataType="BigDecimal" paramNumber="2" value="$ledgerId"/>
+    </api>
+  </section>
+   
+    
+    
+  <section>
+    <title>SubLedger Details - Period Statuses</title>
+    <description>Subledgers to be tested = Assets,Payables,Projects,Receivables,Purchasing</description>
+    <sql name="SQL_GL_SUBLEDGERS" actionType="display" showSql="false">
+        <statement>SELECT ps_gl.period_name "Period",
+        apps.application_name "Application Name",
+        decode(ps.closing_status , 'N', 'Never Opened', 'O', 'Open', 'C', 'Closed', 'F', 'Future Entry', 'P', 'Permanently Closed',ps.closing_status) "Subledger Period Status",
+        decode(ps_gl.closing_status, 'N', 'Never Opened' , 'O', 'Open' , 'C', 'Closed', 'F', 'Future Entry', 'P', 'Permanently Closed',ps_gl.closing_status) "GL Period Status"
+        FROM   gl_period_statuses ps_gl ,fnd_application_vl apps,gl_period_statuses ps
+        WHERE  ps_gl.application_id != ps.application_id 
+        AND    apps.application_id = ps.application_id 
+        AND    ps_gl.ledger_id = ps.ledger_id
+        AND    ps_gl.period_name = ps.period_name
+        AND    ps_gl.application_id = 101
+        AND    ps.application_id in (
+        SELECT  i.application_id 
+        FROM    fnd_product_installations i 
+        WHERE   i.application_id in (140,200,222,201)
+        AND     i.status in ('I','S')) 
+        AND    ps_gl.period_name = :1  
+        AND    ps_gl.ledger_id  = :2  
+        AND    ps.closing_status not in ('P','C','N')</statement>
+        <sqlParam bindTo="1" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+        <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+    <if test="$SQL_GL_SUBLEDGERS._RowCount > 0">
+      <then>
+        <message type="warning">
+          <issue>Not all subledger periods are closed for the General Ledger period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>'.  
+           Reconciliations of subledger control accounts cannot be relied upon until the subledger period is closed.</issue>
+          <action>Please ensure that the following subledger periods are closed before closing the General Ledger period</action>
+        </message>
+      </then>
+      <else>
+        <message>Subledger periods are status closed, permanently closed or never opened for those subledgers that are in use
+        for the General Ledger period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>'</message>
+      </else>
+    </if>
+    <api name="API_PROJECTS">
+        <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.getInstallStatus</method>
+        <apiParam dataType="Report" paramNumber="1">report</apiParam>
+        <apiParam dataType="int" paramNumber="2">275</apiParam>
+    </api>
+    <if test="$API_PROJECTS != 0">
+      <then>
+        <sql name="SQL_GL_PROJECTS" actionType="display" showSql="false">
+          <statement>SELECT period_name "Project Period Name",
+            gl_period_name "Assigned to GL Period Name",
+            decode(status, 'N','Never Opened' , 'O', 'Open', 'C','Closed', 'F', 'Future Entry' , 'P', 'Permanently Closed', status) "Project Period Status"
+            FROM   pa_periods 
+            WHERE  gl_period_name = :1 
+            AND    status not in ('C','P','N')</statement>
+          <sqlParam bindTo="1" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+        </sql>
+        <if test="$SQL_GL_PROJECTS._RowCount != 0">
+          <then>
+            <message type="warning">
+              <issue>Not all projects periods assigned to the General Ledger period '<get  value="$SQL_GL_PERIODS_ENTERED.period_name"/>'
+                are closed.  Reconciliations of subledger control accounts cannot be relied upon until the subledger period is closed.</issue>
+              <action>Please ensure that the following projects periods are  closed before closing the General Ledger Period</action>
+            </message>
+          </then>
+          <else>
+            <message>All Project related periods are closed</message>
+          </else>
+        </if>
+      </then>
+      <else>
+        <message>Projects not in use in this environment</message>
+      </else>
+    </if>
+  </section>
+                
+  <section>
+    <title>Concurrent Program Definitions</title>
+      <api name="API_INVALID_PRG_DEFINITIONS">
+        <method>oracle.apps.jtf.regress.qatool.base.DBUtility.getColumnExists</method>
+        <apiParam dataType="Report" paramNumber="1" >report</apiParam>
+        <apiParam dataType="String" paramNumber="2">INCOMPATIBILITY_TYPE</apiParam>
+        <apiParam dataType="String" paramNumber="3">FND_CONCURRENT_PROGRAM_SERIAL</apiParam>
+      </api>
+      <if test="$API_INVALID_PRG_DEFINITIONS">
+        <then>
+          <sql name="SQL_INVALID_DEFINITIONS" actionType="display" showSql="false">
+            <statement>SELECT distinct fc1.user_concurrent_program_name Program
+            FROM   FND_CONCURRENT_PROGRAM_SERIAL FCP ,FND_CONCURRENT_PROGRAMS_VL FC1 ,FND_CONCURRENT_PROGRAMS_VL FC2 
+            WHERE  FC1.application_id = 101 
+            AND    FCP.to_run_concurrent_program_id = FC1.concurrent_program_id 
+            AND    FCP.incompatibility_type = 'D' 
+            AND    FC1.cd_parameter IS NULL 
+            AND    FC2.application_id = FCP.running_application_id 
+            AND    FC2.concurrent_program_id = FCP.running_concurrent_program_id 
+            AND    FC2.application_id = 101 
+            ORDER BY 1 </statement>
+          </sql>
+          <if test="$SQL_INVALID_DEFINITIONS._RowCount > 0">
+            <then>
+              <message type="error">
+                <issue>The concurrent program definitions of Posting, Open Period, or Translation have not been updated correctly.</issue>
+                <action>Please use note:<reference noteId="238345.1">238345.1</reference>, to resolve this incompatibility</action>
+              </message>
+            </then>
+            <else>
+              <message>The concurrent program definitions of Posting, Open Period, and Translation have been set correctly.  
+                For more information on this issue refer to note:<reference noteId="238345.1">238345.1</reference>
+              </message>
+            </else>
+          </if>
+        </then>
+      </if>
+      <api name="API_FILE_VERSION">
+          <method>oracle.apps.jtf.regress.qatool.base.FileUtility.getFileVersion</method>
+          <apiParam dataType="String" paramNumber="1">FND</apiParam>
+          <apiParam dataType="String" paramNumber="2">lib</apiParam>
+          <apiParam dataType="String" paramNumber="3">afpcrm.o</apiParam>
+      </api>
+      <message>File Name = afpcrm.o (Version= <get value="$API_FILE_VERSION"/>)</message>
+      <sql name="SQL_FILE_VERSION" actionType="storeOnly" maxStoreRows="1" showSql="false">
+          <statement> SELECT distinct 'null' 
+           FROM   FND_CONCURRENT_PROGRAM_SERIAL
+           WHERE  incompatibility_type is null </statement>
+      </sql>
+      <api name="API_COMPARE_VERSIONS">
+          <method>oracle.apps.jtf.regress.qatool.base.TextUtility.compareVersions</method>
+          <apiParam dataType="String" paramNumber="1" value="$API_FILE_VERSION"/>
+          <apiParam dataType="String" paramNumber="2">115.22</apiParam>
+      </api>
+      <if test="$SQL_FILE_VERSION._RowCount > 0">
+          <then>
+             <if test="$API_COMPARE_VERSIONS &lt; 0">
+                 <then>
+                      <message type="error">
+                          <issue>Some concurrent program definitions have been incorrectly set with incompatibility type of null.</issue>
+                          <action>Please use note:<reference noteId="301743.1">301743.1</reference> to resolve this incompatability</action>
+                      </message>
+                  </then>
+                  <else>
+                      <message>The concurrent program definitions have been set correctly.For more information on this issue refer to
+                        <reference noteId="301743.1">301743.1</reference>
+                      </message>
+                  </else>
+              </if>
+          </then>
+      </if>
+  </section>
+
+  <sql name="SQL_SYSDATE" saveAllColumns="true" maxStoreRows="1" actionType="storeOnly">
+    <statement>SELECT sysdate FROM DUAL</statement>
+  </sql>
+  <section>
+    <title>Journal Closing</title>
+    <section>
+      <title>Journal Import</title>
+      <sql name="SQL_JOURNAL_IMPORT" actionType="display" showSql="false">
+        <statement>SELECT DECODE(gli.actual_flag,'A','Actual','E', 'Encumbrance','Error') "Balance Type"
+        ,                         gli.user_je_source_name "Source Name"
+        ,          gli.user_je_category_name "Category Name",
+        gli.status "Import Status",
+        gli.group_id "Group Id",
+        to_char(gli.accounting_date, 'DD-MON-YYYY') "Accounting Date",
+        count(*) "Number of Records"
+        FROM    GL_INTERFACE gli
+        ,       GL_PERIOD_STATUSES ps   
+        WHERE   gli.ledger_id = ps.ledger_id  
+        AND     ps.application_id = 101  
+        AND     gli.accounting_date &lt; (ps.end_date+1) 
+        AND     gli.actual_flag in('A','E') 
+        AND     upper(gli.status) != 'PROCESSED' 
+        AND     gli.ledger_id = :1
+        AND     ps.period_name = :2 
+        GROUP BY gli.actual_flag,gli.user_je_source_name, 
+        gli.user_je_category_name,gli.status, 
+        gli.ledger_id ,  gli.group_id ,gli.accounting_date</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="2" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+      </sql>
+      <if test="$SQL_JOURNAL_IMPORT._RowCount > 0">
+        <then>
+          <message type="warning">
+            <issue>There are Journal entries awaiting import, Before closing period '
+            <get value="$SQL_GL_PERIODS_ENTERED.period_name"/>'</issue>
+            <action>It is recommended that all non-interfaced journal entries are imported into 
+            General Ledger for this period and prior periods. It is also recommended for performance reasons 
+            to periodically ensurethat the General Ledger interface table (GL_INTERFACE) is emptied</action>
+          </message>
+        </then>
+      </if>
+    </section>
+    <section>
+      <title>Journal Posting</title>
+      <sql name="SQL_JOURNAL_POST" actionType="display" showSql="false">
+        <statement>SELECT  jb.name "Batch Name"
+        ,          jb.je_batch_id "Batch Id"
+        ,          jb.default_period_name "Batch Period"
+        ,          lookupBatch.meaning "Batch Status"
+        ,          lookupApprove.meaning "Approval Status Code"
+        ,          jh.name "Journal Header Name"
+        ,          jh.period_name "Journal Header Period"
+        ,          decode(jh.status,'U','Unposted','P','Posted',jh.status) "Journal Header Status"
+        FROM     gl_je_batches jb,gl_je_headers jh, gl_lookups lookupBatch 
+        ,        gl_lookups lookupApprove 
+        WHERE    jb.je_batch_id = jh.je_batch_id 
+        AND      jh.ledger_id = :1 
+        AND      lookupBatch.lookup_type = 'BATCH_STATUS' 
+        AND      jb.status = lookupBatch.lookup_code 
+        AND      lookupApprove.lookup_type = 'JE_BATCH_APPROVAL_STATUS' 
+        AND      jb.approval_status_code = lookupApprove.lookup_code 
+        AND      (jb.default_effective_date &lt; (to_date(:2,'yyyy-mm-dd')+1) 
+        OR     jh.default_effective_date &lt; (to_date(:3, 'yyyy-mm-dd')+1))
+        AND      (jb.status != 'P' 
+        OR jh.status != 'P')
+        ORDER BY jb.default_effective_date desc</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="2" dataType="String" value="$SQL_GL_PERIODS_ENTERED.end_date"/>
+        <sqlParam bindTo="3" dataType="String" value="$SQL_GL_PERIODS_ENTERED.end_date"/>
+      </sql>
+      <if test="$SQL_JOURNAL_POST._RowCount > 0">
+        <then>
+            <message type="warning">
+                <issue>There are Journals which have yet to be posted</issue>
+                <action>Please use Journal Post program to post the following journals 
+                before attempting to close this period</action>
+            </message>
+        </then>
+        <else>
+            <message>All Journals for period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' are status = Posted</message>
+        </else>
+      </if>
+    </section>
+    <section>
+      <title>Journal Reversal</title>
+      <if test="$API_GET_ADJACENT_PERIODS_NEXT != 'NotFound'">
+        <then>
+          <if test="$API_GET_ADJACENT_PERIODS_NEXT != 'LastPeriod'">
+            <then>
+              <sql name="SQL_JOURNAL_REVERSE" actionType="display" showSql="false" maxStoreRows="1000" saveAllColumns="true">
+                <statement> SELECT  header_name "Journal Name"
+                    ,               je_header_id "Journal Header Id"
+                    ,               header_run_total_accounted_dr "Journal Debit"
+                    ,               header_run_total_accounted_cr "Journal Credit"
+                    FROM    gl_je_batches_headers_v           
+                    WHERE   je_header_id in           
+                    (select accrual_rev_je_header_id 
+                    from    gl_je_headers
+                    where   accrual_rev_period_name = :1 
+                    AND     ledger_id = :2 )
+                    AND     batch_status = 'U' </statement>
+                <sqlParam bindTo="1" dataType="String" value="$API_GET_ADJACENT_PERIODS_NEXT"/>
+                <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+              </sql>
+              <if test="$SQL_JOURNAL_REVERSE._RowCount > 0">
+                <then>
+                  <message>The following journals are set to be reversed in the next period '<get value="$API_GET_ADJACENT_PERIODS_NEXT"/>'</message>
+                </then>
+                <else>
+                  <message>There are no journals to be reversed in the next period '<get value="$API_GET_ADJACENT_PERIODS_NEXT"/>'</message>
+                </else>
+              </if>
+            </then>
+          </if>
+        </then>
+        <else>
+          <if test="$API_GET_ADJACENT_PERIODS_NEXT = 'LastPeriod'">
+            <then>
+              <message>Retrieval of reversal journals in next period not performed 
+                as entered period is last period available in calendar</message>
+            </then>
+            <else>                   
+              <message>Retrieval of reversal journals in next period not performed 
+                as unable to find next period information</message>
+            </else>
+          </if>
+        </else>
+      </if>
+    </section>
+  
+    <section>
+      <title>Recurring Batches</title>
+      <sql name="SQL_RECUR_BATCH_1" actionType="storeOnly" showSql="false" maxStoreRows="1000" saveAllColumns="true">
+        <statement> SELECT count(*) 
+        FROM   gl_recurring_batches rb 
+        WHERE  rb.ledger_id = :1 
+        AND    last_executed_period_name is not null</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+      </sql>
+      <if test="$SQL_RECUR_BATCH_1._RowCount > 0">
+        <then>
+          <sql name="SQL_RECUR_BATCH_2" actionType="display" showSql="false" maxStoreRows="1000" saveAllColumns="true">
+             <statement>SELECT  rb.name "Recurring Batch Name",
+             rb.last_executed_period_name "Last Executed Period Name"
+             FROM    gl_recurring_batches rb 
+             WHERE   rb.ledger_id = :1
+             AND     rb.last_executed_period_name in 
+             (SELECT p.period_name 
+             FROM    gl_periods p, gl_ledgers gll    
+             WHERE   p.period_set_name = gll.period_set_name 
+             AND     p.period_type = gll.accounted_period_type 
+             AND     gll.ledger_id = :2 
+             AND     p.end_date &lt; to_date(:3,'yyyy-mm-dd') )
+             AND     rb.last_executed_period_name is not null</statement>
+            <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+            <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+            <sqlParam bindTo="3" dataType="String" value="$SQL_GL_PERIODS_ENTERED.end_date"/>
+          </sql>
+          <if test="$SQL_RECUR_BATCH_2._RowCount > 0">
+             <then>
+                <message type="warning">
+                    <issue>Some Recurring batches have not yet been processed for this month</issue>
+                    <action>Please review the following recurring batches and process if appropriate</action>
+                </message>
+              </then>
+              <else>
+                <message>Recurring batches have been processed for period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>'</message>
+              </else>
+          </if>
+        </then>
+        <else>
+          <message>There are no executed recurring batches for this ledger</message>
+        </else>
+      </if>
+    </section>
+        
+    <section>
+      <title>BC Packets</title>
+      <sql name="SQL_BC_PACKETS" actionType="display" showSql="false" maxStoreRows="1000" saveAllColumns="true">
+        <statement> SELECT  packet_id "Packet Id",
+        je_source_name Source,
+        decode(actual_flag,'A','Actual','E','Encumbrance', 
+        'B','Budget',actual_flag) "Balance Type",
+        currency_code  Currency,
+        funds_check_level_code "Funds Check Level Code",
+        nvl(accounted_dr,0) "Total Debit",
+        nvl(accounted_cr,0) "Total Credit"
+        FROM    gl_bc_packets 
+        WHERE   ledger_id = :1
+        AND     status_code in ('P','C') 
+        AND     period_name = :2 </statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="2" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+      </sql>
+      <if test="$SQL_BC_PACKETS._RowCount > 0">
+        <then>
+          <message type="warning">
+            <issue>The following transactions are awaiting posting into General Ledger by the process Program - Create Journals</issue>
+            <action>Please review the following transactions and run the Program - Create Journals process</action>
+          </message>
+        </then>
+        <else>
+          <message>No journals awaiting creation by the process Program - Create Journals</message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <store name="ACCOUNT_SEGMENT_SQL">
+    <sqlStatement>SELECT seg.application_column_name 
+        FROM   fnd_id_flex_segments seg 
+        WHERE  seg.application_id = :1 
+        AND    seg.id_flex_num = :2 
+        AND    seg.id_flex_code = :3 
+        AND    seg.application_column_name not in 
+            (SELECT att.application_column_name 
+            FROM    fnd_segment_attribute_values att 
+            WHERE   att.application_id = seg.application_id 
+            AND     att.id_flex_num = seg.id_flex_num 
+            AND     att.id_flex_code = seg.id_flex_code 
+            AND     att.segment_attribute_type = 'GL_BALANCING' 
+            AND     att.attribute_value = 'Y') 
+      ORDER BY seg.application_column_na</sqlStatement>
+  </store>
+  <store name="BEGIN_BALANCES_SQL">
+    <sqlStatement>select  bal.currency_code Currency,
+           SUM(bal.begin_balance_dr) Debits,
+           SUM(bal.begin_balance_cr) Credits,
+           SUM(bal.begin_balance_dr) - SUM(bal.begin_balance_cr) Difference
+    FROM    gl_balances bal 
+    WHERE   bal.ledger_id = :1 
+    AND     bal.period_num = :2 
+    AND     bal.period_year = :3 
+    AND     bal.actual_flag = :4 
+    AND     bal.currency_code != 'STAT' 
+    AND     bal.template_id IS NULL 
+    AND     decode(bal.translated_flag, null,'R',bal.translated_flag) = 'R' 
+    GROUP BY bal.currency_code 
+    HAVING  SUM(bal.begin_balance_dr) - SUM(bal.begin_balance_cr) != 0 </sqlStatement>
+  </store>
+  
+  <store name="PERIOD_BALANCES_SQL">
+    <sqlStatement> SELECT  bal.currency_code  Currency, 
+          SUM(bal.period_net_dr) Debits,
+           SUM(bal.period_net_cr) Credits,
+           SUM(bal.period_net_dr) -  SUM(bal.period_net_cr) Difference
+    FROM    gl_balances bal 
+    WHERE   bal.ledger_id = :1 
+    AND     bal.period_num = :2 
+    AND     bal.period_year = :3 
+    AND     bal.actual_flag = :4 
+    AND     bal.currency_code != 'STAT' 
+    AND     bal.template_id IS NULL 
+    AND     decode(bal.translated_flag, null,'R',bal.translated_flag) = 'R' 
+    GROUP BY bal.currency_code 
+    HAVING  SUM(bal.period_net_dr) - SUM(bal.period_net_cr) != 0 </sqlStatement>
+  </store>
+  
+  <store name="BEGIN_PERIOD_BALANCES_SQL">
+    <sqlStatement name="SELECT">SELECT bal.currency_code Currency,
+          SUM(bal.begin_balance_dr + bal.period_net_dr) Debits,
+          SUM(bal.begin_balance_cr + bal.period_net_cr) Credits,
+          SUM(bal.begin_balance_dr + bal.period_net_dr) -  
+             SUM(bal.begin_balance_cr + bal.period_net_cr) Difference
+     FROM    gl_balances bal 
+     WHERE   bal.ledger_id = :1
+     AND     bal.period_num = :2 
+     AND     bal.period_year = :3 
+     AND     bal.actual_flag = :4 
+     AND     bal.currency_code != 'STAT' 
+     AND     bal.template_id IS NULL 
+     AND     decode(bal.translated_flag, null,'R',bal.translated_flag) = 'R' 
+     GROUP BY bal.currency_code 
+     HAVING  SUM(bal.begin_balance_dr + bal.period_net_dr) - 
+             SUM(bal.begin_balance_cr + bal.period_net_cr) != 0 
+    </sqlStatement>
+  </store>
+
+  <store name="MONTH_END_BALANCES_SQL">
+    <sqlStatement>SELECT  Init_per.ccid 
+      ,      Init_per.bal_currency_code "Currency Code" 
+      ,      Init_per.period_name "Previous Period Name" 
+      ,      Init_per.Clsng_Dr_Bal "Closing Debit Balance" 
+      ,      Init_per.Clsng_Cr_Bal "Closing Credit Balance" 
+      ,      Foll_per.period_name "Current Period Name" 
+      ,      Foll_per.Opening_Dr_Bal "Opening Debit Balance" 
+      ,      Foll_per.Opening_Cr_Bal "Opening Credit Balance" 
+      FROM   (  
+             SELECT bal.code_combination_id ccid 
+             ,       bal.currency_code bal_currency_code 
+             ,       bal.period_name 
+             ,       sum(bal.period_net_dr + bal.begin_balance_dr) Clsng_Dr_Bal 
+             ,       sum(bal.period_net_cr + bal.begin_balance_cr) Clsng_Cr_Bal 
+             FROM    gl_balances bal 
+             WHERE   bal.ledger_id = :1 
+             AND     bal.period_num = :2 
+             AND     bal.period_year = :3 
+             AND     bal.actual_flag = :4 
+             AND     bal.template_id is null 
+             AND     decode(bal.translated_flag, null,'R',bal.translated_flag) = 'R' 
+             GROUP BY bal.code_combination_id, bal.currency_code, bal.period_name 
+             ORDER BY bal.code_combination_id, bal.currency_code 
+             )  Init_per 
+      ,      (  
+             SELECT bal.code_combination_id ccid 
+             ,       bal.currency_code bal_currency_code 
+             ,       bal.period_name 
+             ,       sum(bal.begin_balance_dr) Opening_Dr_Bal 
+             ,       sum(bal.begin_balance_cr) Opening_Cr_Bal 
+             FROM    gl_balances bal 
+             WHERE   bal.ledger_id = :5 
+             AND     bal.period_num = :6 
+             AND     bal.period_year = :7 
+             AND     bal.actual_flag = :8 
+             AND     bal.template_id is null 
+             AND     decode(bal.translated_flag, null,'R',bal.translated_flag) = 'R' 
+             GROUP BY bal.code_combination_id, bal.currency_code, bal.period_name 
+             ORDER BY bal.code_combination_id, bal.currency_code 
+             ) Foll_per 
+      WHERE  foll_per.ccid = init_per.ccid 
+      AND    foll_per.bal_currency_code = Init_per.bal_currency_code 
+      AND    (foll_per.Opening_Dr_Bal != Init_per.Clsng_Dr_Bal 
+      OR     foll_per.Opening_Cr_Bal != Init_per.Clsng_Cr_Bal) 
+      ORDER BY Init_per.bal_currency_code, Init_per.ccid 
+    </sqlStatement>
+  </store>
+  
+  <section>
+    <title>Closing Balances</title>
+    <sql name="SQL_COUNT_BALANCES" actionType="store" maxStoreRows="1" saveAllColumns="true">
+      <statement>SELECT count(*) count
+      FROM   gl_balances bal 
+      WHERE  bal.ledger_id = :1
+      AND    bal.period_num = :2 
+      AND    bal.period_year = :3</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+      <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+      <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+    </sql>
+    
+    <if test="$SQL_COUNT_BALANCES[1].count > 0">
+      <then>
+        <sql name="SQL_BEGIN_BALANCES_ACT" actionType="storeOnly" saveAllColumns="true" maxStoreRows="1000">
+          <statement value="$BEGIN_BALANCES_SQL"/>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+          <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+          <sqlParam bindTo="4" dataType="String">Actual</sqlParam>
+        </sql>
+        <if test="$SQL_BEGIN_BALANCES_ACT._RowCount > 0">
+          <then>
+            <message type="error">
+              <issue>Actual begin debit balances &lt;> begin credit balances. The begin balances do not match</issue>
+              <action>Please report this issue to Oracle Support Services providing this output</action>
+            </message>
+          </then>
+          <else>
+            <message>Actual begin debit balances = begin credit balances</message>
+          </else>
+        </if>
+        <sql name="SQL_BEGIN_BALANCES_ENC" actionType="display" saveAllColumns="true" maxStoreRows="1000" showSql="false">
+          <statement value="$BEGIN_BALANCES_SQL"/>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+          <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+          <sqlParam bindTo="4" dataType="String">Encumbrance</sqlParam>
+        </sql>
+        <if test="$SQL_BEGIN_BALANCES_ENC._RowCount > 0">
+          <then>
+              <message type="error">
+                  <issue>Encumbrance begin debit balances &lt;> begin credit balances. The begin balances do not match</issue>
+                  <action>Please report this issue to Oracle Support Services providing this output</action>
+              </message>
+          </then>
+          <else>
+              <message>Encumbrance begin debit balances = begin credit balances</message>
+          </else>
+        </if>
+
+        <sql name="SQL_PERIOD_BALANCES_ACT" actionType="display" saveAllColumns="true" maxStoreRows="1000" showSql="false">
+            <statement value="$PERIOD_BALANCES_SQL"/>
+            <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+            <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+            <sqlParam bindTo="4" dataType="String">Actual</sqlParam>
+        </sql>
+        <if test="$SQL_PERIOD_BALANCES_ACT._RowCount > 0">
+          <then>
+              <message type="error">
+              <issue>Actual period debit balances &lt;> period credit balances.These balances do not match.</issue>
+              <action>Please report this issue to Oracle Support Services providing this output</action>
+              </message>
+          </then>
+          <else>
+              <message>Actual period debit balances = period credit balances</message>
+          </else>
+        </if>
+        <sql name="SQL_PERIOD_BALANCES_ENC" actionType="display" saveAllColumns="true" maxStoreRows="1000" showSql="false">
+          <statement value="$PERIOD_BALANCES_SQL"/>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+          <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+          <sqlParam bindTo="4" dataType="String">Encumbrance</sqlParam>
+        </sql>
+        <if test="$SQL_PERIOD_BALANCES_ENC._RowCount > 0">
+          <then>
+              <message type="error">
+              <issue>Encumbrance period debit balances &lt;> period credit balances.These balances do not match.</issue>
+              <action>Please report this issue to Oracle Support Services providing this output</action>
+              </message>
+          </then>
+          <else>
+              <message>Encumbrance period debit balances = period credit balances</message>
+          </else>
+        </if>
+
+        <sql name="SQL_BEGIN_PERIOD_BALANCE_ACT" actionType="display" saveAllColumns="true" maxStoreRows="1000" showSql="false">
+            <statement value="$BEGIN_PERIOD_BALANCES_SQL"/>
+            <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+            <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+            <sqlParam bindTo="4" dataType="string">Actual</sqlParam>
+        </sql>
+        <if test="$SQL_BEGIN_PERIOD_BALANCE_ACT._RowCount > 0">
+          <then>
+              <message type="error">
+                  <issue>Actual begin debit balances + period debit balances &lt;> begin credit balances + period credit balances.
+                  Balances do not match.</issue>
+                  <action>Please report this issue to Oracle Support Services providing this output</action>
+              </message>
+          </then>
+        <else>
+            <message>Actual begin debit balances + period debit balances = begin credit balances + period credit balances</message>
+        </else>
+        </if>
+        <sql name="SQL_BEGIN_PERIOD_BALANCE_ENC" actionType="display" saveAllColumns="true" maxStoreRows="1000" showSql="false">
+            <statement value="$BEGIN_PERIOD_BALANCES_SQL"/>
+            <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+            <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+            <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+            <sqlParam bindTo="4" dataType="string">Encumbrance</sqlParam>
+        </sql>
+        <if test="$SQL_BEGIN_PERIOD_BALANCE_ENC._RowCount > 0">
+           <then>
+              <message type="error">
+                  <issue>Encumbrance begin debit balances + period debit balances &lt;> begin credit balances + period credit balances.
+                  Balances do not match.</issue>
+                  <action>Please report this issue to Oracle Support Services providing this output</action>
+              </message>
+          </then>
+          <else>
+            <message>Encumbrance begin debit balances + period debit balances = begin credit balances + period credit balances</message>
+          </else>
+        </if>
+
+        <if test="$API_GET_ADJACENT_PERIODS_PRIOR = 'NotFound'">
+          <then>
+            <message>Test to check validity of closing balances for previous period against 
+             opening balance of current period not performed as previous period was not found</message>
+          </then>
+          <else>
+            <if test="$API_GET_ADJACENT_PERIODS_PRIOR = 'FirstPeriod'">
+              <then>
+                <message>Test to check validity of closing balances for previous period against 
+                 opening balance of current period not performed as entered period is the first period of the calendar</message>
+              </then>
+              <else>
+                <if test="$SQL_GL_PERIODS_ENTERED.period_num = 1">
+                  <then>
+           
+            
+            <api name="API_PLYE_BALANCES">
+                <method>oracle.apps.gl.diag.GLUtility.displayPLYEBalances</method>
+                <apiParam paramNumber="1" dataType="Report">report</apiParam>
+                <apiParam paramNumber="2" dataType="BigDecimal" value="$ledgerId"/>
+                <apiParam paramNumber="3" dataType="BigDecimal" value="$SQL_GL_LEDGERS.chart_of_accounts_id"/>
+                <apiParam paramNumber="4" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+                <apiParam paramNumber="5" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                <apiParam paramNumber="6" dataType="String"  value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+                <apiParam paramNumber="7" dataType="String" value="$API_GET_ADJACENT_PERIODS_PRIOR"/>
+                <apiParam paramNumber="8" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_num"/>
+                <apiParam paramNumber="9" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                <apiParam paramNumber="10" dataType="BigDecimal" value="$SQL_GL_LEDGERS.ret_earn_code_combination_id"/>
+            </api>
+            <api name="API_BSYE_BALANCES">
+                <method>oracle.apps.gl.diag.GLUtility.displayBSYEBalances</method>
+                <apiParam paramNumber="1" dataType="Report">report</apiParam>
+                <apiParam paramNumber="2" dataType="BigDecimal" value="$ledgerId"/>
+                <apiParam paramNumber="3" dataType="BigDecimal" value="$SQL_GL_LEDGERS.chart_of_accounts_id"/>
+                <apiParam paramNumber="4" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+                <apiParam paramNumber="5" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                <apiParam paramNumber="6" dataType="String"  value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+                <apiParam paramNumber="7" dataType="String" value="$API_GET_ADJACENT_PERIODS_PRIOR"/>
+                <apiParam paramNumber="8" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_num"/>
+                <apiParam paramNumber="9" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                <apiParam paramNumber="10" dataType="BigDecimal" value="$SQL_GL_LEDGERS.ret_earn_code_combination_id"/>
+            </api>
+                  </then>
+                  <else>
+                    <sql name="SQL_MONTHEND_BALANCE_ACT" actionType="display" maxStoreRows="1000" saveAllColumns="true" showSql="false">
+                      <statement value="$MONTH_END_BALANCES_SQL"/>
+                      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+                      <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_num"/>
+                      <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_year"/>
+                      <sqlParam bindTo="4" dataType="String">A</sqlParam>
+                      <sqlParam bindTo="5" dataType="BigDecimal" value="$ledgerId"/>
+                      <sqlParam bindTo="6" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+                      <sqlParam bindTo="7" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                      <sqlParam bindTo="8" dataType="String">A</sqlParam>
+                    </sql>
+                    <if test="$SQL_MONTHEND_BALANCE_ACT._RowCount > 0">
+                      <then>
+                        <message type="error">
+                          <issue>Actual period '<get value="$SQL_GL_PERIODS_PRIOR.period_name"/>' closing balances &lt;>
+                            '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' begin balances.</issue>
+                          <action>Please report this issue to Oracle Support Services providing the 
+                            output of this report</action>
+                        </message>
+                      </then>
+                      <else>
+                        <message>Actual period '<get value="$SQL_GL_PERIODS_PRIOR.period_name"/>' closing balances = period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' 
+                        begin balances</message>
+                      </else>
+                    </if>
+                   
+                    <sql name="SQL_MONTHEND_BALANCE_ENC" actionType="display" maxStoreRows="1000" saveAllColumns="true" showSql="false">
+                      <statement value="$MONTH_END_BALANCES_SQL"/>
+                      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+                      <sqlParam bindTo="2" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_num"/>
+                      <sqlParam bindTo="3" dataType="BigDecimal" value="$SQL_GL_PERIODS_PRIOR.period_year"/>
+                      <sqlParam bindTo="4" dataType="String">E</sqlParam>
+                      <sqlParam bindTo="5" dataType="BigDecimal" value="$ledgerId"/>
+                      <sqlParam bindTo="6" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+                      <sqlParam bindTo="7" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+                      <sqlParam bindTo="8" dataType="String">E</sqlParam>
+                    </sql>
+                    <if test="$SQL_MONTHEND_BALANCE_ENC._RowCount > 0">
+                      <then>
+                        <message type="warning">
+                          <issue>Encumbrance period '<get value="$SQL_GL_PERIODS_PRIOR.period_name"/>' closing balances &lt;>
+                            '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' begin balances.</issue>
+                          <action>Please report this issue to Oracle Support Services providing the output of this report</action>
+                        </message>
+                      </then>
+                      <else>
+                        <message>Encumbrance period '<get value="$SQL_GL_PERIODS_PRIOR.period_name"/>' closing balances = period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' 
+                          begin balances</message>
+                      </else>
+                    </if>
+   
+                  </else>
+                </if>
+              </else>
+            </if>
+          </else>
+        </if>
+
+        <sql name="SQL_JOURNAL_BALANCES" actionType="display" maxStoreRows="1000" saveAllColumns="true" showSql="false">
+          <statement>SELECT all_val.Currency "Currency"
+          ,             all_Val.CCID "CCID"
+          ,             Jnls.Currency "Journal Currency"
+          ,             nvl(Jnl_Dr,0) "Journal DR"
+          ,             nvl(Jnl_Cr,0) "Journal CR"
+          ,             Bal.Currency "Balance Currency"
+          ,             nvl(Bal_Dr,0) "Balance DR"
+          ,             nvl(Bal_Cr,0) "Balance CR"
+          FROM   ( SELECT  jh.currency_code Currency  ,
+                 jl.code_combination_id  CCID  
+          FROM    gl_je_headers jh , gl_je_lines jl  
+          WHERE   jh.je_header_id = jl.je_header_id   
+          AND     jl.ledger_id = :1   
+          AND     jl.period_name = :2   
+          AND     jh.budget_version_id is null   
+          UNION   
+          SELECT  bal.currency_code Currency, bal.code_combination_id CCID          
+          FROM    gl_balances bal   
+          WHERE   bal.ledger_id = :3    
+          AND     bal.period_num = :4   
+          AND     bal.period_year = :5  
+          AND     bal.actual_flag = 'A'   
+          AND     bal.template_id is null   
+          AND     bal.currency_code != 'STAT' 
+          ) All_val,    
+          (SELECT  jehead.currency_code Currency,   
+                jeline.code_combination_id CCID   ,
+                 nvl(sum(jeline.entered_dr),0) Jnl_Dr ,
+                 nvl(sum(jeline.entered_cr),0) Jnl_Cr   
+          FROM    gl_je_headers jehead , gl_je_lines jeLine     
+          WHERE   jeHead.je_header_id = jeLine.je_header_id  
+          AND     jeline.ledger_id = :6   
+          AND     jeline.period_name = :7   
+          AND     jeLine.status = 'P'   
+          AND     jeHead.actual_flag = 'A'   
+          AND     jeHead.currency_code not in ('STAT', :8 ) 
+          AND     (ABS(jeLine.entered_dr) != 0   
+          OR      ABS(jeLine.entered_cr) != 0)   
+          GROUP BY jeLine.code_combination_id ,jeHead.currency_code       
+          UNION   
+          SELECT gll.currency_code Currency  ,
+                 jeLine.code_combination_id CCID,  
+                 nvl(sum(jeline.accounted_dr),0) Jnl_Dr  ,
+                 nvl(sum(jeline.accounted_cr),0) Jnl_Cr  
+          FROM    gl_je_headers jeHead ,gl_je_lines jeLine , gl_ledgers gll 
+          WHERE   jeHead.je_header_id = jeLine.je_header_id   
+          AND     gll.ledger_id = jeLine.ledger_id  
+          AND     gll.ledger_id = :9  
+          AND     jeLine.period_name = :10   
+          AND     jeLine.status = 'P'  
+          AND     jeHead.actual_flag = 'A'  
+          AND     jeHead.currency_code != 'STAT'  
+          AND     (Abs(jeLine.accounted_dr) != 0  
+          OR      ABS(jeLine.accounted_cr) != 0)  
+          GROUP BY jeLine.code_combination_id , gll.currency_code ) Jnls,   
+          (SELECT  glBal.currency_code Currency,  
+                 glBal.code_combination_id CCID,  
+                 nvl(sum(glbal.period_net_dr),0) Bal_DR  ,
+                 nvl(sum(glbal.period_net_cr),0) Bal_CR  
+          FROM    gl_balances glBal  
+          WHERE   glBal.ledger_id = :11  
+          AND     glBal.period_num = :12   
+          AND     glBal.period_year = :13 
+          AND     (ABS(glBal.period_net_dr) != 0  
+          OR      ABS(glBal.period_net_cr) != 0)  
+          AND     glBal.template_id is null  
+          AND     decode(glBal.translated_flag, null,'R',glBal.translated_flag) = 'R'  
+          AND     glBal.actual_flag = 'A'  
+          AND     glBal.currency_code != 'STAT'  
+          GROUP BY glBal.code_combination_id  ,glBal.currency_code ) Bal       
+          WHERE All_Val.Currency = Jnls.Currency (+)  
+          AND   All_Val.Currency = Bal.Currency (+)  
+          AND   All_Val.CCID = Jnls.CCID (+)  
+          AND   All_Val.CCID = Bal.CCID (+)   
+          AND   (nvl(Bal.Bal_DR,0) != nvl(Jnls.Jnl_Dr,0)  
+          OR    nvl(Bal.Bal_CR,0) != nvl(Jnls.Jnl_CR,0))  
+          ORDER BY All_Val.currency </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="2" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+          <sqlParam bindTo="3" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="4" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+          <sqlParam bindTo="5" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+          <sqlParam bindTo="6" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="7" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+          <sqlParam bindTo="8" dataType="String" value="$SQL_GL_LEDGERS.currency_code"/>
+          <sqlParam bindTo="9" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="10" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+          <sqlParam bindTo="11" dataType="BigDecimal" value="$ledgerId"/>
+          <sqlParam bindTo="12" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_num"/>
+          <sqlParam bindTo="13" dataType="BigDecimal" value="$SQL_GL_PERIODS_ENTERED.period_year"/>
+        </sql>
+        <if test="$SQL_JOURNAL_BALANCES._RowCount > 0">
+          <then>
+            <message type="error">
+                <issue>Journals entered for period &lt;> actual period balances. Journals/balances comparison does not agree</issue>
+                <action>Please report this issue to Oracle Support Services providing this output</action>
+            </message>
+          </then>
+          <else>
+            <message>Journals entered for period = actual period balances</message>
+          </else>
+        </if>
+      </then>
+      <else>
+        <message>There are no balances for this period and ledger</message>
+      </else>
+     </if>
+
+  </section>
+        
+  <section>
+    <title>Consolidation</title>
+    <sql name="SQL_CONSOLIDATION_1" actionType="storeOnly" showSql="false" saveAllColumns="true" maxStoreRows="1000">
+      <statement>SELECT DISTINCT con.from_currency_code 
+       FROM   GL_CONSOLIDATION con 
+       WHERE  con.from_ledger_id = :1 
+       AND    NVL(con.start_date_active_11I,SYSDATE-1) &lt; SYSDATE
+       AND    NVL(con.end_date_active_11I -1,SYSDATE+1) > SYSDATE
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    </sql>
+
+    <forEach items="$SQL_CONSOLIDATION_1" var="row">
+      <sql name="SQL_CONSOLIDATION_2" actionType="storeOnly" showSql="true" maxStoreRows="1000" saveAllColumns="true">
+        <statement>SELECT  trans.Num+untrans.num count
+          FROM     (SELECT (COUNT(DISTINCT sysdate) * 1) Num 
+                    FROM    gl_balances bal 
+                    WHERE   currency_code = :1 
+                    AND     period_name = :2 
+                    AND     ledger_id = :3 
+                    AND     translated_flag = 'Y') Trans ,
+                   (SELECT (COUNT(DISTINCT sysdate) * 2) Num 
+                    FROM    gl_balances bal 
+                    WHERE   currency_code = :4 
+                    AND     period_name = :5 
+                    AND     ledger_id = :6 
+                    AND     translated_flag = 'N') Untrans</statement>
+        <sqlParam bindTo="1" dataType="String" value="$row.from_currency_code"/>
+        <sqlParam bindTo="2" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+        <sqlParam bindTo="3" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="4" dataType="String" value="$row.from_currency_code"/>
+        <sqlParam bindTo="5" dataType="String" value="$SQL_GL_PERIODS_ENTERED.period_name"/>
+        <sqlParam bindTo="6" dataType="String" value="$ledgerId"/>
+      </sql>
+      <if test="$SQL_CONSOLIDATION_2[1].count = 0">
+        <then>
+          <message type="warning">
+            <issue>There is no translation for '<get value="$row.from_currency_code"/>' for period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>'</issue>
+            <action>Please rerun translation before consolidation</action>
+          </message>
+        </then>
+      </if>
+      <if test="$SQL_CONSOLIDATION_2[1].count = 1">
+        <then>
+          <message>The translation for '<get value="$row.from_currency_code"/>' for period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' is current</message>
+        </then>
+      </if>
+      <if test="$SQL_CONSOLIDATION_2[1].count >= 2">
+        <then>
+          <message type="warning">
+            <issue>The translation for '<get value="$row.from_currency_code"/>' for period '<get value="$SQL_GL_PERIODS_ENTERED.period_name"/>' is not current.</issue>
+            <action>Please rerun translation before consolidation</action>
+          </message>
+        </then>
+      </if>
+      <if test="$SQL_CONSOLIDATION_2[1].count &lt; 0">
+        <then>
+          <message type="error">
+            <issue>Unable to retrieve GL_BALANCES information for consolidation"</issue>
+            <action>Please report the above error to Oracle Support Services</action>
+          </message>
+        </then>
+      </if>
+    </forEach>
+    <if test="$SQL_CONSOLIDATION_1._RowCount = 0">
+      <then>
+        <message>This ledger is not a subsidiary Ledger</message>
+       </then>
+    </if>
+  </section>
+
+</XMLTest>
+            
+                    
+            
+            
+   
+
+      

@@ -1,0 +1,543 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: RevisedComponentsListVO.xml 120.10 2006/04/28 04:58:53 lkasturi noship $ -->
+
+<ViewObject
+   Name="RevisedComponentsListVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eng.changemgmt.server.RevisedComponentsListVORowImpl"
+   ComponentClass="oracle.apps.eng.changemgmt.server.RevisedComponentsListVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT decode(ercv.acd_type,3,to_number(null),ercv.operation_seq_num)operation_seq_num
+     , ercv.component_item_id
+     , msikfv.primary_uom_code
+     , ercv.old_component_sequence_id
+     , decode(ercv.acd_type,3,to_number(null),ercv.component_quantity)component_quantity
+     , ercv.revised_item_sequence_id
+     , msikfv.DESCRIPTION
+     , ercv.CHANGE_NOTICE
+     , ercv.component_sequence_id
+     , ercv.EFFECTIVITY_DATE
+     , mfl.meaning
+     , 'N' select_flag
+     , msikfv.concatenated_segments revised_item_number
+     , eri.organization_id
+     , ercv.item_num
+     , ercv.DISABLE_DATE
+     , ercv.TO_END_ITEM_UNIT_NUMBER
+     , (SELECT REVISION FROM MTL_ITEM_REVISIONS_B MIR WHERE MIR.REVISION_ID = ercv.TO_END_ITEM_REV_ID) AS TO_END_ITEM_REVISION
+     , NULL AS TO_END_ITEM_STRUCTURE_REVISION
+     , ercv.FROM_END_ITEM_UNIT_NUMBER
+     , (SELECT REVISION FROM MTL_ITEM_REVISIONS_B MIR WHERE MIR.REVISION_ID = ercv.FROM_END_ITEM_REV_ID) AS FROM_END_ITEM_REVISION
+     , fei.concatenated_segments end_item_number
+     , NVL(bom.effectivity_control,1) AS effectivity_control
+     , ercv.component_item_revision_id
+     , ENG_CHANGE_COMMON_UTIL.GET_COMP_REVISION_FN(eri.organization_id, ercv.component_item_id, ercv.component_item_revision_id)
+       component_item_revision
+     , eri.change_id
+     , punlv.end_item_number unit_item_number
+     , ENG_CHANGE_COMMON_UTIL.Get_New_Ref_Designators(ercv.component_sequence_id) AS New_Ref_Desig
+     , decode(ercv.acd_type,3,to_number(null),DECODE(ercv.component_quantity,0,ercv.component_quantity,(1/ercv.component_quantity))) AS inverse_quantity
+     , decode(ercv.acd_type,3,null,basis_types.MEANING ) BASIS_TYPE
+     , ercv.SUPPLY_SUBINVENTORY
+     , (SELECT loc.concatenated_segments FROM mtl_item_locations_kfv loc WHERE loc.ORGANIZATION_ID = eri.ORGANIZATION_ID 
+        AND loc.INVENTORY_LOCATION_ID = ercv.supply_LOCATOR_ID) locator_name
+     , include_cost.meaning INCLUDE_IN_COST_ROLLUP_DISPLAY
+     , supply_types.meaning supply_type_name
+FROM 
+ (SELECT bcb.operation_seq_num, bcb.component_item_id, bcb.old_component_sequence_id, bcb.component_quantity, 
+         bcb.revised_item_sequence_id, bcb.CHANGE_NOTICE, bcb.component_sequence_id, bcb.EFFECTIVITY_DATE, 
+     bcb.item_num, bcb.DISABLE_DATE, bcb.TO_END_ITEM_UNIT_NUMBER, bcb.acd_type, bcb.TO_END_ITEM_REV_ID, 
+     bcb.FROM_END_ITEM_UNIT_NUMBER, bcb.FROM_END_ITEM_REV_ID, bcb.component_item_revision_id, bcb.bill_sequence_id, 
+    nvl( bcb.basis_type ,1)basis_type_internal, bcb.SUPPLY_LOCATOR_ID, bcb.SUPPLY_SUBINVENTORY, bcb.wip_supply_type, bcb.INCLUDE_IN_COST_ROLLUP 
+    FROM bom_components_b bcb
+   WHERE obj_name IS NULL
+     AND Bcb.IMPLEMENTATION_DATE IS NULL 
+     AND Bcb.CHANGE_NOTICE IS NOT NULL
+   UNION ALL
+  SELECT erc.operation_sequence_num, erc.component_item_id, erc.old_component_sequence_id, erc.component_quantity,
+         erc.revised_item_sequence_id, erc.CHANGE_NOTICE, erc.component_sequence_id, erc.EFFECTIVITY_DATE, 
+     erc.item_num, erc.DISABLE_DATE, erc.TO_END_ITEM_UNIT_NUMBER, erc.acd_type, erc.TO_END_ITEM_REV_ID, 
+     erc.FROM_END_ITEM_UNIT_NUMBER, erc.FROM_END_ITEM_REV_ID, erc.component_item_revision_id, erc.bill_sequence_id,
+     nvl(erc.basis_type,1) basis_type_internal, erc.SUPPLY_LOCATOR_ID, erc.SUPPLY_SUBINVENTORY, erc.wip_supply_type, erc.INCLUDE_IN_COST_ROLLUP
+    FROM eng_revised_components erc) ercv,
+  mfg_lookups mfl,
+  mtl_system_items_kfv msikfv,
+  mtl_system_items_kfv fei,
+  bom_bill_of_materials bom,
+  eng_revised_items eri,
+  pjm_unit_numbers_lov_v punlv,
+  Mfg_lookups include_cost,
+  Mfg_lookups supply_types,
+  Mfg_lookups basis_types
+WHERE msikfv.organization_id = eri.organization_id
+  AND msikfv.inventory_item_id = ercv.component_item_id
+  AND fei.organization_id(+) = eri.organization_id
+  AND fei.inventory_item_id(+) = eri.from_end_item_id
+  AND ercv.bill_sequence_id = bom.bill_sequence_id
+  AND mfl.LOOKUP_TYPE = 'ECG_ACTION' 
+  AND ercv.ACD_TYPE = mfl.LOOKUP_CODE
+  AND eri.revised_item_sequence_id = ercv.revised_item_sequence_id
+  and eri.bill_sequence_id = ercv.bill_sequence_id
+  AND punlv.unit_number(+) = eri.FROM_END_ITEM_UNIT_NUMBER
+  AND include_cost.LOOKUP_TYPE(+) = 'SYS_YES_NO'
+  AND include_cost.LOOKUP_CODE(+) = ercv.INCLUDE_IN_COST_ROLLUP
+  AND supply_types.LOOKUP_TYPE(+) = 'WIP_SUPPLY'
+  AND supply_types.LOOKUP_CODE(+) = ercv.WIP_SUPPLY_TYPE 
+  AND basis_types.LOOKUP_TYPE(+) = 'BOM_BASIS_TYPE'
+  AND basis_types.LOOKUP_CODE(+) = ercv.basis_type_internal 
+  AND ercv.revised_item_sequence_id =:1
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.5" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OperationSeqNum"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPERATION_SEQ_NUM"
+      ColumnType="VARCHAR2"
+      Expression="OPERATION_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPONENT_ITEM_ID"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="PRIMARY_UOM_CODE"
+      ColumnType="VARCHAR2"
+      Expression="PRIMARY_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldComponentSequenceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OLD_COMPONENT_SEQUENCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="OLD_COMPONENT_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPONENT_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisedItemSequenceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVISED_ITEM_SEQUENCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="REVISED_ITEM_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeNotice"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="CHANGE_NOTICE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGE_NOTICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentSequenceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPONENT_SEQUENCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EFFECTIVITY_DATE"
+      ColumnType="DATE"
+      Expression="EFFECTIVITY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="MEANING"
+      ColumnType="VARCHAR2"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisedItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="REVISED_ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="REVISED_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ITEM_NUM"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisableDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DISABLE_DATE"
+      ColumnType="DATE"
+      Expression="DISABLE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToEndItemUnitNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TO_END_ITEM_UNIT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="TO_END_ITEM_UNIT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToEndItemRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="TO_END_ITEM_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="TO_END_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToEndItemStructureRevision"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="TO_END_ITEM_STRUCTURE_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="TO_END_ITEM_STRUCTURE_REVISION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromEndItemUnitNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="FROM_END_ITEM_UNIT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="FROM_END_ITEM_UNIT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromEndItemRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="FROM_END_ITEM_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="FROM_END_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="END_ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="END_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EFFECTIVITY_CONTROL"
+      ColumnType="VARCHAR2"
+      Expression="EFFECTIVITY_CONTROL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentItemRevisionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COMPONENT_ITEM_REVISION_ID"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_ITEM_REVISION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentItemRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="COMPONENT_ITEM_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveFrom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveTo"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateEffectivityFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitEffectivityFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ChangeId"
+      ColumnType="VARCHAR2"
+      Expression="ChangeId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="UnitItemNumber"
+      ColumnType="VARCHAR2"
+      Expression="UnitItemNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewRefDesig"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="NewRefDesig"
+      ColumnType="VARCHAR2"
+      Expression="NewRefDesig"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InverseQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="InverseQuantity"
+      ColumnType="VARCHAR2"
+      Expression="InverseQuantity"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasisType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="BasisType"
+      ColumnType="VARCHAR2"
+      Expression="BasisType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplySubinventory"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="SupplySubinventory"
+      ColumnType="VARCHAR2"
+      Expression="SupplySubinventory"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocatorName"
+      IsPersistent="false"
+      Precision="204"
+      Type="java.lang.String"
+      AliasName="LocatorName"
+      ColumnType="VARCHAR2"
+      Expression="LocatorName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncludeInCostRollupDisplay"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="IncludeInCostRollupDisplay"
+      ColumnType="VARCHAR2"
+      Expression="IncludeInCostRollupDisplay"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplyTypeName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SupplyTypeName"
+      ColumnType="VARCHAR2"
+      Expression="SupplyTypeName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

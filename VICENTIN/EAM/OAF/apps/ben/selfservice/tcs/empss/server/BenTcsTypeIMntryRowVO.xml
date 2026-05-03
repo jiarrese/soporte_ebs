@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BenTcsTypeIMntryRowVO.xml 120.3 2006/05/05 13:22 srangasa noship $-->
+
+<ViewObject
+   Name="BenTcsTypeIMntryRowVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.tcs.empss.server.BenTcsTypeIMntryRowVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.tcs.empss.server.BenTcsTypeIMntryRowVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+								           a.row_in_cat_id ,
+								           rw.cat_id cat_id1 ,
+								           rw.display_name ,
+								           rw.ordr_num ,
+								            nvl2( val1 ,decode(val1,0,val1*null, val1  ) ,0) val1 ,
+								            nvl2( val2 ,decode(val2,0,val2*null, val2  ) ,0) val2 ,
+								           0 subcatgryId,
+								           ' ' CatTypeCd ,
+								           decode( :1, 'Y' ,decode( a.estimated_flag ,'Y' , 'MY' ,a.estimated_flag ) , 'N')estimated_flag
+								       FROM
+								           (
+								           SELECT
+								               b.row_in_cat_id, b.item1, b.item2,item.uom,item2.uom uom2 , decode(item.estimated_flag, 'Y' ,item.estimated_flag, item2.estimated_flag) estimated_flag ,
+								               nvl2(b.item1 ,(
+								               SELECT  Sum(ROUND( nvl2(item.uom ,decode(item.uom, :2 ,num_value ,num_value*decode(item.rate,-1,0 ,item.rate) ) ,0) , :3)) val
+								               FROM ben_tcs_per_item_value val,
+								                   ben_tcs_per_item item
+								               WHERE item.stmt_id = :4
+								                   AND item.person_id =:5
+								                   AND item.assignment_id = :6
+								                   AND item.stmt_perd_id =:7
+								                   AND item.item_id =b.item1
+								                   AND item.per_item_id = val.per_item_id
+								                   AND val.num_value != 0
+								                    )
+								               ,
+								                null) val1,
+								                nvl2(b.item2 ,        (
+								                SELECT  Sum(ROUND( nvl2(item2.uom ,decode(item2.uom, :8 ,num_value ,num_value*decode(item2.rate,-1,0 ,item2.rate)) ,0) , :9)) val
+								               FROM ben_tcs_per_item_value val,
+								                   ben_tcs_per_item item
+								               WHERE item.stmt_id = :10
+								                   AND item.person_id =:11
+								                   AND item.assignment_id = :12
+								                   AND item.stmt_perd_id =:13
+								                   AND item.item_id =b.item2
+								                   AND item.per_item_id = val.per_item_id
+								                   AND val.num_value != 0
+								                    )
+								               ,
+								                null)  val2
+								       
+								           FROM
+								               (
+								               SELECT
+								                   row_in_cat_id,
+								                   Sum(Decode(col_num, 1, item, NULL)) item1,
+								                   Sum(Decode(col_num, 2, item, NULL)) item2
+								               FROM
+								                   (
+								                        SELECT
+								       	                    hrchy.item_id item,
+								       	                    hrchy.row_in_cat_id row_in_cat_id ,
+								       	                    cl.ordr_num col_num
+								       	                FROM ben_tcs_all_objects_in_cat obj,
+								       	                ben_tcs_cat_item_hrchy hrchy,
+								       	                    ben_tcs_col_in_cat cl
+								       	                WHERE obj.cat_id = :14
+								       	                    AND cl.cat_id = :15
+								       	                    AND hrchy.cat_id = :16
+								       	                    AND hrchy.stmt_id = :17
+								       	                    AND hrchy.stmt_perd_id = :18
+								       	                    AND hrchy.lvl_num = 1
+								       	                    AND obj.all_objects_in_cat_id =  hrchy.all_objects_in_cat_id
+								       	                    AND cl.col_in_cat_id = obj.col_in_cat_id
+								                       AND cl.ordr_num IN (1,2)
+								                   )
+								               GROUP BY row_in_cat_id
+								               )
+								               b,
+								               (
+								               SELECT
+								                   item.uom ,
+								                   item.item_id  , nvl2( item.uom ,hr_currency_pkg.get_rate_sql ( item.uom , :19 ,to_date(:20), 'Corporate' ) ,0 )rate ,it.estimated_flag
+								                  FROM ben_tcs_per_item item  ,ben_tcs_item it
+								                  WHERE item.person_id= :21
+								                   AND item.assignment_id = :22
+								                   AND item.stmt_perd_id = :23
+								                   AND it.item_id = item.item_id
+								        							       
+								               
+								       
+								               )
+								               item ,
+								               (
+								                SELECT
+								                  item.uom ,
+								                   item.item_id  , nvl2( item.uom ,hr_currency_pkg.get_rate_sql ( item.uom , :24 ,to_date(:25), 'Corporate' ) ,0 )rate,it.estimated_flag
+								               FROM ben_tcs_per_item item ,ben_tcs_item it
+								               WHERE item.person_id= :26
+								                   AND item.assignment_id =:27
+								                   AND item.stmt_perd_id = :28
+								                    AND it.item_id = item.item_id  
+								               )
+								               item2
+								           WHERE item.item_id(+) = item1
+								       
+								       AND item2.item_id(+) = item2
+								       
+								       )
+								       
+								       a ,
+								       
+								       ben_tcs_row_in_cat rw
+								       
+								       WHERE rw.row_in_cat_id = a.row_in_cat_id
+								       
+								       AND rw.cat_id =:29
+								       
+								       AND ( a.val1 is not null   OR a.val2 is not  null )
+								       
+								       union
+								        
+								             SELECT 
+								           a.row_in_cat_id , 
+								           rw.cat_id cat_id1 , 
+								           rw.display_name , 
+								           rw.ordr_num , 
+								            a.val1, 
+								          a.val2 , 
+								           obj.subcat_id subcatgryId ,  
+								           cat.cat_type_cd CatTypeCd ,decode( :30, 'Y',decode( a.estimated_flag ,'Y' , 'MY' ,a.estimated_flag ) ,'N')estimated_flag
+								       FROM  (SELECT 
+								                row_in_cat_id ,   decode ( min(val1)*1, 0,sum(val1)*null , sum(nvl(val1 ,0))) val1  , 
+								                    decode ( min(val2)*1, 0,sum(val2)*null , sum(nvl(val2 ,0))) val2  ,decode(sum(estimated_flag),0 ,'N','Y') estimated_flag
+								             FROM 
+								              ( SELECT 
+								                   b.row_in_cat_id, item.uom   ,item2.uom uom2,  decode(item.estimated_flag, 'Y' ,1,decode(item2.estimated_flag,'Y',1,0) ) estimated_flag ,
+								                   nvl2(b.item1 ,
+								                   (SELECT 
+								                         DECODE( sum ( num_value) ,0 ,null ,Sum(ROUND( nvl2(item.uom ,decode(item.uom, :31 ,num_value ,num_value*decode(item.rate,-1,0 ,item.rate)) ,0) , :32)) )val
+								                   FROM ben_tcs_per_item_value val, 
+								                       ben_tcs_per_item item 
+								                   WHERE item.stmt_id = :33
+								                       AND item.person_id = :34
+								                       AND item.assignment_id =:35
+								                       AND item.stmt_perd_id = :36
+								                       AND item.item_id = b.item1 
+								                       AND item.per_item_id = val.per_item_id 
+								                       AND val.num_value != 0
+								                       )
+								                   ,null) 
+								                   
+								                   val1, 
+								                   nvl2( b.item2 , 
+								                   (
+								                   SELECT 
+								                         DECODE( sum ( num_value) ,0 ,null ,Sum(ROUND( nvl2(item2.uom ,decode(item2.uom, :37 ,num_value ,num_value*decode(item2.rate,-1,0 ,item2.rate) ) ,0) , :38))) val 
+								                   FROM ben_tcs_per_item_value val, 
+								                       ben_tcs_per_item item 
+								                   WHERE item.stmt_id = :39
+								                       AND item.person_id =:40
+								                       AND item.assignment_id = :41
+								                       AND item.stmt_perd_id = :42
+								                       AND item.item_id = b.item2 
+								                       AND item.per_item_id = val.per_item_id 
+								                       AND val.num_value != 0
+								                       
+								                   ) ,null
+								                  ) val2 
+								               FROM 
+								                   (  SELECT 
+								                       row_cat_num row_in_cat_id, 
+								                       subcat_id, 
+								                       decode ( hrchy.cntr_cd , 'ER' , hrchy.item_id , null ) item1 , 
+								                       decode ( hrchy.cntr_cd , 'EE' , hrchy.item_id , null ) item2 
+								                   FROM 
+								                       (
+								                         SELECT 
+								       		                    rw.row_in_cat_id  row_cat_num , 
+								       		                    rw.display_name , 
+								       		                    rw.cat_id cat_id1 , 
+								       		                    cat_hrchy.sub_cat_id subcat_id
+								       		                FROM 
+								       		                ben_tcs_cat_subcat_hrchy  cat_hrchy,
+								       		                    ben_tcs_row_in_cat rw 
+								       		                WHERE  rw.cat_id = :43
+								       		                    AND cat_hrchy.cat_id = :44
+								       		                    AND cat_hrchy.stmt_id = :45
+								       		                    AND cat_hrchy.stmt_perd_id = :46
+								       		                    AND cat_hrchy.lvl_num = 1
+								                           AND rw.row_in_cat_id =  cat_hrchy.row_in_cat_id
+								                       ) 
+								                       , 
+								                       ben_tcs_cat_item_hrchy hrchy 
+								                   WHERE hrchy.cat_id = subcat_id 
+								                       AND hrchy.stmt_id = :47
+								                       AND hrchy.stmt_perd_id = :48
+								                       AND hrchy.cntr_cd IN ('ER','EE')
+								                       ) 
+								                            b, 
+								                   (
+								                      SELECT
+								                   item.uom ,
+								                   item.item_id  ,  nvl2( item.uom ,hr_currency_pkg.get_rate_sql ( item.uom , :49 ,to_date(:50), 'Corporate' ) ,0 ) rate,it.estimated_flag
+								                  FROM ben_tcs_per_item item ,ben_tcs_item it
+								                  WHERE item.person_id= :51
+								                   AND item.assignment_id = :52
+								                   AND item.stmt_perd_id = :53
+								                    AND it.item_id = item.item_id 
+								       
+								               )
+								               item ,
+								               (
+								                    SELECT
+								                 item.uom ,
+								                   item.item_id  , nvl2( item.uom ,hr_currency_pkg.get_rate_sql ( item.uom , :54 ,to_date(:55), 'Corporate' ) ,0 ) rate,it.estimated_flag
+								               FROM ben_tcs_per_item item ,ben_tcs_item it
+								               WHERE item.person_id= :56
+								                   AND item.assignment_id =:57
+								                   AND item.stmt_perd_id = :58
+								                   AND it.item_id = item.item_id  
+								               )
+								               item2
+								               WHERE item.item_id(+) = item1
+								       
+								       AND item2.item_id(+) = item2
+								       ) 
+								       where val1 is not null or val2 is not null 
+								       group by row_in_cat_id
+								       )
+								       
+								       a ,
+								       
+								       ben_tcs_row_in_cat rw ,
+								       
+								       ben_tcs_cat cat ,
+								       
+								       ben_tcs_all_objects_in_cat obj
+								       
+								       WHERE rw.row_in_cat_id = a.row_in_cat_id
+								       
+								       AND rw.cat_id = :59
+								       
+								       AND cat.cat_id = obj.subcat_id
+								       
+								       AND obj. row_in_cat_id = rw.row_in_cat_id
+								       
+								       AND obj.cat_id = :60
+								       union
+								       SELECT 
+								       
+								           rw.row_in_cat_id , 
+								           rw.cat_id cat_id1 , 
+								           rw.display_name , 
+								       
+								           rw.ordr_num , 
+								       
+								           nvl(value1.total,0) val1, 
+								           0 val2 , 
+								       
+								           hrchy.sub_cat_id subcatgryId , 
+								       
+								           cat.cat_type_cd CatTypeCd ,
+								                'N'  estimated_flag
+								       
+								       FROM ben_tcs_row_in_cat rw , 
+								       
+								           ben_tcs_cat cat , 
+								       
+								           ( 
+								       
+								           SELECT 
+								       
+								               SUM( Current_Shares_Outstanding) total , 
+								       
+								               1 DUMMY 
+								       
+								           FROM ben_cwb_stock_optn_dtls 
+								       
+								           WHERE NVL(person_id,:61) = :62
+								       
+								               AND business_group_id = :63
+								       
+								               AND employee_number = :64
+								       
+								               AND grant_date BETWEEN :65 AND :66
+								       
+								           ) 
+								       
+								           value1, 
+								       
+								           ben_tcs_cat_subcat_hrchy hrchy 
+								       
+								       WHERE rw.cat_id = :67 
+								       
+								           AND hrchy.cat_id = :68 
+								       
+								           AND hrchy.stmt_id = :69 
+								       
+								           AND hrchy.stmt_perd_id = :70
+								       
+								           AND hrchy.lvl_num = 1 
+								       
+								           AND rw.row_in_cat_id = hrchy.row_in_cat_id 
+								       
+								           AND cat.cat_id = hrchy.sub_cat_id 
+								       
+								           AND cat.cat_type_cd ='STKOPTEXT' 
+								       
+								           AND value1.total is not null 
+								       
+								           AND value1.dummy = hrchy.lvl_num 
+								       
+ORDER BY ordr_num
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RowInCatId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ROW_IN_CAT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ROW_IN_CAT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CatId1"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CAT_ID1"
+      ColumnType="VARCHAR2"
+      Expression="CAT_ID1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DISPLAY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrdrNum"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDR_NUM"
+      ColumnType="VARCHAR2"
+      Expression="ORDR_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Val1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VAL1"
+      ColumnType="VARCHAR2"
+      Expression="VAL1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Val2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VAL2"
+      ColumnType="VARCHAR2"
+      Expression="VAL2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubcatgryId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUBCATGRYID"
+      ColumnType="VARCHAR2"
+      Expression="SUBCATGRYID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CatTypeCd"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CATTYPECD"
+      ColumnType="VARCHAR2"
+      Expression="CATTYPECD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ESTIMATED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ESTIMATED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

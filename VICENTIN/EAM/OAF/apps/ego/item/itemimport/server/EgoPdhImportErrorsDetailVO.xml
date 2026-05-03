@@ -1,0 +1,314 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoPdhImportErrorsDetailVO.xml 120.5 2007/08/21 14:56:38 dsakalle ship $ -->
+
+<ViewObject
+   Name="EgoPdhImportErrorsDetailVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ego.item.itemimport.server.EgoPdhImportErrorsDetailVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+      MIE.ROWID ROWKEY
+    , ENT_LOOKUP.MEANING ENTITY
+    , TYPE_LOOKUP.MEANING MESSAGE_TYPE
+    , MIE.TRANSACTION_ID
+    , MIE.ERROR_MESSAGE MESSAGE_TEXT
+    , MIE.CREATION_DATE MESSAGE_DATE
+    , MIE.MESSAGE_NAME MESSAGE_NAME
+    , TO_NUMBER(:1) AS BATCH_ID
+    , TO_NUMBER(:2) AS MASTER_ORG_ID
+    , TO_NUMBER(:3) AS REQUEST_ID
+    , :4 AS ITEM_NUMBER
+    , TO_NUMBER(:5) AS INTERFACE_TABLE_UNIQUE_ID
+FROM
+      MTL_INTERFACE_ERRORS MIE
+    , FND_LOOKUPS ENT_LOOKUP
+    , FND_LOOKUPS TYPE_LOOKUP
+
+WHERE 1 = 1 
+    AND MIE.REQUEST_ID = TO_NUMBER(:6 )
+    AND ENT_LOOKUP.LOOKUP_CODE(+)     = decode( MIE.TABLE_NAME 
+                                           , 'MTL_SYSTEM_ITEMS_INTERFACE' ,    'ITEM' 
+                                           , 'MTL_ITEM_REVISIONS_INTERFACE' ,  'REVISION' 
+                                           , 'MTL_ITEM_CATEGORIES_INTERFACE' , 'CAT_ASGN' 
+                                           , 'EGO_AML_INTF' ,                  'AML' 
+                                           , 'EGO_ITEM_PEOPLE_INTF' ,          'PEOPLE' 
+                                           , 'EGO_ITM_USR_ATTR_INTRFC' ,       'USER_ATTR' 
+                                           , NULL 
+                                           )
+    AND ENT_LOOKUP.LOOKUP_TYPE(+)   = 'EGO_IMPORT_ERROR_ENTITIES'
+    AND NVL( MIE.MESSAGE_TYPE, 'E' )= TYPE_LOOKUP.LOOKUP_CODE(+)
+    AND TYPE_LOOKUP.LOOKUP_TYPE(+)  = 'EGO_IMPORT_ERROR_MESSAGE_TYPE'
+    AND
+    (
+          MIE.TRANSACTION_ID
+    )
+      IN
+    ( SELECT
+          A.TRANSACTION_ID
+        
+    FROM
+        ( 
+               SELECT
+                 MSII.TRANSACTION_ID
+               , MSII.ORGANIZATION_ID
+               FROM
+                  MTL_SYSTEM_ITEMS_INTERFACE MSII
+               WHERE MSII.PROCESS_FLAG IN ( 3, 7 )
+                  AND MSII.SET_PROCESS_ID = TO_NUMBER(:7)
+                  AND MSII.REQUEST_ID  = TO_NUMBER(:8)
+                  AND ( MSII.ITEM_NUMBER = :9
+                        OR
+                        MSII.INTERFACE_TABLE_UNIQUE_ID = TO_NUMBER(:10)
+                      )
+                  AND( MSII.SOURCE_SYSTEM_ID IS NULL 
+                       OR 
+                       MSII.SOURCE_SYSTEM_ID = 7 
+                     )
+        UNION ALL
+
+              SELECT
+                    MIRI.TRANSACTION_ID
+                  , MIRI.ORGANIZATION_ID
+              FROM
+                    MTL_ITEM_REVISIONS_INTERFACE MIRI
+              WHERE   MIRI.PROCESS_FLAG IN ( 3, 7 )
+                  AND MIRI.SET_PROCESS_ID = TO_NUMBER(:11)
+                  AND MIRI.REQUEST_ID  = TO_NUMBER(:12)
+                  AND MIRI.ITEM_NUMBER = :13
+                  AND( MIRI.SOURCE_SYSTEM_ID IS NULL 
+                       OR 
+                       MIRI.SOURCE_SYSTEM_ID = 7 
+                     )
+        UNION ALL
+
+              SELECT
+                   EIPI.TRANSACTION_ID
+                 , EIPI.ORGANIZATION_ID
+              FROM
+                    EGO_ITEM_PEOPLE_INTF EIPI
+              WHERE EIPI.PROCESS_STATUS IN ( 3, 4 )
+                 AND EIPI.DATA_SET_ID = TO_NUMBER(:14)
+                 AND EIPI.REQUEST_ID  = TO_NUMBER(:15)
+                 AND EIPI.ITEM_NUMBER = :16
+                 AND( EIPI.SOURCE_SYSTEM_ID IS NULL 
+                      OR 
+                      EIPI.SOURCE_SYSTEM_ID = 7 
+                    )
+        UNION ALL
+
+              SELECT
+                    MICI.TRANSACTION_ID
+                  , MICI.ORGANIZATION_ID           
+              FROM
+                    MTL_ITEM_CATEGORIES_INTERFACE MICI
+              WHERE
+                    MICI.PROCESS_FLAG IN ( 3, 7 )
+                 AND MICI.SET_PROCESS_ID = TO_NUMBER(:17)
+                 AND MICI.REQUEST_ID     = TO_NUMBER(:18)
+                 AND MICI.ITEM_NUMBER  = :19
+                 AND( MICI.SOURCE_SYSTEM_ID IS NULL 
+                      OR 
+                      MICI.SOURCE_SYSTEM_ID = 7 
+                    )
+        UNION ALL
+
+              SELECT
+                    EAI.TRANSACTION_ID
+                  , EAI.ORGANIZATION_ID
+              FROM
+                    EGO_AML_INTF EAI
+              WHERE
+                    EAI.PROCESS_FLAG IN ( 3, 7 )
+                 AND EAI.DATA_SET_ID = TO_NUMBER(:20)
+                 AND EAI.REQUEST_ID  = TO_NUMBER(:21)
+                 AND EAI.ITEM_NUMBER = :22 
+                 AND( EAI.SOURCE_SYSTEM_ID IS NULL 
+                      OR 
+                      EAI.SOURCE_SYSTEM_ID = 7 
+                    )
+        UNION ALL
+
+              SELECT
+                    EIUAI.TRANSACTION_ID
+                  , EIUAI.ORGANIZATION_ID
+              FROM
+                    EGO_ITM_USR_ATTR_INTRFC EIUAI
+              WHERE
+                    EIUAI.PROCESS_STATUS IN ( 3, 4 )
+                  AND EIUAI.DATA_SET_ID = TO_NUMBER(:23)
+                  AND EIUAI.REQUEST_ID  = TO_NUMBER(:24)
+                  AND EIUAI.ITEM_NUMBER = :25
+                  AND( EIUAI.SOURCE_SYSTEM_ID IS NULL 
+                      OR 
+                      EIUAI.SOURCE_SYSTEM_ID = 7 
+                    )
+        UNION ALL
+              SELECT
+                    EIAI.TRANSACTION_ID
+                  , EIAI.ORGANIZATION_ID
+              FROM
+                    EGO_ITEM_ASSOCIATIONS_INTF EIAI
+              WHERE
+                    EIAI.PROCESS_FLAG IN ( 3, 7 )
+                  AND EIAI.BATCH_ID = TO_NUMBER(:26)
+                  AND EIAI.REQUEST_ID  = TO_NUMBER(:27)
+                  AND EIAI.ITEM_NUMBER = :28
+                  AND( EIAI.SOURCE_SYSTEM_ID IS NULL 
+                      OR 
+                      EIAI.SOURCE_SYSTEM_ID = 7 
+                    )
+        ) A ,
+    MTL_PARAMETERS parm 
+    WHERE 1 = 1 
+        AND a.ORGANIZATION_ID = parm.ORGANIZATION_ID 
+        AND parm.MASTER_ORGANIZATION_ID = TO_NUMBER(:29)
+    )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RowKey"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.RowID"
+      ColumnType="ROWID"
+      AliasName="ROWKEY"
+      Expression="ROWKEY"
+      SQLType="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Entity"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENTITY"
+      Expression="ENTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE_TYPE"
+      Expression="MESSAGE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageText"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE_TEXT"
+      Expression="MESSAGE_TEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="2000"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE_DATE"
+      Expression="MESSAGE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE_NAME"
+      Expression="MESSAGE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCH_ID"
+      Expression="BATCH_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MasterOrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MASTER_ORG_ID"
+      Expression="MASTER_ORG_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REQUEST_ID"
+      Expression="REQUEST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNumber"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_NUMBER"
+      Expression="ITEM_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceTableUniqueId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INTERFACE_TABLE_UNIQUE_ID"
+      Expression="INTERFACE_TABLE_UNIQUE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RowKey" />
+   </AttrArray>
+</ViewObject>

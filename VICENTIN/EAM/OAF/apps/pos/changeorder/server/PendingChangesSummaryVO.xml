@@ -1,0 +1,832 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PendingChangesSummaryVO.xml 120.5 2006/08/07 02:13:53 shgao noship $ -->
+
+<ViewObject
+   Name="PendingChangesSummaryVO"
+   OrderBy="Request_Date desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.changeorder.server.PendingChangesSummaryVORowImpl"
+   ComponentClass="oracle.apps.pos.changeorder.server.PendingChangesSummaryVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  distinct 
+  'PO' PO_RELEASE_FLAG, 
+  POH.APPROVED_DATE Order_Date, 
+  POH.COMMENTS, 
+  POH.REVISION_NUM, 
+  POH.PO_HEADER_ID, 
+  POH.AGENT_ID, 
+  POH.SHIP_TO_LOCATION_ID, 
+  POH.VENDOR_ID, 
+  POH.VENDOR_SITE_ID, 
+  POH.CURRENCY_CODE, 
+  POH.TYPE_LOOKUP_CODE, 
+  POH.CREATED_BY, 
+  POH.CREATION_DATE, 
+  POH.SEGMENT1 PO_NUM, 
+  POS_GET.GET_PERSON_NAME_CACHE(POH.AGENT_ID) AGENT_NAME, 
+  V.VENDOR_NAME, 
+  VS.VENDOR_SITE_CODE, 
+  DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET',DECODE(POH.GLOBAL_AGREEMENT_FLAG,'Y',
+       FND_MESSAGE.GET_STRING('POS','POS_POTYPE_GBLA'),
+      FND_MESSAGE.GET_STRING('POS','POS_POTYPE_BLKT')), 'CONTRACT',fnd_message.get_string('POS','POS_POTYPE_CNTR'),'STANDARD', 
+      fnd_message.get_string('POS','POS_POTYPE_STD'),'PLANNED',
+      fnd_message.get_string('POS','POS_POTYPE_PLND')) TYPE_NAME , 
+  HRL.LOCATION_CODE SHIP_TO_LOCATION, 
+  TO_NUMBER(NULL) RELEASE_NUM, 
+  NULL RELEASE_TYPE, 
+  TO_NUMBER(NULL) PO_RELEASE_ID, 
+  DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET', TO_CHAR(POH.BLANKET_TOTAL_AMOUNT, 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)), 'CONTRACT', 
+         TO_CHAR(POH.BLANKET_TOTAL_AMOUNT, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)),
+         TO_CHAR(POS_TOTALS_PO_SV.GET_PO_TOTAL(POH.PO_HEADER_ID), 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30))) AMOUNT, 
+  POH.ORG_ID, 
+  HOU.NAME ORG_NAME,
+  trunc(PCR.Creation_Date) Request_Date, 
+  PCR.Created_By Requested_By,
+  DECODE(PCR.Initiator, 'SUPPLIER', ((select (hp.person_first_name || ' ' || hp.person_last_name) 
+          from hz_parties hp, fnd_user fu 
+          where hp.party_id = fu.customer_id
+          and fu.user_id = pcr.created_by)||' ('||(select vendor_name from po_vendors 
+                                                   where vendor_id = POH.vendor_id)||')'), 
+                        'REQUESTER', (select min(full_name) from per_all_people_f 
+                                      where person_id = (select employee_id from fnd_user 
+                                                         where user_id = PCR.Created_By)), '') Requested_By_Person, 
+  PCR.Request_Status, 
+  PCR.Initiator, 
+  DECODE (PCR.Initiator, 'SUPPLIER', fnd_message.get_string('POS', 'POS_SUPPLIER_CHANGE_REQUEST'),  
+           'REQUESTER', fnd_message.get_string('POS', 'POS_REQUESTER_CHANGE_REQUEST')) Status, 
+  PCR.CHANGE_REQUEST_GROUP_ID, 
+  'SELECT', 
+  PCR.Request_Expiration_Date   ,
+decode(PCR.REQUEST_STATUS,'PENDING',decode(PCR.INITIATOR,'SUPPLIER',decode(PCR.ACTION_TYPE,'CANCELLATION',decode(PCR.REQUEST_LEVEL,'HEADER','Y','N'),'N'),'N'),'N') CANCEL_HEADER,
+  'CHANGE' CHANGE_TYPE
+FROM 
+  PO_VENDOR_SITES_ALL VS, PO_VENDORS V, HR_LOCATIONS_ALL HRL, 
+  PO_HEADERS_ALL POH, HR_ALL_ORGANIZATION_UNITS_TL HOU, 
+  PO_CHANGE_REQUESTS PCR 
+WHERE 
+  POH.TYPE_LOOKUP_CODE IN ('BLANKET','CONTRACT','PLANNED','STANDARD') AND 
+  POH.VENDOR_ID = V.VENDOR_ID AND 
+  VS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND 
+  POH.APPROVED_FLAG = 'Y' AND 
+  HRL.LOCATION_ID (+) = POH.SHIP_TO_LOCATION_ID AND 
+  HOU.ORGANIZATION_ID (+)= POH.ORG_ID AND 
+  HOU.LANGUAGE (+)= USERENV('LANG') AND
+  POH.PO_HEADER_ID = PCR.DOCUMENT_HEADER_ID and
+  PCR.REQUEST_STATUS = 'PENDING' and 
+  PCR.request_level in ('HEADER', 'LINE', 'SHIPMENT') and 
+  PCR.DOCUMENT_TYPE in ('PO','RELEASE') and 
+  PCR.po_release_id is null and 
+  PCR.change_request_group_id in (select min(change_request_group_id) from po_change_requests
+         where request_status = 'PENDING' and document_header_id = POH.PO_HEADER_ID) 
+UNION ALL 
+SELECT distinct 
+ 'RELEASE' PO_RELEASE_FLAG, 
+  POR.APPROVED_DATE Order_Date, 
+  POH.COMMENTS, 
+  POR.REVISION_NUM, 
+  POR.PO_HEADER_ID, 
+  POR.AGENT_ID, 
+  POH.SHIP_TO_LOCATION_ID, 
+  POH.VENDOR_ID, 
+  POH.VENDOR_SITE_ID, 
+  POH.CURRENCY_CODE, 
+  POH.TYPE_LOOKUP_CODE, 
+  POR.CREATED_BY, 
+  POR.RELEASE_DATE, 
+  (POH.SEGMENT1 || '-' || POR.RELEASE_NUM) PO_NUM, 
+  POS_GET.GET_PERSON_NAME_CACHE(POR.AGENT_ID) AGENT_NAME, 
+  V.VENDOR_NAME, 
+  VS.VENDOR_SITE_CODE, 
+  DECODE(POR.RELEASE_TYPE, 'BLANKET', fnd_message.get_string('POS','POS_POTYPE_BLKTR'), 
+        'SCHEDULED',fnd_message.get_string('POS','POS_POTYPE_PLNDR')) TYPE_NAME , 
+  HRL.LOCATION_CODE SHIP_TO_LOCATION, 
+  POR.RELEASE_NUM, 
+  POR.RELEASE_TYPE, 
+  POR.PO_RELEASE_ID, 
+  TO_CHAR(POS_TOTALS_PO_SV.GET_RELEASE_TOTAL(POR.PO_RELEASE_ID), 
+     FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE,30)) AMOUNT, 
+  POR.ORG_ID, 
+  HOU.NAME ORG_NAME, 
+  trunc(PCR.Creation_Date) Request_Date, 
+  PCR.Created_By Requested_By,
+  DECODE(PCR.Initiator, 'SUPPLIER', ((select (hp.person_first_name || ' ' || hp.person_last_name) 
+           from hz_parties hp, fnd_user fu 
+           where hp.party_id = fu.customer_id
+           and fu.user_id = pcr.created_by)||' ('||(select vendor_name from po_vendors 
+                                                    where vendor_id = POH.vendor_id)||')'), 
+                        'REQUESTER', (select min(full_name) from per_all_people_f 
+                                      where person_id = (select employee_id from fnd_user 
+                                                         where user_id = PCR.Created_By)), '') Requested_By_Person, 
+  PCR.Request_Status, 
+  PCR.Initiator, 
+  DECODE (PCR.Initiator, 'SUPPLIER', fnd_message.get_string('POS', 'POS_SUPPLIER_CHANGE_REQUEST'),  
+           'REQUESTER', fnd_message.get_string('POS', 'POS_REQUESTER_CHANGE_REQUEST')) Status, 
+  PCR.CHANGE_REQUEST_GROUP_ID, 
+  'SELECT', 
+  PCR.Request_Expiration_Date   ,
+decode(PCR.REQUEST_STATUS,'PENDING',decode(PCR.INITIATOR,'SUPPLIER',decode(PCR.ACTION_TYPE,'CANCELLATION',decode(PCR.REQUEST_LEVEL,'HEADER','Y','N'),'N'),'N'),'N') CANCEL_HEADER,
+  'CHANGE' CHANGE_TYPE
+FROM 
+  PO_VENDOR_SITES_ALL VS, PO_VENDORS V, PO_RELEASES_ALL POR, 
+  HR_LOCATIONS_ALL HRL, PO_HEADERS_ALL POH, HR_ALL_ORGANIZATION_UNITS_TL HOU, 
+  PO_CHANGE_REQUESTS PCR 
+WHERE 
+  POH.PO_HEADER_ID = POR.PO_HEADER_ID AND 
+  POH.VENDOR_ID = V.VENDOR_ID AND 
+  VS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND 
+  POH.TYPE_LOOKUP_CODE IN ( 'BLANKET','PLANNED') AND 
+  POR.APPROVED_FLAG = 'Y' AND 
+  HRL.LOCATION_ID (+) = POH.SHIP_TO_LOCATION_ID AND 
+  HOU.ORGANIZATION_ID (+)= POH.ORG_ID AND
+  HOU.LANGUAGE (+)= USERENV('LANG') and
+  POH.PO_HEADER_ID = PCR.DOCUMENT_HEADER_ID and
+  PCR.REQUEST_STATUS = 'PENDING' and 
+  PCR.request_level in ('HEADER', 'LINE', 'SHIPMENT') and 
+  PCR.DOCUMENT_TYPE in ('PO','RELEASE') and
+  PCR.change_request_group_id in (select min(change_request_group_id) from po_change_requests
+         where request_status = 'PENDING' and document_header_id = POR.PO_HEADER_ID 
+         and po_release_id = POR.PO_RELEASE_ID)
+UNION ALL 
+SELECT  distinct 
+  'PO' PO_RELEASE_FLAG, 
+  POH.APPROVED_DATE Order_Date, 
+  POH.COMMENTS, 
+  POH.REVISION_NUM, 
+  POH.PO_HEADER_ID, 
+  POH.AGENT_ID, 
+  POH.SHIP_TO_LOCATION_ID, 
+  POH.VENDOR_ID, 
+  POH.VENDOR_SITE_ID, 
+  POH.CURRENCY_CODE, 
+  POH.TYPE_LOOKUP_CODE, 
+  POH.CREATED_BY, 
+  POH.CREATION_DATE, 
+  POH.SEGMENT1 PO_NUM, 
+  POS_GET.GET_PERSON_NAME_CACHE(POH.AGENT_ID) AGENT_NAME, 
+  V.VENDOR_NAME, 
+  VS.VENDOR_SITE_CODE, 
+  DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET',DECODE(POH.GLOBAL_AGREEMENT_FLAG,'Y',
+       FND_MESSAGE.GET_STRING('POS','POS_POTYPE_GBLA'),
+       FND_MESSAGE.GET_STRING('POS','POS_POTYPE_BLKT')),
+      'CONTRACT',fnd_message.get_string('POS','POS_POTYPE_CNTR'),'STANDARD', 
+      fnd_message.get_string('POS','POS_POTYPE_STD'),'PLANNED',
+      fnd_message.get_string('POS','POS_POTYPE_PLND')) TYPE_NAME , 
+  HRL.LOCATION_CODE SHIP_TO_LOCATION, 
+  TO_NUMBER(NULL) RELEASE_NUM, 
+  NULL RELEASE_TYPE, 
+  TO_NUMBER(NULL) PO_RELEASE_ID, 
+  DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET', TO_CHAR(POH.BLANKET_TOTAL_AMOUNT, 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)), 'CONTRACT', 
+         TO_CHAR(POH.BLANKET_TOTAL_AMOUNT, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)),
+         TO_CHAR(POS_TOTALS_PO_SV.GET_PO_TOTAL(POH.PO_HEADER_ID), 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30))) AMOUNT, 
+  POH.ORG_ID, 
+  HOU.NAME ORG_NAME,
+  trunc(POA.Creation_Date) Request_Date, 
+  null Requested_By,
+  V.Vendor_Name Requested_By_Person, 
+  null Request_Status, 
+  null Initiator, 
+  fnd_message.get_string('POS', 'POS_REJECTED_ORDER_NEW') Status, 
+  to_number(null) CHANGE_REQUEST_GROUP_ID, 
+  'SELECT', 
+  to_date(null) Request_Expiration_Date,
+  'N' CANCEL_HEADER,
+  'REJECT' CHANGE_TYPE
+FROM 
+  PO_VENDOR_SITES_ALL VS, PO_VENDORS V, HR_LOCATIONS_ALL HRL, 
+  PO_HEADERS_ALL POH, HR_ALL_ORGANIZATION_UNITS_TL HOU, 
+  PO_ACCEPTANCES POA 
+WHERE 
+  POH.TYPE_LOOKUP_CODE IN ('BLANKET','CONTRACT','PLANNED','STANDARD') AND 
+  POH.VENDOR_ID = V.VENDOR_ID AND 
+  VS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND 
+  POH.APPROVED_FLAG = 'Y' AND 
+  HRL.LOCATION_ID (+) = POH.SHIP_TO_LOCATION_ID AND 
+  HOU.ORGANIZATION_ID (+)= POH.ORG_ID AND 
+  HOU.LANGUAGE (+)= USERENV('LANG') AND
+  POH.PO_HEADER_ID = POA.PO_HEADER_ID and 
+  POA.ACCEPTED_FLAG = 'N' 
+  and (POA.revision_num in (select revision_num from po_headers_archive_all 
+                            where po_header_id=POA.PO_HEADER_ID
+                            and latest_external_flag = 'Y'))
+UNION ALL 
+SELECT distinct 
+ 'RELEASE' PO_RELEASE_FLAG, 
+  POR.APPROVED_DATE Order_Date, 
+  POH.COMMENTS, 
+  POR.REVISION_NUM, 
+  POR.PO_HEADER_ID, 
+  POR.AGENT_ID, 
+  POH.SHIP_TO_LOCATION_ID, 
+  POH.VENDOR_ID, 
+  POH.VENDOR_SITE_ID, 
+  POH.CURRENCY_CODE, 
+  POH.TYPE_LOOKUP_CODE, 
+  POR.CREATED_BY, 
+  POR.RELEASE_DATE, 
+  (POH.SEGMENT1 || '-' || POR.RELEASE_NUM) PO_NUM, 
+  POS_GET.GET_PERSON_NAME_CACHE(POR.AGENT_ID) AGENT_NAME, 
+  V.VENDOR_NAME, 
+  VS.VENDOR_SITE_CODE, 
+  DECODE(POR.RELEASE_TYPE, 'BLANKET', fnd_message.get_string('POS','POS_POTYPE_BLKTR'), 
+        'SCHEDULED',fnd_message.get_string('POS','POS_POTYPE_PLNDR')) TYPE_NAME , 
+  HRL.LOCATION_CODE SHIP_TO_LOCATION, 
+  POR.RELEASE_NUM, 
+  POR.RELEASE_TYPE, 
+  POR.PO_RELEASE_ID, 
+  TO_CHAR(POS_TOTALS_PO_SV.GET_RELEASE_TOTAL(POR.PO_RELEASE_ID), 
+     FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE,30)) AMOUNT, 
+  POR.ORG_ID, 
+  HOU.NAME ORG_NAME, 
+  trunc(POA.Creation_Date) Request_Date, 
+  null Requested_By,
+  V.Vendor_Name Requested_By_Person, 
+  null Request_Status, 
+  null Initiator, 
+  fnd_message.get_string('POS', 'POS_REJECTED_ORDER_NEW') Status, 
+  to_number(null) CHANGE_REQUEST_GROUP_ID, 
+  'SELECT', 
+  to_date(null) Request_Expiration_Date,
+  'N' CANCEL_HEADER,
+  'REJECT' CHANGE_TYPE
+FROM 
+  PO_VENDOR_SITES_ALL VS, PO_VENDORS V, PO_RELEASES_ALL POR, 
+  HR_LOCATIONS_ALL HRL, PO_HEADERS_ALL POH, HR_ALL_ORGANIZATION_UNITS_TL HOU, 
+  PO_ACCEPTANCES POA 
+WHERE 
+  POH.PO_HEADER_ID = POR.PO_HEADER_ID AND 
+  POH.VENDOR_ID = V.VENDOR_ID AND 
+  VS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND 
+  POH.TYPE_LOOKUP_CODE IN ( 'BLANKET','PLANNED') AND 
+  POR.APPROVED_FLAG = 'Y' AND 
+  HRL.LOCATION_ID (+) = POH.SHIP_TO_LOCATION_ID AND 
+  HOU.ORGANIZATION_ID (+)= POH.ORG_ID AND
+  HOU.LANGUAGE (+)= USERENV('LANG') and
+  POR.PO_HEADER_ID = POA.PO_HEADER_ID and 
+  POR.PO_RELEASE_ID = POA.PO_RELEASE_ID and 
+  POA.ACCEPTED_FLAG = 'N'
+  and (POA.revision_num in (select revision_num from po_releases_archive_all 
+                            where po_release_id=POA.PO_RELEASE_ID
+                            and latest_external_flag = 'Y'))
+UNION ALL 
+SELECT distinct 
+  'PO' PO_RELEASE_FLAG, 
+  POH.APPROVED_DATE Order_Date, 
+  POH.COMMENTS, 
+  POH.REVISION_NUM, 
+  POH.PO_HEADER_ID, 
+  POH.AGENT_ID, 
+  POH.SHIP_TO_LOCATION_ID, 
+  POH.VENDOR_ID, 
+  POH.VENDOR_SITE_ID, 
+  POH.CURRENCY_CODE, 
+  POH.TYPE_LOOKUP_CODE, 
+  POH.CREATED_BY, 
+  POH.CREATION_DATE, 
+  POH.SEGMENT1 PO_NUM, 
+  POS_GET.GET_PERSON_NAME_CACHE(POH.AGENT_ID) AGENT_NAME, 
+  V.VENDOR_NAME, 
+  VS.VENDOR_SITE_CODE, 
+  FND_MESSAGE.GET_STRING('POS','POS_POTYPE_GBLA') TYPE_NAME, 
+  HRL.LOCATION_CODE SHIP_TO_LOCATION, 
+  TO_NUMBER(NULL) RELEASE_NUM, 
+  NULL RELEASE_TYPE, 
+  TO_NUMBER(NULL) PO_RELEASE_ID, 
+  TO_CHAR(POH.BLANKET_TOTAL_AMOUNT, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) AMOUNT, 
+  POH.ORG_ID, 
+  HOU.NAME ORG_NAME,
+  trunc(PDR.Creation_Date) Request_Date, 
+  PDR.OWNER_USER_ID Requested_By,
+  DECODE(PDR.OWNER_ROLE, 'SUPPLIER', ((select (hp.person_first_name || ' ' || hp.person_last_name) 
+          from hz_parties hp, fnd_user fu 
+          where hp.party_id = fu.customer_id
+          and fu.user_id = pdr.owner_user_id)||' ('||(select vendor_name from po_vendors                where vendor_id = POH.vendor_id)||')'), 
+'CAT_ADMIN', (select min(full_name) from per_all_people_f                                       where person_id = (select employee_id from fnd_user    where user_id = Pdr.owner_user_id)), '') Requested_By_Person, 
+  PDR.STATUS Request_Status, 
+  null Initiator,  
+  DECODE(PDR.OWNER_ROLE, 
+'SUPPLIER', FND_MESSAGE_CACHE.get_string('POS','POS_SUPPLIER_CHANGE_REQUEST'),
+'CAT_ADMIN', FND_MESSAGE_CACHE.get_string('POS', 'POS_CAT_CHANGE_PENDING')) Status, 
+  to_number(null) CHANGE_REQUEST_GROUP_ID, 
+  'SELECT', 
+  to_date(null) Request_Expiration_Date,
+  'N' CANCEL_HEADER,
+  'EDIT' CHANGE_TYPE
+FROM 
+  PO_VENDOR_SITES_ALL VS, 
+  PO_VENDORS V, 
+  HR_LOCATIONS_ALL HRL, 
+  PO_HEADERS_ALL POH, 
+  HR_ALL_ORGANIZATION_UNITS_TL HOU, 
+  PO_DRAFTS PDR
+WHERE 
+  POH.TYPE_LOOKUP_CODE = 'BLANKET' AND
+  POH.GLOBAL_AGREEMENT_FLAG = 'Y' AND
+  POH.VENDOR_ID = V.VENDOR_ID AND 
+  VS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND 
+  HRL.LOCATION_ID (+) = POH.SHIP_TO_LOCATION_ID AND 
+  HOU.ORGANIZATION_ID (+) = POH.ORG_ID AND 
+  HOU.LANGUAGE (+) = USERENV('LANG') AND
+  POH.PO_HEADER_ID = PDR.DOCUMENT_ID AND 
+  PDR.status = 'IN PROCESS' AND
+  PDR.OWNER_ROLE in ('SUPPLIER', 'CAT_ADMIN')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PoReleaseFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PO_RELEASE_FLAG"
+      Expression="PO_RELEASE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="ORDER_DATE"
+      Expression="ORDER_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REVISION_NUM"
+      Expression="REVISION_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_HEADER_ID"
+      Expression="PO_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AGENT_ID"
+      Expression="AGENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION_ID"
+      Expression="SHIP_TO_LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_ID"
+      Expression="VENDOR_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeLookupCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_LOOKUP_CODE"
+      Expression="TYPE_LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CREATED_BY"
+      Expression="CREATED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CREATION_DATE"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PO_NUM"
+      Expression="PO_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgentName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AGENT_NAME"
+      Expression="AGENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_NAME"
+      Expression="VENDOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_CODE"
+      Expression="VENDOR_SITE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_NAME"
+      Expression="TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleaseNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RELEASE_NUM"
+      Expression="RELEASE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleaseType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RELEASE_TYPE"
+      Expression="RELEASE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReleaseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_RELEASE_ID"
+      Expression="PO_RELEASE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_DATE"
+      Expression="REQUEST_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_BY"
+      Expression="REQUESTED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedByPerson"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_BY_PERSON"
+      Expression="REQUESTED_BY_PERSON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_STATUS"
+      Expression="REQUEST_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Initiator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INITIATOR"
+      Expression="INITIATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeRequestGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CHANGE_REQUEST_GROUP_ID"
+      Expression="CHANGE_REQUEST_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Select"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT"
+      Expression="SELECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestExpirationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_EXPIRATION_DATE"
+      Expression="REQUEST_EXPIRATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancelHeader"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCEL_HEADER"
+      Expression="CANCEL_HEADER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeType"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHANGE_TYPE"
+      Expression="CHANGE_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

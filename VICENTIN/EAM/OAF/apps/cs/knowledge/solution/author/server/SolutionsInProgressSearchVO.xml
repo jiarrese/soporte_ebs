@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SolutionsInProgressSearchVO.xml 120.2 2005/06/11 18:09:00 appldev  $ -->
+
+<ViewObject
+   Name="SolutionsInProgressSearchVO"
+   OrderBy="LAST_UPDATE_DATE desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cs.knowledge.solution.author.server.SolutionsInProgressSearchVORowImpl"
+   ComponentClass="oracle.apps.cs.knowledge.solution.author.server.SolutionsInProgressSearchVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+  SetB.SET_ID Solution_id,
+  SetB.SET_NUMBER Solution_Number,
+  SetTl.NAME Solution_Title,
+  SetTypeTl.NAME Solution_Type,
+  SetB.SET_TYPE_ID Solution_Type_id,
+  DECODE(SetB.STATUS,'NOT',FlowStatus.MEANING
+                          ,SolnStatus.MEANING) Solution_Status,
+  SetB.ORIGINAL_AUTHOR_DATE,
+  SetB.LAST_UPDATE_DATE
+,decode(SetB.locked_by, -1, ' ',
+                        null, ' ',
+                        ( select p.full_name full_name
+                          FROM FND_USER fu
+                              ,PER_ALL_PEOPLE_F p
+                          WHERE sysdate BETWEEN nvl(fu.start_date, sysdate-1)
+                                            AND nvl(fu.end_date, sysdate+1)
+                          AND fu.employee_id = p.person_id
+                          AND TRUNC(SYSDATE) BETWEEN p.EFFECTIVE_START_DATE
+                          AND p.EFFECTIVE_END_DATE
+                          AND fu.user_id = SetB.Locked_By
+                          union
+                          select hp.party_name full_name
+                          FROM hz_parties hp
+                              ,fnd_user fu
+                          where hp.party_type = 'PERSON'
+                          and sysdate between nvl(fu.start_date, sysdate-1)
+                                          AND nvl(fu.end_date, sysdate+1)
+                          and fu.customer_id = hp.party_id
+                          and fu.customer_id is not null
+                          and fu.employee_id is null
+                          AND fu.user_id = SetB.Locked_By
+                          union
+                          select hp.party_name full_name
+                          from hz_parties hp
+                              ,hz_relationships hr
+                              ,fnd_user fu
+                          where hr.party_id = fu.customer_id
+                          and hr.subject_id = hp.party_id
+                          and hr.relationship_code in ('EMPLOYEE_OF', 'CONTACT_OF')
+                          and hp.party_type = 'PERSON'
+                          and hr.subject_table_name = 'HZ_PARTIES'
+                          and hr.object_table_name = 'HZ_PARTIES'
+                          and sysdate between nvl(fu.start_date, sysdate-1)
+                                          AND nvl(fu.end_date, sysdate+1)
+                          and fu.customer_id is not null
+                          and fu.employee_id is null
+                          AND fu.user_id = SetB.Locked_By)) Checked_Out_By
+, SetB.Status
+,FlowStatus.STEP Flow_Step
+,SetB.locked_by
+,SetB.Flow_Details_id
+
+FROM CS_KB_SETS_B SetB,
+     CS_KB_SETS_TL SetTl,
+     CS_KB_VISIBILITIES_B Visibility,
+     CS_LOOKUPS SolnStatus,
+     CS_KB_SET_TYPES_TL SetTypeTl,
+  (SELECT FlowDetail.FLOW_DETAILS_ID, FlowDetail.STEP, Lookup.MEANING
+   FROM CS_KB_WF_FLOW_DETAILS FlowDetail,
+        CS_LOOKUPS Lookup
+   WHERE FlowDetail.STEP=Lookup.LOOKUP_CODE
+   AND Lookup.LOOKUP_TYPE = 'CS_KB_STATUS') FlowStatus
+WHERE SetB.SET_ID = SetTl.SET_ID
+AND SetTl.LANGUAGE = USERENV('LANG')
+AND SetB.STATUS IN ('SAV','NOT','REJ')
+AND SetB.LATEST_VERSION_FLAG = 'Y'
+AND SetB.Visibility_id = Visibility.Visibility_id
+AND Visibility.position >= :1
+
+AND EXISTS (Select 'x'
+            FROM CS_KB_SET_CATEGORIES SetCat,
+                 CS_KB_CAT_GROUP_DENORM CatGroupDenorm
+            WHERE SetCat.set_id = SetB.set_id
+            AND SetCat.category_id = CatGroupDenorm.child_category_id
+            AND CatGroupDenorm.category_group_id = :2
+            AND CatGroupDenorm.visibility_position >= :3
+            )
+
+AND SolnStatus.LOOKUP_TYPE ='CS_KB_INTERNAL_CODES'
+AND SetB.STATUS = SolnStatus.LOOKUP_CODE
+
+AND SetB.FLOW_DETAILS_ID = FlowStatus.FLOW_DETAILS_ID(+)
+
+AND SetB.SET_TYPE_ID = SetTypeTl.SET_TYPE_ID
+AND SetTypeTl.LANGUAGE = USERENV('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.11.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SolutionId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SOLUTION_ID"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SOLUTION_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionTitle"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="500"
+      Type="java.lang.String"
+      AliasName="SOLUTION_TITLE"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="500" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionType"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="SOLUTION_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionTypeId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SOLUTION_TYPE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SolutionStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SOLUTION_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="SOLUTION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalAuthorDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ORIGINAL_AUTHOR_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ORIGINAL_AUTHOR_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CheckedOutBy"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="CHECKED_OUT_BY"
+      ColumnType="VARCHAR2"
+      Expression="CHECKED_OUT_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowStep"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="FLOW_STEP"
+      ColumnType="VARCHAR2"
+      Expression="FLOW_STEP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockedBy"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOCKED_BY"
+      ColumnType="VARCHAR2"
+      Expression="LOCKED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlowDetailsId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FLOW_DETAILS_ID"
+      ColumnType="VARCHAR2"
+      Expression="FLOW_DETAILS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalAuthorDateClient"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ORIGINAL_AUTHOR_DATE_CLIENT"
+      ColumnType="DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDateClient"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE_CLIENT"
+      ColumnType="DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+</ViewObject>

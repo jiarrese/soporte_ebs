@@ -1,0 +1,687 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: WorkVO.xml 120.15.12010000.3 2009/02/13 12:38:42 smrsharm ship $ -->
+
+<ViewObject
+   Name="WorkVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.toolbelt.server.WorkVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    wo.rowid row_id,
+    wdj.rowid wo_row_id, 
+    wdj.wip_entity_id, 
+    we.wip_entity_name,
+    wdj.organization_id,
+    wdj.description work_description ,
+    wo.operation_seq_num,
+    wo.description op_description,
+    wo.first_unit_start_date, 
+    wor.completion_date first_unit_completion_date, 
+    wor.start_date AS last_unit_start_date, 
+    wo.last_unit_completion_date due_date, 
+    (SELECT cii.instance_number 
+       FROM csi_item_instances cii 
+       WHERE decode(wdj.maintenance_object_type,3, wdj.maintenance_object_id,NULL) = cii.instance_id(+) 
+       ) asset_number, 
+    DECODE(wdj.maintenance_object_type,2, to_number(null), wdj.maintenance_object_id) gen_object_id, 
+    msibkfv.concatenated_segments AS asset_group, 
+    NVL(wdj.rebuild_item_id, wdj.asset_group_id) AS asset_group_id, 
+    (SELECT meaning
+      FROM mfg_lookups
+     WHERE lookup_code(+)  = wdj.priority 
+       AND lookup_type(+)  = 'WIP_EAM_ACTIVITY_PRIORITY'
+       AND enabled_flag(+) = 'Y') priority, 
+    wo.long_description op_long_descpription, 
+    wdj.primary_item_id AS activity_id, 
+    (SELECT msibkfv2.concatenated_segments 
+       FROM mtl_system_items_b_kfv msibkfv2 
+      WHERE wdj.organization_id = msibkfv2.organization_id(+) 
+        AND wdj.primary_item_id = msibkfv2.inventory_item_id(+) 
+      ) AS activity, 
+    wor.resource_seq_num, 
+    wor.resource_id, 
+    bre.instance_id, 
+    bre.person_id person_id,
+    wo.department_id department_id, 
+    DECODE(wori.instance_id, NULL, NULL, 'Assigned')  AS status_assign, 
+    DECODE(wori.instance_id, NULL, 'Department', NULL)  AS status_department, 
+    'Y' AS complete_work, 
+    'Y' AS enter_time, 
+    TRUNC((wo.last_unit_completion_date - wo.FIRST_UNIT_START_DATE)*24,3) op_duration, 
+    NVL(wo.operation_completed,'N') operation_completed,
+    'N' AS select_flag, 
+    'Y' AS self_assign, 
+     (SELECT DECODE(ewod.pending_flag,'Y',ewsv.work_order_status||'-'||fnd_message.get_string('EAM','EAM_PENDING_TEXT'),ewsv.work_order_status)
+        FROM eam_work_order_details ewod,
+			 eam_wo_statuses_v ewsv
+       WHERE ewod.wip_entity_id = wdj.wip_entity_id
+         AND ewod.organization_id = wdj.organization_id
+		 AND ewod.user_defined_status_id = ewsv.status_id ) AS meaning,
+     (SELECT meaning 
+       FROM mfg_lookups mlu2 
+      WHERE msibkfv.inventory_item_id = nvl(wdj.asset_group_id,wdj.rebuild_item_id) 
+        AND msibkfv.eam_item_type = mlu2.lookup_code (+) 
+        AND mlu2.lookup_type (+) ='MTL_EAM_ASSET_TYPE' 
+        AND mlu2.enabled_flag(+)='Y') AS AssetType, 
+    (SELECT department_code
+       FROM bom_departments bd
+      WHERE wo.department_id = bd.department_id 
+        AND wo.organization_id = bd.organization_id) AS department_code,
+    wdj.maintenance_object_id, 
+    null AS Assign_Employee_Val, 
+    DECODE(br.resource_type, 2, DECODE(br.autocharge_type,3,'AssignEmpDisable','AssignEmpEnable'), 'AssignEmpDisable') AS Assign_Employee,
+    wdj.maintenance_object_type,
+    br.resource_code,
+    (SELECT full_name 
+       FROM per_all_people_f 
+      WHERE person_id = bre.person_id
+        AND effective_start_date <= sysdate
+        AND effective_end_date >= sysdate) person_name
+FROM wip_discrete_jobs wdj,
+     wip_entities we,
+     wip_operations wo,
+     wip_operation_resources wor,
+     wip_op_resource_instances wori,
+     bom_resource_employees bre,
+     mtl_system_items_b_kfv msibkfv,
+     bom_resources br,
+     mtl_parameters mp
+WHERE wdj.wip_entity_id = wo.wip_entity_id
+  AND wdj.organization_id = wo.organization_id
+  AND wdj.wip_entity_id = we.wip_entity_id
+  AND wdj.organization_id = we.organization_id
+  AND wor.organization_id = wdj.organization_id
+  AND wor.wip_entity_id = wdj.wip_entity_id
+  AND wor.operation_seq_num = wo.operation_seq_num
+  AND msibkfv.inventory_item_id = NVL(wdj.asset_group_id,wdj.rebuild_item_id)
+  AND msibkfv.organization_id = mp.organization_id
+  AND wdj.organization_id = mp.organization_id
+  AND br.organization_id = wor.organization_id
+  AND br.resource_id = wor.resource_id
+  AND wor.organization_id = wori.organization_id(+) 
+  AND wor.resource_seq_num = wori.resource_seq_num(+) 
+  AND wor.wip_entity_id = wori.wip_entity_id (+)
+  AND wor.operation_seq_num = wori.operation_seq_num (+)
+  AND wori.instance_id = bre.instance_id (+)
+  AND sysdate >= bre.effective_start_date (+) 
+  AND sysdate <= bre.effective_end_date (+)
+  AND wdj.maintenance_object_source <> 2 
+  AND wdj.status_type = 3
+  AND we.entity_type = 6
+  AND wdj.organization_id = :1
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RowId1"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.RowID"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_ID"
+      Expression="ROW_ID"
+      SQLType="ROWID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WoRowId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.RowID"
+      ColumnType="VARCHAR2"
+      AliasName="WO_ROW_ID"
+      Expression="WO_ROW_ID"
+      SQLType="ROWID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_ENTITY_ID"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_ENTITY_NAME"
+      Expression="WIP_ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORK_DESCRIPTION"
+      Expression="WORK_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationSeqNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATION_SEQ_NUM"
+      Expression="OPERATION_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OP_DESCRIPTION"
+      Expression="OP_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstUnitStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="FIRST_UNIT_START_DATE"
+      Expression="FIRST_UNIT_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstUnitCompletionDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="FIRST_UNIT_COMPLETION_DATE"
+      Expression="FIRST_UNIT_COMPLETION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUnitStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UNIT_START_DATE"
+      Expression="LAST_UNIT_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_NUMBER"
+      Expression="ASSET_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GenObjectId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GEN_OBJECT_ID"
+      Expression="GEN_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetGroup"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_GROUP"
+      Expression="ASSET_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetGroupId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_GROUP_ID"
+      Expression="ASSET_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Priority"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIORITY"
+      Expression="PRIORITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpLongDescpription"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OP_LONG_DESCPRIPTION"
+      Expression="OP_LONG_DESCPRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_ID"
+      Expression="ACTIVITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Activity"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY"
+      Expression="ACTIVITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceSeqNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RESOURCE_SEQ_NUM"
+      Expression="RESOURCE_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RESOURCE_ID"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT_ID"
+      Expression="DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusAssign"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_ASSIGN"
+      Expression="STATUS_ASSIGN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusDepartment"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_DEPARTMENT"
+      Expression="STATUS_DEPARTMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompleteWork"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPLETE_WORK"
+      Expression="COMPLETE_WORK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnterTime"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENTER_TIME"
+      Expression="ENTER_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpDuration"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OP_DURATION"
+      Expression="OP_DURATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationCompleted"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATION_COMPLETED"
+      Expression="OPERATION_COMPLETED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelfAssign"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELF_ASSIGN"
+      Expression="SELF_ASSIGN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Assettype"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSETTYPE"
+      Expression="ASSETTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT_CODE"
+      Expression="DEPARTMENT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintenanceObjectId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAINTENANCE_OBJECT_ID"
+      Expression="MAINTENANCE_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignEmployeeVal"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGN_EMPLOYEE_VAL"
+      Expression="ASSIGN_EMPLOYEE_VAL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignEmployee"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGN_EMPLOYEE"
+      Expression="ASSIGN_EMPLOYEE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintenanceObjectType"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAINTENANCE_OBJECT_TYPE"
+      Expression="MAINTENANCE_OBJECT_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESOURCE_CODE"
+      Expression="RESOURCE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_NAME"
+      Expression="PERSON_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResStartDate"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="RESSTARTDATE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResEndDate"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="RESENDDATE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="OperationsVO1"
+      ViewLink="oracle.apps.eam.toolbelt.server.OuterInnerTableVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

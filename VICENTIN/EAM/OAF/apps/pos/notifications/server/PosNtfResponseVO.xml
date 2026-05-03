@@ -1,0 +1,438 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PosNtfResponseVO.xml 120.7 2006/08/16 16:15:01 pkapoor noship $ -->
+
+<ViewObject
+   Name="PosNtfResponseVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.notifications.server.PosNtfResponseVORowImpl"
+   ComponentClass="oracle.apps.pos.notifications.server.PosNtfResponseVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+ 	to_char(LINE_NUM) LINE_NUM,
+ 	to_char(SHIPMENT_NUM) SHIPMENT_NUM,
+ 	OLD_SUP_PT_NUM,
+ 	NEW_SUP_PT_NUM,
+                     OLD_PROM_DATE,
+                     NEW_PROM_DATE,
+ 	to_char(OLD_QTY)  OLD_QTY,
+ 	to_char(NEW_QTY)  NEW_QTY,
+ 	to_char(OLD_PRICE) OLD_PRICE,
+ 	to_char(NEW_PRICE) NEW_PRICE,
+ 	RESPONSE,
+ 	ITEM_DESCRIPTION,
+ 	UOM,
+ 	SHIP_TO_LOCATION,
+ 	REASON,
+ 	SPLIT,
+ 	ACTION_CODE,
+        NEED_BY_DATE,
+        'ChgQtyType',
+         'ChgPriceType',
+         'ChgPrmDateType',
+          'ShipStatusType',
+           'ChgSuppItemType'
+ from(
+ -- Respond to Changes on Line for Standard PO
+ select
+ 	pcr.document_line_number LINE_NUM,
+ 	pcr.document_shipment_number SHIPMENT_NUM,
+ 	pcr.old_supplier_part_number OLD_SUP_PT_NUM,
+ 	pcr.new_supplier_part_number NEW_SUP_PT_NUM,
+ 	to_date(null,'DD/MM/YYYY') OLD_PROM_DATE,
+ 	to_date(null,'DD/MM/YYYY') NEW_PROM_DATE,
+ 	nvl(pcr.old_quantity, pla.quantity) OLD_QTY,
+ 	to_number(null) NEW_QTY,
+ 	decode(pla.matching_basis,'AMOUNT',nvl(pcr.old_amount,pla.amount),nvl(pcr.old_price,pla.unit_price))            OLD_PRICE,
+        decode(pla.matching_basis,'AMOUNT',pcr.new_amount,pcr.new_price)                NEW_PRICE,
+ 	decode(pcr.REQUEST_STATUS,'ACCEPTED',fnd_message.get_string('PO','PO_WF_NOTIF_ACCEPTED'),
+ 		'REJECTED',fnd_message.get_string('PO','PO_WF_NOTIF_REJ'),'Error') RESPONSE,
+ 	pla.item_description ITEM_DESCRIPTION,
+ 	pla.unit_meas_lookup_code	UOM,
+ 	null SHIP_TO_LOCATION,
+ 	pcr.response_reason REASON,
+ 	null SPLIT,
+ 	pcr.action_type ACTION_CODE,
+                      to_date(null) NEED_BY_DATE
+ from po_change_requests pcr, po_lines_archive_all pla
+ where pla.po_line_id = pcr.document_line_id
+ and pcr.change_request_group_id = :1
+ --and pcr.document_revision_num = pla.revision_num
+ and pcr.request_level = 'LINE'
+ and pla.latest_external_flag = 'Y'
+ UNION ALL
+ --Respond to changes on Shipment for Releases AND Standard PO
+ select
+ 	pla.line_num LINE_NUM,
+ 	pcr.document_shipment_number SHIPMENT_NUM,
+ 	pla.vendor_product_num OLD_SUP_PT_NUM,
+ 	null NEW_SUP_PT_NUM,
+ 	pcr.old_promised_date	OLD_PROM_DATE,
+ 	pcr.new_promised_date 	NEW_PROM_DATE,
+ 	nvl(pcr.old_quantity,plla.quantity)	OLD_QTY,
+ 	pcr.new_quantity	NEW_QTY,
+decode(pla.matching_basis,'AMOUNT',DECODE(plla.payment_type,'RATE',nvl(pcr.old_price,plla.price_override),nvl(pcr.old_amount,plla.amount)),nvl(pcr.old_price,plla.price_override))      OLD_PRICE,
+decode(pla.matching_basis,'AMOUNT',DECODE(plla.payment_type,'RATE',pcr.new_price,pcr.new_amount),pcr.new_price) NEW_PRICE,
+ 	decode(pcr.REQUEST_STATUS,'ACCEPTED',fnd_message.get_string('PO','PO_WF_NOTIF_ACCEPTED'),
+ 		'REJECTED',fnd_message.get_string('PO','PO_WF_NOTIF_REJ'),'Error') RESPONSE,
+ decode(pcr.new_pay_description,null,nvl(plla.description,pla.item_description),pcr.new_pay_description) ITEM_DESCRIPTION,
+ 	nvl(plla.unit_meas_lookup_code,pla.unit_meas_lookup_code) UOM,
+         nvl(hla.location_code, substr(rtrim(hz.address1)||'-'||rtrim(hz.city),1,60)) SHIP_TO_LOCATION,
+ 	pcr.response_reason REASON,
+ 	decode(pcr.parent_line_location_id, null, null, fnd_message.get_string('PO','PO_WF_NOTIF_YES')) SPLIT,
+ 	pcr.action_type ACTION_CODE,
+                      plla.NEED_BY_DATE
+ from po_change_requests pcr, po_lines_archive_all pla, po_line_locations_archive_all plla, 
+ hr_locations_all hla, hz_locations hz
+ where change_request_group_id = :2
+ and pla.po_line_id = pcr.document_line_id
+ and pla.latest_external_flag = 'Y'
+ and plla.line_location_id = pcr.document_line_location_id
+ --and pcr.document_revision_num = pla.revision_num
+ --and pcr.document_revision_num = plla.revision_num
+ and plla.latest_external_flag = 'Y'
+ and request_level = 'SHIPMENT'
+ and pcr.new_supplier_order_line_number is null
+ and hla.location_id(+) = plla.ship_to_location_id
+ and plla.SHIP_TO_LOCATION_ID = hz.LOCATION_ID(+) 
+ and pcr.parent_line_location_id is null
+ UNION ALL
+ --Respond to changes on Split Shipment
+ select
+ 	pla.line_num LINE_NUM,
+ 	pcr.document_shipment_number SHIPMENT_NUM,
+ 	pla.vendor_product_num OLD_SUP_PT_NUM,
+ 	null NEW_SUP_PT_NUM,
+ 	pcr.old_promised_date	OLD_PROM_DATE,
+ 	pcr.new_promised_date 	NEW_PROM_DATE,
+ 	pcr.old_quantity	OLD_QTY,
+ 	pcr.new_quantity	NEW_QTY,
+decode(pla.matching_basis,'AMOUNT',DECODE(nvl(pcr.new_progress_type,plla.payment_type),'RATE',nvl(pcr.new_price,plla.price_override),nvl(pcr.old_amount,plla.amount)),nvl(pcr.old_price,plla.price_override))      OLD_PRICE,
+decode(pla.matching_basis,'AMOUNT',DECODE(nvl(pcr.new_progress_type,plla.payment_type),'RATE',pcr.new_price,pcr.new_amount),pcr.new_price)      NEW_PRICE,
+ 	decode(pcr.REQUEST_STATUS,'ACCEPTED',fnd_message.get_string('PO','PO_WF_NOTIF_ACCEPTED'),
+ 		'REJECTED',fnd_message.get_string('PO','PO_WF_NOTIF_REJ'),'Error') RESPONSE,
+ decode(pcr.new_pay_description,null,nvl(plla.description,pla.item_description),pcr.new_pay_description) ITEM_DESCRIPTION,
+ 	nvl(plla.unit_meas_lookup_code,pla.unit_meas_lookup_code) UOM,
+ 	nvl(hla.location_code, substr(rtrim(hz.address1)||'-'||rtrim(hz.city),1,60)) SHIP_TO_LOCATION,
+ 	pcr.response_reason REASON,
+ 	decode(pcr.parent_line_location_id, null, null, fnd_message.get_string('PO','PO_WF_NOTIF_YES')) SPLIT,
+ 	pcr.action_type ACTION_CODE,
+                      plla.NEED_BY_DATE
+ from po_change_requests pcr, po_lines_archive_all pla, po_line_locations_archive_all plla, 
+ hr_locations_all hla, hz_locations hz
+ where change_request_group_id = :3
+ and pla.po_line_id = pcr.document_line_id
+ and pla.latest_external_flag = 'Y'
+ and plla.line_location_id = pcr.parent_line_location_id
+ --and pcr.document_revision_num = pla.revision_num
+ --and pcr.document_revision_num = plla.revision_num
+ and plla.latest_external_flag = 'Y'
+ and request_level = 'SHIPMENT'
+ and hla.location_id(+) = plla.ship_to_location_id
+ and plla.SHIP_TO_LOCATION_ID = hz.LOCATION_ID(+) 
+ 
+ )
+ order by LINE_NUM,nvl(SHIPMENT_NUM,0)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LineNum"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NUM"
+      Expression="LINE_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentNum"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_NUM"
+      Expression="SHIPMENT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupPtNum"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_SUP_PT_NUM"
+      Expression="OLD_SUP_PT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupPtNum"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_SUP_PT_NUM"
+      Expression="NEW_SUP_PT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPromDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PROM_DATE"
+      Expression="OLD_PROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPromDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PROM_DATE"
+      Expression="NEW_PROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldQty"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_QTY"
+      Expression="OLD_QTY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewQty"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_QTY"
+      Expression="NEW_QTY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPrice"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PRICE"
+      Expression="OLD_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPrice"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PRICE"
+      Expression="NEW_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Response"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONSE"
+      Expression="RESPONSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="180"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="180" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reason"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASON"
+      Expression="REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Split"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SPLIT"
+      Expression="SPLIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_CODE"
+      Expression="ACTION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEED_BY_DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chgqtytype"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHGQTYTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chgpricetype"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHGPRICETYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chgprmdatetype"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHGPRMDATETYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Shipstatustype"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPSTATUSTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chgsuppitemtype"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHGSUPPITEMTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

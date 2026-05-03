@@ -1,0 +1,1126 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AmwFinCertEvalSumVO.xml 120.11 2007/05/02 18:57:27 npanandi ship $ -->
+
+<ViewObject
+   Name="AmwFinCertEvalSumVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.execution.certification.finstmt.server.AmwFinCertEvalSumVORowImpl"
+   ComponentClass="oracle.apps.amw.execution.certification.finstmt.server.AmwFinCertEvalSumVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  
+(select statement_group_id from amw_certification_b certbt where certbt.object_type = 'FIN_STMT'
+and  certbt.certification_id = a.fin_certification_id) statement_group_id,
+a.fin_certification_id, a.financial_statement_id,  a.financial_item_id, a.account_group_id, a.natural_account_id, 
+itemaccount.object_type, itemaccount.hier_object_type, itemaccount.parent_object_type,
+a.proc_pending_certification, a.total_number_of_processes,
+   (select case when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.proc_pending_certification)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'PERCENTAGE') then  (round(a.proc_pending_certification/decode(nvl(total_number_of_processes, 0), 0, 1, total_number_of_processes), 2)*100 || '%' )
+                   else (a.proc_pending_certification || ' / ' || a.total_number_of_processes) end  from dual ) as proc_pending_cert_by_total,
+     a.proc_certified_with_issues, a.procs_for_cert_done, a.proc_evaluated,
+  (select case when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.proc_certified_with_issues)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'PERCENTAGE') then  ( round(a.proc_certified_with_issues/decode(nvl(total_number_of_processes, 0), 0, 1, total_number_of_processes), 2)*100 || '%' )
+                   else (a.proc_certified_with_issues || ' / ' || a.total_number_of_processes) end  from dual ) as proc_cert_with_issue_by_total,
+     a.org_with_ineffective_controls as org_with_ineff_controls_only,
+    (a.org_with_ineffective_controls || ' / ' || a.orgs_evaluated  || ' / ' || a.total_number_of_orgs) as org_with_ineff_controls_v1,
+    (select case when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.org_with_ineffective_controls)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL') then  (a.org_with_ineffective_controls || ' / ' || a.total_number_of_orgs)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED') then (a.org_with_ineffective_controls || ' / ' || a.orgs_evaluated)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL') then (a.org_with_ineffective_controls || ' / ' || a.orgs_evaluated  || ' / ' || a.total_number_of_orgs) 
+                   else a.org_with_ineff_controls_prcnt || '%' end  from dual ) as org_with_ineffective_controls,
+    a.orgs_for_cert_done,  a.orgs_evaluated,
+    (a.proc_with_ineffective_controls || ' / ' || a.proc_evaluated || ' / ' || a.total_number_of_processes) as proc_with_ineff_controls_v1,
+    (select case when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.proc_with_ineffective_controls)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL') then  (a.proc_with_ineffective_controls || ' / ' || a.total_number_of_processes)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED') then (a.proc_with_ineffective_controls || ' / ' || a.proc_evaluated)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL') then (a.proc_with_ineffective_controls || ' / ' || a.proc_evaluated  || ' / ' || a.total_number_of_processes) 
+                   else a.proc_with_ineff_controls_prcnt  || '%' end  from dual ) as proc_with_ineffective_controls,
+    a.proc_with_ineffective_controls as proc_with_ineff_controls_only,
+    (a.unmitigated_risks || ' / ' || a.risks_verified  || ' / ' || a.total_number_of_risks) as unmitigated_risks_v1,
+  (select case when (a.total_number_of_risks = 0) then (null)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.unmitigated_risks)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL') then  (a.unmitigated_risks || ' / ' || a.total_number_of_risks)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED') then (a.unmitigated_risks || ' / ' || a.risks_verified)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL') then (a.unmitigated_risks || ' / ' || a.risks_verified  || ' / ' || a.total_number_of_risks) 
+                   else a.unmitigated_risks_prcnt  || '%' end  from dual ) as unmitigated_risks,
+    a.unmitigated_risks as unmitigated_risks_only,a.risks_verified,
+    (a.ineffective_controls || ' / ' ||  a.controls_verified || ' / ' || a.total_number_of_ctrls) as ineffective_controls_v1,
+   (select case when(a.total_number_of_ctrls  = 0) then ( null)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF') then to_char(a.ineffective_controls)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL') then  (a.ineffective_controls || ' / ' || a.total_number_of_ctrls)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED') then (a.ineffective_controls || ' / ' || a.controls_verified)
+                   when (fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL') then (a.ineffective_controls || ' / ' || a.controls_verified  || ' / ' || a.total_number_of_ctrls) 
+                   else a.ineffective_controls_prcnt  || '%' end  from dual ) as ineffective_controls,
+    a.ineffective_controls as ineffective_controls_only, a.controls_verified, a.open_issues, a.pro_pending_cert_prcnt, a.processes_with_issues_prcnt, a.org_with_ineff_controls_prcnt,  a.proc_with_ineff_controls_prcnt, a.unmitigated_risks_prcnt, a.ineffective_controls_prcnt,    
+    ( select image_file  from amw_threshold_values
+      where   start_percent_value <= nvl(a.pro_pending_cert_prcnt, 0) and end_percent_value >= nvl(a.pro_pending_cert_prcnt, 0)
+    ) pro_pending_cert_image,
+    (select image_file from amw_threshold_values
+        where   start_percent_value <= nvl(a.processes_with_issues_prcnt, 0) and end_percent_value >= nvl(a.processes_with_issues_prcnt, 0)
+    ) processes_with_issues_image,
+    ( select image_file from amw_threshold_values
+        where   start_percent_value <= nvl(a.org_with_ineff_controls_prcnt, 0) and end_percent_value >= nvl(a.org_with_ineff_controls_prcnt, 0)
+    ) org_with_ineff_controls_image,
+    ( select image_file from amw_threshold_values
+        where   start_percent_value <= nvl(a.proc_with_ineff_controls_prcnt, 0) and end_percent_value >= nvl(a.proc_with_ineff_controls_prcnt, 0)
+    ) proc_with_ineff_controls_image,
+    ( select image_file from amw_threshold_values
+        where   start_percent_value <= nvl(a.unmitigated_risks_prcnt, 0) and end_percent_value >= nvl(a.unmitigated_risks_prcnt, 0)
+    ) unmitigated_risks_image,
+    (select image_file from amw_threshold_values
+        where   start_percent_value <= nvl(a.ineffective_controls_prcnt, 0) and end_percent_value >= nvl(a.ineffective_controls_prcnt, 0)
+    ) ineffective_controls_image,   
+    
+    itemaccount.name,
+     (select case when (itemaccount.hier_object_type = 'ACCT' and itemaccount.parent_object_type ='ACCT') then a.FINANCIAL_ITEM_ID
+            else itemaccount.parent_financial_item_id end from dual )  parent_financial_item_id,
+    itemaccount.parent_natural_account_id,
+    a.audit_result,a.audit_result_image_name, 
+    (select case when ((fnd_profile.value('AMW_OPINION_DISPLAY_OPTION') = 'TEXT_AND_IMAGE'
+and a.audit_result_image_name = image_file) or a.audit_result_image_name is null)
+ then 'false' else 'true' end from amw_threshold_values where START_PERCENT_VALUE = 0 ) audit_result_image_exists,
+    a.author, a.authored_date, sysdate as last_update_date,
+    '/' delimiter,
+    
+    (select case when certification_status = 'DRAFT' then 'evaluate'
+                 when certification_status = 'ACTIVE' then 'evaluate'
+            else 'NoEval' end
+     from amw_certification_b certb
+     where certb.object_type= 'FIN_STMT' and certb.certification_id = itemaccount.fin_certification_id) evaluate_flag,
+    
+    
+    (select case when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE'
+        and nvl(a.pro_pending_cert_prcnt, 0) <=END_PERCENT_VALUE then 'NoppcImage' else 'ppcImage' end
+    from amw_threshold_values where START_PERCENT_VALUE = 0) ppc_image_flag,  
+    (select case when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE'
+        and nvl(a.processes_with_issues_prcnt, 0) <=END_PERCENT_VALUE  then 'NopciImage' else 'pciImage' end
+    from amw_threshold_values where START_PERCENT_VALUE = 0) pci_image_flag,
+     (select case when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE'
+        and nvl(a.proc_with_ineff_controls_prcnt, 0) <=END_PERCENT_VALUE  then 'NopicImage' else 'picImage' end
+    from amw_threshold_values where START_PERCENT_VALUE = 0) pic_image_flag,
+    (select case when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE'
+        and nvl(a.org_with_ineff_controls_prcnt, 0) <=END_PERCENT_VALUE then 'NooicImage' else 'oicImage' end
+    from amw_threshold_values where START_PERCENT_VALUE = 0) oic_image_flag,
+  (select case when a.total_number_of_risks = 0 then to_char('NourImage')
+                   when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE' and nvl(a.unmitigated_risks_prcnt, 0) <=END_PERCENT_VALUE  then 'NourImage' 
+                   else 'urImage' end from amw_threshold_values where START_PERCENT_VALUE = 0) ur_image_flag,
+(select case when a.total_number_of_ctrls = 0 then to_char('NoicImage')
+                   when fnd_profile.value('AMW_THRSH_DISPLAY_OPTION') = 'NUMBER_AND_IMAGE' and nvl(a.ineffective_controls_prcnt, 0) <=END_PERCENT_VALUE then 'NoicImage' 
+                   else 'icImage' end  from amw_threshold_values where START_PERCENT_VALUE = 0) ic_image_flag,
+
+    (select case when certification_status = 'DRAFT' then 'arImage'
+                 when certification_status = 'ACTIVE' then 'arImage'
+            else 'readOnl' end
+     from amw_certification_b certb
+     where certb.object_type= 'FIN_STMT' and certb.certification_id = itemaccount.fin_certification_id) ar_image_flag,
+        
+       (SELECT name FROM amw_fin_stmnt_tl stmttl where stmttl.STATEMENT_GROUP_ID = itemaccount.STATEMENT_GROUP_ID
+and stmttl.FINANCIAL_STATEMENT_ID =  itemaccount.FINANCIAL_STATEMENT_ID  and stmttl.language = userenv('LANG'))stmntname,
+     (select nvl ( itemb.sequence_number, 99998 )  from amw_fin_stmnt_items_b itemb 
+    where itemb.financial_statement_id = itemaccount.financial_statement_id
+    and itemb.financial_item_id = itemaccount.financial_item_id
+    and itemb.statement_group_id = itemaccount.statement_group_id)sequence_number,
+    
+    decode( a.audit_result, null, 'NoEvalHis','EvalHis') evaluation_history,a.total_number_of_orgs,a.total_number_of_risks,a.total_number_of_ctrls,'ItemAttach' as attach_enabled
+
+from 
+(select distinct scp.fin_certification_id, itemb.STATEMENT_GROUP_ID,
+itemb.FINANCIAL_STATEMENT_ID,itemb.FINANCIAL_ITEM_ID, itemb.PARENT_FINANCIAL_ITEM_ID,
+itemtl.name,
+to_number(null) ACCOUNT_GROUP_ID, to_number(null) NATURAL_ACCOUNT_ID, to_number(null) PARENT_NATURAL_ACCOUNT_ID,
+'AMW_FINANCIAL_ITEM' object_type,'ITEM' hier_object_type,'ITEM' parent_object_type
+from 
+amw_fin_stmnt_items_b itemb,
+amw_fin_stmnt_items_tl itemtl,
+amw_fin_cert_scope scp
+where itemb.STATEMENT_GROUP_ID = itemtl.STATEMENT_GROUP_ID
+and itemb.FINANCIAL_STATEMENT_ID = itemtl.FINANCIAL_STATEMENT_ID
+and itemb.FINANCIAL_ITEM_ID = itemtl.FINANCIAL_ITEM_ID
+and itemtl.language = userenv ('LANG')
+and scp.STATEMENT_GROUP_ID = itemb.STATEMENT_GROUP_ID 
+and scp.FINANCIAL_STATEMENT_ID = itemb.FINANCIAL_STATEMENT_ID
+and scp.FINANCIAL_ITEM_ID = itemb.FINANCIAL_ITEM_ID
+union all
+select distinct scp.fin_certification_id, itemacc.STATEMENT_GROUP_ID, itemacc.FINANCIAL_STATEMENT_ID,
+scp.FINANCIAL_ITEM_ID, itemacc.FINANCIAL_ITEM_ID as PARENT_FINANCIAL_ITEM_ID,
+decode ( fnd_profile.value ( 'AMW_FIN_DISPLAY_NAV' ), 'Y',   (accb.natural_account_value  || '   ' || acctl.name), acctl.name ) as name,  
+accb.ACCOUNT_GROUP_ID, accb.NATURAL_ACCOUNT_ID,
+accb.PARENT_NATURAL_ACCOUNT_ID, 'AMW_KEY_ACCOUNT' object_type,'ACCT' hier_object_type,'ITEM' parent_object_type 
+from 
+amw_fin_items_key_acc itemacc,
+amw_fin_cert_scope scp,
+amw_fin_key_accounts_b accb,
+amw_fin_key_accounts_tl acctl
+where
+ itemacc.statement_group_id = scp.statement_group_id
+and itemacc.financial_statement_id = scp.financial_statement_id
+and itemacc.FINANCIAL_ITEM_ID = scp.FINANCIAL_ITEM_ID
+and itemacc.ACCOUNT_GROUP_ID = scp.ACCOUNT_GROUP_ID
+and itemacc.NATURAL_ACCOUNT_ID = scp.NATURAL_ACCOUNT_ID
+and accb.ACCOUNT_GROUP_ID = acctl.ACCOUNT_GROUP_ID
+and accb.NATURAL_ACCOUNT_ID = acctl.NATURAL_ACCOUNT_ID
+and acctl.language = userenv ('LANG')
+and accb.ACCOUNT_GROUP_ID = scp.ACCOUNT_GROUP_ID
+and accb.NATURAL_ACCOUNT_ID = scp.NATURAL_ACCOUNT_ID
+
+union all
+select distinct scp.fin_certification_id fin_certification_id, scp.STATEMENT_GROUP_ID STATEMENT_GROUP_ID, 
+       scp.FINANCIAL_STATEMENT_ID FINANCIAL_STATEMENT_ID,scp.FINANCIAL_ITEM_ID FINANCIAL_ITEM_ID, 
+       null PARENT_FINANCIAL_ITEM_ID,
+decode ( fnd_profile.value ( 'AMW_FIN_DISPLAY_NAV' ), 'Y',  (accb.natural_account_value  || '   ' || acctl.name), acctl.name ) as name,  
+accb.ACCOUNT_GROUP_ID, accb.NATURAL_ACCOUNT_ID, accb.PARENT_NATURAL_ACCOUNT_ID,
+'AMW_KEY_ACCOUNT' object_type,'ACCT' hier_object_type,'ACCT' parent_object_type
+from 
+amw_fin_key_accounts_b accb,
+amw_fin_key_accounts_tl acctl,
+amw_fin_cert_scope scp
+where
+accb.ACCOUNT_GROUP_ID = acctl.ACCOUNT_GROUP_ID
+and accb.NATURAL_ACCOUNT_ID = acctl.NATURAL_ACCOUNT_ID
+and acctl.language = userenv ('LANG')
+and accb.ACCOUNT_GROUP_ID = scp.ACCOUNT_GROUP_ID and accb.NATURAL_ACCOUNT_ID = scp.NATURAL_ACCOUNT_ID
+
+)itemaccount,
+
+
+
+
+(select *
+from amw_fin_cert_eval_sum finsum,
+     amw_opinions_v o
+where finsum.OBJECT_TYPE = 'FINANCIAL ITEM'
+and o.pk1_value (+)= finsum.financial_item_id
+and o.pk2_value (+)= finsum.fin_certification_id 
+and o.opinion_type_code (+)= 'EVALUATION'
+and o.object_name (+)= 'AMW_FINANCIAL_ITEM'
+UNION ALL 
+select *
+from amw_fin_cert_eval_sum finsum,
+     amw_opinions_v o
+WHERE finsum.object_type = 'ACCOUNT'
+and o.pk1_value (+)= finsum.natural_account_id
+and o.pk2_value (+)= finsum.fin_certification_id 
+and o.opinion_type_code (+)= 'EVALUATION'
+and o.object_name (+)= 'AMW_KEY_ACCOUNT') a
+
+
+
+WHERE 
+(itemaccount.fin_certification_id is null or a.fin_certification_id = itemaccount.fin_certification_id)
+and ( ( a.object_type = 'FINANCIAL ITEM' 
+        and a.FINANCIAL_STATEMENT_ID = itemaccount.FINANCIAL_STATEMENT_ID
+        and a.FINANCIAL_ITEM_ID = itemaccount.FINANCIAL_ITEM_ID
+        and itemaccount.natural_account_id is null)
+      or ( a.object_type = 'ACCOUNT' 
+        and a.ACCOUNT_GROUP_ID = itemaccount.ACCOUNT_GROUP_ID
+        and a.NATURAL_ACCOUNT_ID = itemaccount.NATURAL_ACCOUNT_ID
+        and itemaccount.natural_account_id is not null
+        and itemaccount.HIER_OBJECT_TYPE = 'ACCT'
+        )
+       )
+ and a.total_number_of_processes >= decode(upper(fnd_profile.value('AMW_INCLUDE_FINITM_WITH_PROCS_ONLY')),'Y',1,0)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="StatementGroupId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="STATEMENT_GROUP_ID"
+      Expression="STATEMENT_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinCertificationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="number"
+      AliasName="FIN_CERTIFICATION_ID"
+      Expression="FIN_CERTIFICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinancialStatementId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="FINANCIAL_STATEMENT_ID"
+      Expression="FINANCIAL_STATEMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinancialItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="FINANCIAL_ITEM_ID"
+      Expression="FINANCIAL_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountGroupId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="ACCOUNT_GROUP_ID"
+      Expression="ACCOUNT_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NaturalAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="NATURAL_ACCOUNT_ID"
+      Expression="NATURAL_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OBJECT_TYPE"
+      Expression="OBJECT_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HierObjectType"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HIER_OBJECT_TYPE"
+      Expression="HIER_OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentObjectType"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_OBJECT_TYPE"
+      Expression="PARENT_OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcPendingCertification"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROC_PENDING_CERTIFICATION"
+      Expression="PROC_PENDING_CERTIFICATION"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalNumberOfProcesses"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_NUMBER_OF_PROCESSES"
+      Expression="TOTAL_NUMBER_OF_PROCESSES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcPendingCertByTotal"
+      IsPersistent="false"
+      Precision="83"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_PENDING_CERT_BY_TOTAL"
+      Expression="PROC_PENDING_CERT_BY_TOTAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="83" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcCertifiedWithIssues"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROC_CERTIFIED_WITH_ISSUES"
+      Expression="PROC_CERTIFIED_WITH_ISSUES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcsForCertDone"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROCS_FOR_CERT_DONE"
+      Expression="PROCS_FOR_CERT_DONE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcEvaluated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROC_EVALUATED"
+      Expression="PROC_EVALUATED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcCertWithIssueByTotal"
+      IsPersistent="false"
+      Precision="83"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_CERT_WITH_ISSUE_BY_TOTAL"
+      Expression="PROC_CERT_WITH_ISSUE_BY_TOTAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="83" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgWithIneffControlsOnly"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORG_WITH_INEFF_CONTROLS_ONLY"
+      Expression="ORG_WITH_INEFF_CONTROLS_ONLY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgWithIneffControlsV1"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_WITH_INEFF_CONTROLS_V1"
+      Expression="ORG_WITH_INEFF_CONTROLS_V1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgWithIneffectiveControls"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_WITH_INEFFECTIVE_CONTROLS"
+      Expression="ORG_WITH_INEFFECTIVE_CONTROLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgsForCertDone"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGS_FOR_CERT_DONE"
+      Expression="ORGS_FOR_CERT_DONE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgsEvaluated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGS_EVALUATED"
+      Expression="ORGS_EVALUATED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcWithIneffControlsV1"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_WITH_INEFF_CONTROLS_V1"
+      Expression="PROC_WITH_INEFF_CONTROLS_V1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcWithIneffectiveControls"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_WITH_INEFFECTIVE_CONTROLS"
+      Expression="PROC_WITH_INEFFECTIVE_CONTROLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcWithIneffControlsOnly"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROC_WITH_INEFF_CONTROLS_ONLY"
+      Expression="PROC_WITH_INEFF_CONTROLS_ONLY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisksV1"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATED_RISKS_V1"
+      Expression="UNMITIGATED_RISKS_V1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisks"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATED_RISKS"
+      Expression="UNMITIGATED_RISKS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisksOnly"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="UNMITIGATED_RISKS_ONLY"
+      Expression="UNMITIGATED_RISKS_ONLY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RisksVerified"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RISKS_VERIFIED"
+      Expression="RISKS_VERIFIED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControlsV1"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVE_CONTROLS_V1"
+      Expression="INEFFECTIVE_CONTROLS_V1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControls"
+      IsPersistent="false"
+      Precision="126"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVE_CONTROLS"
+      Expression="INEFFECTIVE_CONTROLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="126" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControlsOnly"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INEFFECTIVE_CONTROLS_ONLY"
+      Expression="INEFFECTIVE_CONTROLS_ONLY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlsVerified"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CONTROLS_VERIFIED"
+      Expression="CONTROLS_VERIFIED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenIssues"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPEN_ISSUES"
+      Expression="OPEN_ISSUES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProPendingCertPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PRO_PENDING_CERT_PRCNT"
+      Expression="PRO_PENDING_CERT_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessesWithIssuesPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESSES_WITH_ISSUES_PRCNT"
+      Expression="PROCESSES_WITH_ISSUES_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgWithIneffControlsPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_WITH_INEFF_CONTROLS_PRCNT"
+      Expression="ORG_WITH_INEFF_CONTROLS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcWithIneffControlsPrcnt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_WITH_INEFF_CONTROLS_PRCNT"
+      Expression="PROC_WITH_INEFF_CONTROLS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisksPrcnt"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATED_RISKS_PRCNT"
+      Expression="UNMITIGATED_RISKS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControlsPrcnt"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVE_CONTROLS_PRCNT"
+      Expression="INEFFECTIVE_CONTROLS_PRCNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProPendingCertImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRO_PENDING_CERT_IMAGE"
+      Expression="PRO_PENDING_CERT_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessesWithIssuesImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESSES_WITH_ISSUES_IMAGE"
+      Expression="PROCESSES_WITH_ISSUES_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgWithIneffControlsImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_WITH_INEFF_CONTROLS_IMAGE"
+      Expression="ORG_WITH_INEFF_CONTROLS_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcWithIneffControlsImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROC_WITH_INEFF_CONTROLS_IMAGE"
+      Expression="PROC_WITH_INEFF_CONTROLS_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisksImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATED_RISKS_IMAGE"
+      Expression="UNMITIGATED_RISKS_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControlsImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVE_CONTROLS_IMAGE"
+      Expression="INEFFECTIVE_CONTROLS_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="393"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="393" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentFinancialItemId"
+      IsPersistent="false"
+      Precision="4"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="PARENT_FINANCIAL_ITEM_ID"
+      Expression="PARENT_FINANCIAL_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentNaturalAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="PARENT_NATURAL_ACCOUNT_ID"
+      Expression="PARENT_NATURAL_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditResult"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_RESULT"
+      Expression="AUDIT_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditResultImageName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_RESULT_IMAGE_NAME"
+      Expression="AUDIT_RESULT_IMAGE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditResultImageExists"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_RESULT_IMAGE_EXISTS"
+      Expression="AUDIT_RESULT_IMAGE_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Author"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUTHOR"
+      Expression="AUTHOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuthoredDate"
+      IsPersistent="false"
+      Precision="5"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="AUTHORED_DATE"
+      Expression="AUTHORED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Delimiter"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELIMITER"
+      Expression="DELIMITER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluateFlag"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVALUATE_FLAG"
+      Expression="EVALUATE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PpcImageFlag"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PPC_IMAGE_FLAG"
+      Expression="PPC_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PciImageFlag"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PCI_IMAGE_FLAG"
+      Expression="PCI_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PicImageFlag"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PIC_IMAGE_FLAG"
+      Expression="PIC_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OicImageFlag"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OIC_IMAGE_FLAG"
+      Expression="OIC_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UrImageFlag"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UR_IMAGE_FLAG"
+      Expression="UR_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IcImageFlag"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IC_IMAGE_FLAG"
+      Expression="IC_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArImageFlag"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AR_IMAGE_FLAG"
+      Expression="AR_IMAGE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stmntname"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STMNTNAME"
+      Expression="STMNTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SequenceNumber"
+      IsPersistent="false"
+      Precision="7"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SEQUENCE_NUMBER"
+      Expression="SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvaluationHistory"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVALUATION_HISTORY"
+      Expression="EVALUATION_HISTORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalNumberOfOrgs"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_NUMBER_OF_ORGS"
+      Expression="TOTAL_NUMBER_OF_ORGS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalNumberOfRisks"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_NUMBER_OF_RISKS"
+      Expression="TOTAL_NUMBER_OF_RISKS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalNumberOfCtrls"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_NUMBER_OF_CTRLS"
+      Expression="TOTAL_NUMBER_OF_CTRLS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttachEnabled"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTACH_ENABLED"
+      Expression="ATTACH_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ParentItemAcctVO"
+      ViewLink="oracle.apps.amw.execution.certification.finstmt.server.AmwFinCertEvalSumVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ChildItemAcctVO"
+      ViewLink="oracle.apps.amw.execution.certification.finstmt.server.AmwFinCertEvalSumVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

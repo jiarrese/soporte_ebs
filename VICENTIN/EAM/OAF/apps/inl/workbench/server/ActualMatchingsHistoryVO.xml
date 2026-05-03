@@ -1,0 +1,318 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: ActualMatchingsHistoryVO.xml 120.0.12010000.2 2009/08/14 18:30:48 acferrei noship $ -->
+
+<ViewObject
+   Name="ActualMatchingsHistoryVO"
+   OrderBy="actual_date"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.inl.workbench.server.ActualMatchingsHistoryVORowImpl"
+   ComponentClass="oracle.apps.inl.workbench.server.ActualMatchingsHistoryVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DISTINCT ima.ship_header_id,
+       ia.ship_line_id,
+       ima.match_type_code,
+       ia.from_parent_table_name,
+       ia.from_parent_table_id,
+       ima.to_parent_table_name,
+       ima.to_parent_table_id,
+       ima.charge_line_type_id,
+       (select flv.meaning 
+          from fnd_lookup_values_vl flv
+         where flv.lookup_code = ima.from_parent_table_name
+           and flv.lookup_type = 'INL_ACTUAL_MATCH_SOURCE'
+           and flv.enabled_flag = 'Y') AS match_source,
+       DECODE(ima.match_type_code, 'CHARGE', 
+             (select hp.party_name
+                from hz_parties hp
+               where hp.party_id = ima.party_id), 'ITEM',
+             (select hp.party_name
+                from hz_parties hp, 
+                     inl_ship_lines_all isl, 
+                     inl_ship_line_groups ilg
+               where isl.ship_line_group_id = ilg.ship_line_group_id
+                 and hp.party_id = ilg.party_id
+                 and isl.ship_line_id = ia.ship_line_id), NULL) AS party_name,
+       DECODE(ima.match_type_code, 'CHARGE', 
+             (select hps.party_site_name
+                from hz_party_sites hps
+               where hps.party_site_id = ima.party_site_id), 'ITEM',
+             (select hps.party_site_name
+                from hz_party_sites hps, 
+                     inl_ship_lines_all isl, 
+                     inl_ship_line_groups ilg
+               where isl.ship_line_group_id = ilg.ship_line_group_id
+                 and hps.party_site_id = ilg.party_site_id
+                 and isl.ship_line_id = ia.ship_line_id), NULL) AS party_site_name,
+       ai.invoice_num || ' - ' || aid.distribution_line_number AS actual_reference,
+       aid.creation_date AS actual_date,
+       TO_CHAR((ima.matched_amt),FND_CURRENCY_CACHE.GET_FORMAT_MASK (ima.matched_curr_code,30)) AS matched_amt,
+       ima.matched_curr_code,
+       ima.matched_qty,
+       (select a.unit_of_measure_tl 
+          from mtl_units_of_measure_vl a 
+         where a.uom_code = ima.matched_uom_code) AS matched_uom,
+       (select icl.charge_line_type_code
+          from inl_charge_line_types_vl icl
+         where icl.charge_line_type_id = ima.charge_line_type_id
+           and ima.match_type_code = 'CHARGE') AS charge_line_type_code
+FROM inl_matches ima,
+     inl_allocations_v ia,
+     ap_invoices_all ai,
+     ap_invoice_distributions_all aid
+WHERE ima.ship_header_id = ia.ship_header_id
+  AND ima.from_parent_table_name = 'AP_INVOICE_DISTRIBUTIONS'
+  AND ima.from_parent_table_id = aid.invoice_distribution_id
+  AND ima.to_parent_table_name = 'INL_SHIP_LINES'
+  AND (ima.to_parent_table_id = (select a.parent_ship_line_id 
+                                  from inl_ship_lines_all a
+                                 where a.ship_header_id = ima.ship_header_id
+                                   and a.ship_line_id = ia.ship_line_id)
+       OR ima.to_parent_table_id = ia.ship_line_id)
+  AND aid.invoice_id = ai.invoice_id
+  AND ia.landed_cost_flag = 'Y'
+  AND ia.adjustment_num = (select MAX(adjustment_num) 
+                             from inl_allocations a 
+                            where a.ship_header_id= ia.ship_header_id)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ShipHeaderId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_HEADER_ID"
+      Expression="SHIP_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipLineId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_LINE_ID"
+      Expression="SHIP_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchTypeCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCH_TYPE_CODE"
+      Expression="MATCH_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromParentTableName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FROM_PARENT_TABLE_NAME"
+      Expression="FROM_PARENT_TABLE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromParentTableId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FROM_PARENT_TABLE_ID"
+      Expression="FROM_PARENT_TABLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToParentTableName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TO_PARENT_TABLE_NAME"
+      Expression="TO_PARENT_TABLE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToParentTableId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TO_PARENT_TABLE_ID"
+      Expression="TO_PARENT_TABLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChargeLineTypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CHARGE_LINE_TYPE_ID"
+      Expression="CHARGE_LINE_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchSource"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCH_SOURCE"
+      Expression="MATCH_SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartySiteName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_SITE_NAME"
+      Expression="PARTY_SITE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualReference"
+      IsPersistent="false"
+      Precision="93"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTUAL_REFERENCE"
+      Expression="ACTUAL_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="93" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ACTUAL_DATE"
+      Expression="ACTUAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchedAmt"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCHED_AMT"
+      Expression="MATCHED_AMT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchedCurrCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCHED_CURR_CODE"
+      Expression="MATCHED_CURR_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchedQty"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MATCHED_QTY"
+      Expression="MATCHED_QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchedUom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATCHED_UOM"
+      Expression="MATCHED_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChargeLineTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHARGE_LINE_TYPE_CODE"
+      Expression="CHARGE_LINE_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

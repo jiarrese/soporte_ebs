@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: KpisByInputTableVO.xml 120.5 2006/02/03 19:36 calaw noship $ -->
+
+<ViewObject
+   Name="KpisByInputTableVO"
+   OrderBy="INDICATOR"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bsc.pmd.opt.server.KpisByInputTableVORowImpl"
+   ComponentClass="oracle.apps.bsc.pmd.opt.server.KpisByInputTableVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DECODE(SHARE_FLAG,
+              2, NAME||' ['||INDICATOR||']['||SOURCE_INDICATOR||']',
+              NAME||' ['||INDICATOR||']') KPI_NAME,
+       INDICATOR
+FROM   BSC_KPIS_VL
+WHERE  TO_CHAR(INDICATOR) IN
+       (
+         SELECT DISTINCT
+           SUBSTR(TABLE_NAME,
+                  INSTR(TABLE_NAME,'_',1,2)+1,  
+                  INSTR(TABLE_NAME,'_',1,3)-INSTR(TABLE_NAME,'_',1,2)-1)
+         FROM  BSC_DB_TABLES_RELS
+         WHERE TABLE_NAME LIKE 'BSC\_S%' ESCAPE '\'
+         CONNECT BY PRIOR TABLE_NAME = SOURCE_TABLE_NAME
+         START WITH SOURCE_TABLE_NAME = :1
+       )
+UNION
+SELECT DECODE(SHARE_FLAG,
+              2, NAME||' ['||INDICATOR||']['||SOURCE_INDICATOR||']',
+              NAME||' ['||INDICATOR||']') KPI_NAME,
+       INDICATOR
+FROM   BSC_KPIS_VL
+WHERE  SOURCE_INDICATOR IS NOT NULL
+AND    TO_CHAR(SOURCE_INDICATOR) IN
+       (
+         SELECT DISTINCT
+           SUBSTR(TABLE_NAME,
+                  INSTR(TABLE_NAME,'_',1,2)+1,  
+                  INSTR(TABLE_NAME,'_',1,3)-INSTR(TABLE_NAME,'_',1,2)-1)
+         FROM  BSC_DB_TABLES_RELS
+         WHERE TABLE_NAME LIKE 'BSC\_S%' ESCAPE '\'
+         CONNECT BY PRIOR TABLE_NAME = SOURCE_TABLE_NAME
+         START WITH SOURCE_TABLE_NAME = :2
+       )
+AND    NOT EXISTS
+       (
+         SELECT 1
+         FROM BSC_DB_TABLES_RELS
+         WHERE TABLE_NAME LIKE 'BSC\_S%\_'||TO_CHAR(INDICATOR)||'\_%' ESCAPE '\'
+       )
+UNION
+SELECT DECODE(SHARE_FLAG,
+              2, NAME||' ['||INDICATOR||']['||SOURCE_INDICATOR||']',
+              NAME||' ['||INDICATOR||']') KPI_NAME,
+       INDICATOR
+FROM   BSC_KPIS_VL
+WHERE  INDICATOR IN
+       (
+         SELECT DISTINCT A.INDICATOR
+         FROM   BSC_KPI_DIM_LEVELS_B A,
+                BSC_DB_TABLES_RELS B
+         WHERE  A.LEVEL_TABLE_NAME = B.TABLE_NAME
+         AND    B.SOURCE_TABLE_NAME = :3
+         UNION
+         SELECT DISTINCT C.INDICATOR
+         FROM   BSC_KPI_DIM_LEVELS_B C
+         WHERE  C.LEVEL_TABLE_NAME = :4
+         UNION
+         SELECT DISTINCT K.INDICATOR
+         FROM   BSC_DB_TABLES_RELS D,
+                BSC_KPI_DIM_LEVELS_VL K, 
+                BSC_SYS_DIM_LEVEL_RELS P,
+                BSC_SYS_DIM_LEVELS_VL R
+         WHERE  D.SOURCE_TABLE_NAME = :5
+         AND    P.RELATION_TYPE = 2 
+         AND    D.TABLE_NAME = P.RELATION_COL 
+         AND    R.DIM_LEVEL_ID = P.DIM_LEVEL_ID 
+         AND    R.SHORT_NAME = K.LEVEL_SHORTNAME
+       )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="KpiName"
+      IsPersistent="false"
+      Precision="200"
+      Type="java.lang.String"
+      AliasName="KPI_NAME"
+      ColumnType="VARCHAR2"
+      Expression="KPI_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="192" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Indicator"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="5"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INDICATOR"
+      ColumnType="NUMBER"
+      Expression="INDICATOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

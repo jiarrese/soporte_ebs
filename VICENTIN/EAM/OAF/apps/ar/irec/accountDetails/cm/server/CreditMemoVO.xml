@@ -1,0 +1,1234 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CreditMemoVO.xml 120.15.12010000.2 2009/09/17 13:52:57 avepati ship $ -->
+
+<ViewObject
+   Name="CreditMemoVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ar.irec.accountDetails.cm.server.CreditMemoVORowImpl"
+   ComponentClass="oracle.apps.ar.irec.accountDetails.cm.server.CreditMemoVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    trx.trx_number,
+    trx.trx_date,
+    trx.ship_date_actual,
+    (select activity_number from ar_cm_activities_v 
+        where customer_trx_id = trx.customer_trx_id
+        and rownum = 1) as applied_to_transaction_number,   
+    trx.purchase_order purchase_order_number,
+    trx.invoice_currency_code invoice_currency_code,   
+    trx.interface_header_context interface_header_context,
+    to_char(ps.payment_schedule_id)  payment_schedule_id,
+    trx.printing_last_printed  printing_last_printed,
+    trx.waybill_number  waybill_number,
+    'CM_ACTIVITIES' cm_activities_code,
+    --bill to
+    hcsu_billto.location                        billto_location,
+    hca_billto.account_number                   billto_customer_number,
+    hp_billto.party_name                        billto_customer_name,
+    hl_billto.address1                          billto_address1,
+    hl_billto.address2                          billto_address2,
+    hl_billto.address3                          billto_address3,
+    hl_billto.address4                          billto_address4,
+    hl_billto.city                              billto_city,
+    hl_billto.state                             billto_state,
+    hl_billto.province                          billto_province,
+    hl_billto.postal_code                       billto_postal_code,
+    hl_billto.country                           billto_country,
+/* Bug # 2836559 */
+decode(hl_billto.country, null, null,
+       nvl(sp_billto.default_country,'xxxxxx'),
+       decode( sp_billto.print_home_country_flag,'Y',dft_billto.territory_short_name,null),
+       NVL(ft_billto.territory_short_name, hl_billto.country))
+                                       billto_country_name,
+/* Bug # 2836559 */
+
+/* bUG # 2863594 - hikumar */
+decode(hl_billto.city,null,null,hl_billto.city||', ') ||
+decode(hl_billto.state,null,null,hl_billto.state||' ') ||
+decode(hl_billto.province,null,null,hl_billto.province||' ') ||
+decode(hl_billto.postal_code,null,null,hl_billto.postal_code||' ') ||
+decode(hl_billto.country, null, null,
+       nvl(sp_billto.default_country,'xxxxxx'),
+       decode( sp_billto.print_home_country_flag,'Y',dft_billto.territory_short_name,null),
+       NVL(ft_billto.territory_short_name, hl_billto.country))
+                         billtocombined_address,
+
+/* Bug # 2863594 - hikumar */
+
+    party_billto.person_first_name                   billto_contact_first_name,
+    party_billto.person_last_name                    billto_contact_last_name,
+    party_billto.person_first_name ||' '|| party_billto.person_last_name  billto_attn, 
+    acct_role_billto.cust_account_role_id,
+
+    --ship to
+    trx.ship_to_customer_id                     ship_to_customer_id,
+    trx.ship_to_site_use_id                     ship_to_site_use_id,
+    hcsu_shipto.location                        shipto_location,
+    hca_shipto.account_number                   shipto_customer_number,
+    hp_shipto.party_name                        shipto_customer_name,
+    hl_shipto.address1                         shipto_address1,
+    hl_shipto.address2                         shipto_address2,
+    hl_shipto.address3                         shipto_address3,
+    hl_shipto.address4                         shipto_address4,
+    hl_shipto.city                             shipto_city,
+    hl_shipto.state                            shipto_state,
+    hl_shipto.province                         shipto_province,
+    hl_shipto.postal_code                      shipto_postal_code,
+    hl_shipto.country                          shipto_country,
+
+/* Bug # 2836559 */
+
+decode(hl_shipto.country, null, null,
+       nvl(sp_shipto.default_country,'xxxxxx'),
+       decode( sp_shipto.print_home_country_flag,'Y',dft_shipto.territory_short_name,null),
+       NVL(ft_shipto.territory_short_name, hl_shipto.country))
+                             shipto_country_name,
+/* Bug # 2836559 */
+
+/* bUG # 2863594 - hikumar */
+decode(hl_shipto.city,null,null,hl_shipto.city||', ') ||
+decode(hl_shipto.state,null,null,hl_shipto.state||' ') ||
+decode(hl_shipto.province,null,null,hl_shipto.province||' ') ||
+decode(hl_shipto.postal_code,null,null,hl_shipto.postal_code||' ') ||
+decode(hl_shipto.country, null, null,
+       nvl(sp_shipto.default_country,'xxxxxx'),
+       decode( sp_shipto.print_home_country_flag,'Y',dft_shipto.territory_short_name,null),
+       NVL(ft_shipto.territory_short_name, hl_shipto.country))
+                         shiptocombined_address,
+
+/* Bug # 2863594 - hikumar */
+    --Contact Phone
+    (   select min(decode(cont_point.contact_point_type,'TLX',
+                 cont_point.telex_number, cont_point.phone_number))
+        from  hz_contact_points cont_point,
+              hz_cust_account_roles acct_role
+        where acct_role.cust_account_role_id = trx.bill_to_contact_id
+        and   acct_role.party_id = cont_point.owner_table_id
+        and   cont_point.owner_table_name = 'HZ_PARTIES'
+        and   nvl(cont_point.phone_line_type, cont_point.contact_point_type) 
+                      = 'GEN'   )  x_customer_phone,
+
+    --Contact Fax
+    (   select min(decode(cont_point.contact_point_type,'TLX',
+               cont_point.telex_number, cont_point.phone_number))
+        from  hz_contact_points cont_point,
+              hz_cust_account_roles acct_role
+        where acct_role.cust_account_role_id = trx.bill_to_contact_id
+        and   acct_role.party_id = cont_point.owner_table_id
+        and   cont_point.owner_table_name = 'HZ_PARTIES'
+        and   nvl(cont_point.phone_line_type, cont_point.contact_point_type) 
+                      = 'FAX'   )  x_customer_fax,
+
+    --Applied Balance
+    nvl(ps.amount_due_original,0)                  x_amount_due_original,
+    nvl(ps.amount_applied,0)                       x_amount_applied,
+    nvl(ps.amount_due_remaining,0)                 x_amount_due_remaining,
+    nvl(ps.amount_applied,0) - 
+        nvl(ps.amount_credited,0) -
+        (nvl(ps.amount_adjusted,0) -
+         nvl(ps.receivables_charges_charged,0))    x_applications,
+    nvl(ps.receivables_charges_charged,0)          x_charges,
+    nvl(ps.amount_adjusted,0)                      x_amount_adjusted,
+
+    --Invoice Summary Balance
+    nvl(ps.amount_line_items_original + 
+          decode(trx.initial_customer_trx_id,
+                 '', 0, nvl(com_adj.amount,0)), 
+                 to_number(null))                       line_amount,
+    nvl(ps.tax_original, to_number(null))         tax_amount,
+    nvl(ps.freight_original, to_number(null))     freight_amount,
+    ps.amount_due_original + 
+       decode(trx.initial_customer_trx_id,
+              '', 0, nvl(com_adj.amount,0))       total_amount,
+
+    --Text for multiple  previous transactions
+    'Multiple'              multiple_previous_trxs,
+
+    --Reason
+    reason_lookup.meaning               x_reason,
+
+    --Comments
+    trx.comments                        comments,
+    trx.customer_trx_id         customer_trx_id,
+    to_char(ps.terms_sequence_number) terms_sequence_number,
+    ps.payment_approval,
+    FND_PROFILE.value('OIR_BPA_TEMPLATE_SELECTION') as Template_Id,
+    (select template_type from ar_bpa_templates_vl where template_id = FND_PROFILE.value('OIR_BPA_TEMPLATE_SELECTION')) as template_type
+FROM
+    ra_customer_trx                         trx,
+    ar_payment_schedules                    ps,           
+        
+    ar_adjustments                          com_adj,
+
+    /* Bug 3699255 */
+    hz_locations                hl_billto,
+    hz_parties                  hp_billto,
+    hz_cust_accounts            hca_billto,
+    hz_party_sites              hps_billto,
+    HZ_CUST_SITE_USES           hcsu_billto,
+    HZ_CUST_ACCT_SITES          hcas_billto,
+        
+    hz_cust_account_roles       acct_role_billto,
+    hz_relationships            rel_billto,
+    hz_parties                  party_billto,
+    
+    hz_locations                hl_shipto,
+    hz_parties                  hp_shipto,
+    hz_cust_accounts            hca_shipto,
+    hz_party_sites              hps_shipto,
+    HZ_CUST_SITE_USES           hcsu_shipto,
+    HZ_CUST_ACCT_SITES          hcas_shipto,
+    ar_lookups                  reason_lookup,
+/* Bug # 2836559 */
+    ar_system_parameters        sp_billto,
+    fnd_territories_vl          ft_billto,
+    fnd_territories_vl          dft_billto,
+
+    ar_system_parameters        sp_shipto,
+    fnd_territories_vl          ft_shipto,
+    fnd_territories_vl          dft_shipto
+
+/* Bug # 2836559 */
+WHERE   trx.customer_trx_id                 = :1
+AND ps.terms_sequence_number           = :2
+AND ps.customer_id                     = :3
+AND ps.customer_site_use_id            = nvl( :4 , ps.customer_site_use_id )
+
+AND ps.customer_trx_id(+)               = trx.customer_trx_id
+
+AND hca_billto.cust_account_id(+)    = trx.bill_to_customer_id
+AND hp_billto.party_id(+)        = hca_billto.party_id
+AND hcsu_billto.site_use_id(+)=  trx.bill_to_site_use_id 
+AND hcas_billto.cust_acct_site_id(+) = hcsu_billto.cust_acct_site_id 
+AND hps_billto.party_site_id(+) = hcas_billto.party_site_id 
+AND hl_billto.location_id(+) = hps_billto.location_id
+
+AND acct_role_billto.cust_account_role_id(+) = trx.bill_to_contact_id
+AND nvl(acct_role_billto.ROLE_TYPE, 'CONTACT')  = 'CONTACT'
+AND acct_role_billto.party_id             = rel_billto.party_id(+)
+AND rel_billto.subject_id                = party_billto.party_id(+)
+AND nvl(rel_billto.SUBJECT_TABLE_NAME, 'HZ_PARTIES')  = 'HZ_PARTIES'
+AND nvl(rel_billto.OBJECT_TABLE_NAME, 'HZ_PARTIES')   = 'HZ_PARTIES'
+AND nvl(rel_billto.DIRECTIONAL_FLAG, 'F')       = 'F'
+
+AND hca_shipto.cust_account_id(+)    = trx.ship_to_customer_id
+AND hp_shipto.party_id(+)        = hca_shipto.party_id
+AND hcsu_shipto.site_use_id(+)=  trx.ship_to_site_use_id 
+AND hcas_shipto.cust_acct_site_id(+) = hcsu_shipto.cust_acct_site_id 
+AND hps_shipto.party_site_id(+) = hcas_shipto.party_site_id 
+AND hl_shipto.location_id(+) = hps_shipto.location_id
+
+AND reason_lookup.lookup_type(+) = 'CREDIT_MEMO_REASON'
+AND reason_lookup.lookup_code(+) = trx.reason_code
+
+AND com_adj.subsequent_trx_id           is NULL
+AND com_adj.adjustment_type(+)   ='C'
+AND ps.payment_schedule_id +
+       DECODE( ps.class,'INV',0,'')        = com_adj.payment_schedule_id(+)
+/* Bug # 2836559 */
+AND
+
+nvl( null ,hl_billto.country)  = ft_billto.territory_code(+) AND
+nvl(sp_billto.default_country,'US')        = dft_billto.territory_code
+
+AND
+
+nvl( null ,hl_shipto.country)  = ft_shipto.territory_code(+) AND
+nvl(sp_shipto.default_country,'US')        = dft_shipto.territory_code
+
+/* Bug # 2836559 */
+and trx.org_id = sp_billto.org_id
+and trx.org_id = sp_shipto.org_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.ar.irec.framework.IROAViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.ar.irec.framework.IROAViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipDateActual"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SHIP_DATE_ACTUAL"
+      Expression="SHIP_DATE_ACTUAL"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedToTransactionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLIED_TO_TRANSACTION_NUMBER"
+      Expression="APPLIED_TO_TRANSACTION_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrderNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURCHASE_ORDER_NUMBER"
+      Expression="PURCHASE_ORDER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY_CODE"
+      Expression="INVOICE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceHeaderContext"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_HEADER_CONTEXT"
+      Expression="INTERFACE_HEADER_CONTEXT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentScheduleId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="22"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_SCHEDULE_ID"
+      Expression="PAYMENT_SCHEDULE_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrintingLastPrinted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PRINTING_LAST_PRINTED"
+      Expression="PRINTING_LAST_PRINTED"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WaybillNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WAYBILL_NUMBER"
+      Expression="WAYBILL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CmActivitiesCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CM_ACTIVITIES_CODE"
+      Expression="CM_ACTIVITIES_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_LOCATION"
+      Expression="BILLTO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCustomerNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_CUSTOMER_NUMBER"
+      Expression="BILLTO_CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCustomerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_CUSTOMER_NAME"
+      Expression="BILLTO_CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoAddress1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_ADDRESS1"
+      Expression="BILLTO_ADDRESS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoAddress2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_ADDRESS2"
+      Expression="BILLTO_ADDRESS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoAddress3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_ADDRESS3"
+      Expression="BILLTO_ADDRESS3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoAddress4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_ADDRESS4"
+      Expression="BILLTO_ADDRESS4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_CITY"
+      Expression="BILLTO_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_STATE"
+      Expression="BILLTO_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoProvince"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_PROVINCE"
+      Expression="BILLTO_PROVINCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoPostalCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_POSTAL_CODE"
+      Expression="BILLTO_POSTAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCountry"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_COUNTRY"
+      Expression="BILLTO_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCountryName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_COUNTRY_NAME"
+      Expression="BILLTO_COUNTRY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoCombined_Address"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTOCOMBINED_ADDRESS"
+      Expression="CITY + STATE + PROVINCE + POSTAL CODE + COUNTRY NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoContactFirstName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_CONTACT_FIRST_NAME"
+      Expression="BILLTO_CONTACT_FIRST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoContactLastName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_CONTACT_LAST_NAME"
+      Expression="BILLTO_CONTACT_LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilltoAttn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="91"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILLTO_ATTN"
+      Expression="BILLTO_ATTN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="91" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CONTACT_ID"
+      Expression="CONTACT_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCustomerId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_TO_CUSTOMER_ID"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToSiteUseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_TO_SITE_USE_ID"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_LOCATION"
+      Expression="SHIPTO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCustomerNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_CUSTOMER_NUMBER"
+      Expression="SHIPTO_CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCustomerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_CUSTOMER_NAME"
+      Expression="SHIPTO_CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoAddress1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_ADDRESS1"
+      Expression="SHIPTO_ADDRESS1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoAddress2"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_ADDRESS2"
+      Expression="SHIPTO_ADDRESS2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoAddress3"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_ADDRESS3"
+      Expression="SHIPTO_ADDRESS3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoAddress4"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_ADDRESS4"
+      Expression="SHIPTO_ADDRESS4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_CITY"
+      Expression="SHIPTO_CITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoState"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_STATE"
+      Expression="SHIPTO_STATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoProvince"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_PROVINCE"
+      Expression="SHIPTO_PROVINCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoPostalCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_POSTAL_CODE"
+      Expression="SHIPTO_POSTAL_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCountry"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_COUNTRY"
+      Expression="SHIPTO_COUNTRY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCountryName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTO_COUNTRY_NAME"
+      Expression="SHIPTO_COUNTRY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShiptoCombined_Address"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPTOCOMBINED_ADDRESS"
+      Expression="CITY + STATE + PROVINCE + POSTAL CODE + COUNTRY NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XCustomerPhone"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="X_CUSTOMER_PHONE"
+      Expression="X_CUSTOMER_PHONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XCustomerFax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="X_CUSTOMER_FAX"
+      Expression="X_CUSTOMER_FAX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XAmountDueOriginal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_AMOUNT_DUE_ORIGINAL"
+      Expression="X_AMOUNT_DUE_ORIGINAL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XAmountApplied"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_AMOUNT_APPLIED"
+      Expression="X_AMOUNT_APPLIED"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XAmountDueRemaining"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_AMOUNT_DUE_REMAINING"
+      Expression="X_AMOUNT_DUE_REMAINING"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XApplications"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_APPLICATIONS"
+      Expression="X_APPLICATIONS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XCharges"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_CHARGES"
+      Expression="X_CHARGES"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XAmountAdjusted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="X_AMOUNT_ADJUSTED"
+      Expression="X_AMOUNT_ADJUSTED"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LINE_AMOUNT"
+      Expression="LINE_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX_AMOUNT"
+      Expression="TAX_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FREIGHT_AMOUNT"
+      Expression="FREIGHT_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_AMOUNT"
+      Expression="TOTAL_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MultiplePreviousTrxs"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MULTIPLE_PREVIOUS_TRXS"
+      Expression="MULTIPLE_PREVIOUS_TRXS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="XReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="X_REASON"
+      Expression="X_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1760"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1760" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedLineAmount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDLINEAMOUNT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTaxAmount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDTAXAMOUNT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedFreightAmount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDFREIGHTAMOUNT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTotalAmount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDTOTALAMOUNT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedAmountAdjusted"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDAMOUNTADJUSTED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedAmountApplied"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDAMOUNTAPPLIED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedAmountDueRemaining"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDAMOUNTDUEREMAINING"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedApplications"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDAPPLICATIONS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedAmountDueOriginal"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDAMOUNTDUEORIGINAL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedXCharges"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDXCHARGES"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreviousTrxLink"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="PREVIOUSTRXLINK"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTotCmAmount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="FORMATTEDTOTCMAMOUNT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_TRX_ID"
+      Expression="CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplTrxDetailsRegionCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="APPL_TRX_DETAILS_REGION_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplTrxDetailsClass"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="APPLTRXDETAILSCLASS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedCustomerTrxId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="APPLIEDCUSTOMERTRXID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedTermsSeqNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="$none$"
+      AliasName="APPLIEDTERMSSEQNUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermsSequenceNumber"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TermsSequenceNumber"
+      Expression="TermsSequenceNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentApproval"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PaymentApproval"
+      Expression="PaymentApproval"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TemplateId"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TEMPLATE_ID"
+      Expression="TEMPLATE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TemplateType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TEMPLATE_TYPE"
+      Expression="TEMPLATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

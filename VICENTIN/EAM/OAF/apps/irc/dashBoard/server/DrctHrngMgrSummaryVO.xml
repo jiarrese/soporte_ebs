@@ -1,0 +1,524 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: DrctHrngMgrSummaryVO.xml 120.9.12010000.5 2008/11/12 16:26:34 uuddavol ship $ -->
+
+<ViewObject
+   Name="DrctHrngMgrSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.dashBoard.server.DrctHrngMgrSummaryVORowImpl"
+   ComponentClass="oracle.apps.irc.dashBoard.server.DrctHrngMgrSummaryVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT NVL(vac_directs.EffectiveManager,:1) AS Drct_Hrng_Mgr_Id ,
+    (
+        SELECT ppf.full_name
+        FROM per_all_people_f ppf
+        WHERE ppf.person_id = NVL(vac_directs.EffectiveManager,:2)
+        AND sysdate BETWEEN effective_start_date AND effective_end_date
+    )
+    Drct_Hrng_Mgr_Name                                            ,
+    COUNT(vac_directs.vacancy_id)         AS Num_Of_Vacancies      ,
+    SUM(vac_directs.NUMBER_OF_OPENINGS)   AS Number_Of_Openings       ,
+    SUM(vac_directs.Num_Of_Applicants)    AS Num_Of_Applicants    ,
+    SUM(vac_directs.Filled)               AS Filled               ,
+    SUM(vac_directs.To_be_processed)      AS To_be_processed      ,
+    SUM(vac_directs.In_Progress)          AS In_Progress          ,
+    SUM(vac_directs.Rejected)             AS Rejected             ,
+    SUM(vac_directs.Pending_For_Approval) AS Pending_For_Approval ,
+    SUM(vac_directs.Approved)             AS Approved             ,
+    SUM(vac_directs.Extended)             AS Extended             ,
+    SUM(vac_directs.Accepted)             AS Accepted             ,
+    SUM(vac_directs.Rejected_Offers)      AS Rejected_Offers      ,
+    'manager_id'                         AS Drill_Query_Role     ,
+    NVL(vac_directs.EffectiveManager,:3)  AS Drill_Query_Id       ,
+    decode(vac_directs.EffectiveManager
+          ,null
+          ,'N'
+          ,'Y')                           AS Drill_Hierarchy      ,
+    SUM(vac_directs.ON_HOLD)              AS ON_HOLD             ,
+    SUM(vac_directs.WITHDRAWN)            AS WITHDRAWN      
+FROM
+    (
+        SELECT vacancy_id      ,
+            name               ,
+            manager_id         ,
+            BUDGET_MEASUREMENT_VALUE as number_of_openings ,
+            (
+                SELECT person_id
+                FROM per_all_assignments_f paf 
+                START WITH paf.person_id = vac.manager_id
+                  AND TRUNC(sysdate) BETWEEN paf.effective_start_date AND paf.effective_end_date
+                  AND paf.primary_flag                   = 'Y'
+                  AND paf.assignment_type               IN ('E','C')
+                  AND paf.assignment_status_type_id NOT IN
+                    (
+                        SELECT assignment_status_type_id
+                        FROM per_assignment_status_types
+                        WHERE per_system_status = 'TERM_ASSIGN'
+                    )
+                CONNECT BY paf.person_id = prior paf.supervisor_id
+                  AND TRUNC(sysdate) BETWEEN paf.effective_start_date AND paf.effective_end_date
+                  AND paf.primary_flag                   = 'Y'
+                  AND paf.assignment_type               IN ('E','C')
+                  AND paf.assignment_status_type_id NOT IN
+                    (
+                        SELECT assignment_status_type_id
+                        FROM per_assignment_status_types
+                        WHERE per_system_status = 'TERM_ASSIGN'
+                    )
+                  AND paf.person_id <> :4
+                GROUP BY person_id,supervisor_id
+                HAVING supervisor_id = :5
+            ) AS EffectiveManager ,
+            (
+                SELECT COUNT(DISTINCT assignment_id)
+                FROM per_all_assignments_f
+                WHERE assignment_type = 'A'
+                AND vacancy_id        = vac.vacancy_id
+            )AS Num_Of_Applicants ,
+            (
+                SELECT COUNT(DISTINCT assignment_id)
+                FROM per_all_assignments_f
+                WHERE assignment_type IN ('E','C')
+                AND vacancy_id         = vac.vacancy_id
+            )AS Filled ,
+            (
+			    SELECT COUNT(DISTINCT pasg.assignment_id)
+                  FROM per_all_assignments_f pasg ,
+                       irc_assignment_statuses ias,
+                       per_assignment_status_types past 
+                 WHERE pasg.vacancy_id = vac.vacancy_id
+                   AND pasg.assignment_type           = 'A'
+                   AND pasg.assignment_id = ias.assignment_id 
+                   AND ias.assignment_status_type_id = past.assignment_status_type_id(+)
+                   and not exists (select 1 
+	                          from irc_assignment_statuses ias2 
+	                         where ias2.assignment_id=pasg.assignment_id 
+                               and ias2.status_change_date>ias.status_change_date)     
+                   AND past.per_system_status         = 'ACTIVE_APL'
+		           AND TRUNC(SYSDATE) BETWEEN PASG.EFFECTIVE_START_DATE AND PASG.EFFECTIVE_END_DATE
+            )AS To_be_processed ,
+            (
+                SELECT COUNT(DISTINCT pasg.assignment_id)
+                  FROM per_all_assignments_f pasg ,
+                       irc_assignment_statuses ias,
+                       per_assignment_status_types past
+                 WHERE pasg.vacancy_id = vac.vacancy_id
+                   AND pasg.assignment_type           = 'A'
+                   AND pasg.assignment_id = ias.assignment_id 
+                   AND ias.assignment_status_type_id = past.assignment_status_type_id(+)
+                   and not exists (select 1 
+	                                 from irc_assignment_statuses ias2 
+                                    where ias2.assignment_id=pasg.assignment_id 
+                                      and ias2.status_change_date>ias.status_change_date)
+                   AND past.per_system_status        IN ('INTERVIEW1', 'INTERVIEW2', 'OFFER','ACCEPTED')
+                   AND TRUNC(SYSDATE) BETWEEN PASG.EFFECTIVE_START_DATE AND PASG.EFFECTIVE_END_DATE
+            )AS In_Progress ,
+            (
+                SELECT COUNT(DISTINCT pasg.assignment_id)
+                FROM per_all_assignments_f pasg,
+                    per_assignment_status_types past
+                WHERE pasg.vacancy_id              = vac.vacancy_id
+                AND pasg.assignment_status_type_id = past.assignment_status_type_id
+                AND pasg.assignment_type           = 'A'
+                AND pasg.effective_end_date = (SELECT MAX(paf2.effective_end_date) FROM per_all_assignments_f paf2 WHERE paf2.assignment_id = pasg.assignment_id)
+                AND pasg.effective_end_date < sysdate
+                AND past.per_system_status <> 'ACCEPTED'
+            )AS Rejected ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer
+                WHERE offer.vacancy_id = vac.vacancy_id
+                AND offer.latest_offer = 'Y'
+                AND offer.offer_status = 'PENDING'
+            ) AS PENDING_FOR_APPROVAL ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer
+                WHERE offer.vacancy_id = vac.vacancy_id
+                AND offer.latest_offer = 'Y'
+                AND offer.offer_status = 'APPROVED'
+            ) AS APPROVED ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer
+                WHERE offer.vacancy_id = vac.vacancy_id
+                AND offer.latest_offer = 'Y'
+                AND offer.offer_status = 'EXTENDED'
+            ) AS EXTENDED ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer ,
+                    irc_offer_status_history hist
+                WHERE offer.vacancy_id      = vac.vacancy_id
+                AND offer.latest_offer      = 'Y'
+                AND offer.offer_status      = 'CLOSED'
+                AND hist.offer_id           = offer.offer_id
+                AND hist.change_reason      = 'APL_ACCEPTED'
+                AND hist.status_change_date =
+                    (
+                        SELECT MAX(status_change_date)
+                        FROM irc_offer_status_history
+                        WHERE offer_id = offer.offer_id
+                    )
+            ) AS ACCEPTED ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer ,
+                    irc_offer_status_history hist
+                WHERE offer.vacancy_id      = vac.vacancy_id
+                AND offer.latest_offer      = 'Y'
+                AND offer.offer_status      = 'CLOSED'
+                AND hist.offer_id           = offer.offer_id
+                AND hist.change_reason      = 'APL_DECLINED'
+                AND hist.status_change_date =
+                    (
+                        SELECT MAX(status_change_date)
+                        FROM irc_offer_status_history
+                        WHERE offer_id = offer.offer_id
+                    )
+            ) AS REJECTED_OFFERS ,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer
+                WHERE offer.vacancy_id = vac.vacancy_id
+                AND offer.latest_offer = 'Y'
+                AND offer.offer_status = 'HOLD'
+            ) AS ON_HOLD,
+            (
+                SELECT COUNT(DISTINCT offer.offer_id)
+                FROM irc_offers offer ,
+                    irc_offer_status_history hist
+                WHERE offer.vacancy_id      = vac.vacancy_id
+                AND offer.latest_offer      = 'Y'
+                AND offer.offer_status      = 'CLOSED'
+                AND hist.offer_id           = offer.offer_id
+                AND hist.change_reason      = 'MGR_WITHDRAW'
+                AND hist.status_change_date =
+                    (
+                        SELECT MAX(status_change_date)
+                        FROM irc_offer_status_history
+                        WHERE offer_id = offer.offer_id
+                    )
+            ) AS WITHDRAWN
+        FROM per_vacancies vac
+        WHERE vac.status NOT IN('CLOSED','CLO')
+          AND trunc(sysdate) <= nvl(vac.date_to,trunc(sysdate))
+          AND manager_id IN
+            (
+                SELECT paf.person_id
+                FROM per_all_assignments_f paf
+                WHERE paf.assignment_type              = 'E'
+                AND paf.primary_flag                   = 'Y'
+                AND paf.assignment_type               IN ('E','C')
+                AND paf.assignment_status_type_id NOT IN
+                    (
+                        SELECT assignment_status_type_id
+                        FROM per_assignment_status_types
+                        WHERE per_system_status = 'TERM_ASSIGN'
+                    )
+                START WITH paf.person_id = :6
+                  AND TRUNC(sysdate) BETWEEN paf.effective_start_date AND paf.effective_end_date 
+                CONNECT BY paf.supervisor_id = prior paf.person_id
+                  AND TRUNC(sysdate) BETWEEN paf.effective_start_date AND paf.effective_end_date
+            )
+    )
+    vac_directs
+GROUP BY vac_directs.EffectiveManager
+
+UNION --this is to cater for directs who do not manage any vacancies in their hieracrchy
+
+SELECT paaf.person_id AS Drct_Hrng_Mgr_Id ,
+    (
+        SELECT ppf.full_name
+        FROM per_all_people_f ppf
+        WHERE ppf.person_id = paaf.person_id
+        AND sysdate BETWEEN effective_start_date AND effective_end_date
+    )
+    Drct_Hrng_Mgr_Name        ,
+    0 AS Number_Of_Vacancies  ,
+    0 AS NUMBER_OF_OPENINGS   ,
+    0 AS NUM_OF_APPLICANTS    ,
+    0 AS FILLED               ,
+    0 AS TO_BE_PROCESSED      ,
+    0 AS IN_PROGRESS          ,
+    0 AS REJECTED             ,
+    0 AS PENDING_FOR_APPROVAL ,
+    0 AS APPROVED             ,
+    0 AS EXTENDED             ,
+    0 AS ACCEPTED             ,
+    0 AS REJECTED_OFFERS      ,
+    'manager_id'        AS Drill_Query_Role     ,
+    paaf.person_id       AS Drill_Query_Id       ,
+    'Y'                  AS Drill_Hierarchy      ,
+    0 AS ON_HOLD              ,
+    0 AS WITHDRAWN            
+FROM per_all_assignments_f paaf
+WHERE paaf.supervisor_id  = :7
+AND paaf.assignment_type IN ('E','C')
+AND paaf.primary_flag     = 'Y'
+AND sysdate BETWEEN paaf.effective_start_date AND paaf.effective_end_date
+AND (
+        SELECT COUNT(DISTINCT vacancy_id)
+        FROM per_vacancies
+        WHERE status NOT IN('CLOSED','CLO')
+          AND sysdate between date_from and nvl(date_to,sysdate)
+          AND manager_id IN
+            (
+                SELECT person_id
+                FROM per_all_assignments_f
+                WHERE assignment_type IN ('E','C')
+                AND primary_flag       = 'Y'
+                AND sysdate BETWEEN effective_start_date AND effective_end_date
+                AND assignment_status_type_id NOT IN
+                    (
+                        SELECT assignment_status_type_id
+                        FROM per_assignment_status_types
+                        WHERE per_system_status = 'TERM_ASSIGN'
+                    )
+                CONNECT BY prior person_id = supervisor_id
+                  AND TRUNC(sysdate) BETWEEN effective_start_date AND effective_end_date 
+                START WITH person_id = paaf.person_id
+                  AND TRUNC(sysdate) BETWEEN effective_start_date AND effective_end_date
+            ) ) = 0
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DrctHrngMgrId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Drct_Hrng_Mgr_Id"
+      Expression="Drct_Hrng_Mgr_Id"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DrctHrngMgrName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Drct_Hrng_Mgr_Name"
+      Expression="Drct_Hrng_Mgr_Name"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumOfVacancies"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Num_Of_Vacancies"
+      Expression="Num_Of_Vacancies"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfOpenings"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Number_Of_Openings"
+      Expression="Number_Of_Openings"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumOfApplicants"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Num_Of_Applicants"
+      Expression="Num_Of_Applicants"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Filled"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Filled"
+      Expression="Filled"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToBeProcessed"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="To_be_processed"
+      Expression="To_be_processed"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InProgress"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="In_Progress"
+      Expression="In_Progress"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rejected"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Rejected"
+      Expression="Rejected"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingForApproval"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Pending_For_Approval"
+      Expression="Pending_For_Approval"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Approved"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Approved"
+      Expression="Approved"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Extended"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Extended"
+      Expression="Extended"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Accepted"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Accepted"
+      Expression="Accepted"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RejectedOffers"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Rejected_Offers"
+      Expression="Rejected_Offers"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DrillQueryRole"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="Drill_Query_Role"
+      Expression="Drill_Query_Role"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DrillQueryId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Drill_Query_Id"
+      Expression="Drill_Query_Id"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DrillHierarchy"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Drill_Hierarchy"
+      Expression="Drill_Hierarchy"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OnHold"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ON_HOLD"
+      Expression="ON_HOLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Withdrawn"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WITHDRAWN"
+      Expression="WITHDRAWN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

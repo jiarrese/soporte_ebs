@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: WorkPlanEffortByTaskVO.xml 120.4 2006/10/25 12:47:00 akgupta noship $ -->
+
+<ViewObject
+   Name="WorkPlanEffortByTaskVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.viewplan.reporting.server.WorkPlanEffortByTaskVORowImpl"
+   ComponentClass="oracle.apps.pji.viewplan.reporting.server.WorkPlanEffortByTaskVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+       innersql.name WBS_Element_Name, 
+       innersql.project_element_id,
+	   -- work plan
+       nvl(SUM(wp_actual_labor_hours*itd_mask),0)	  	  wp_actual_people_effort,
+       nvl(SUM(wp_baselined_labor_hours*ac_mask),0)	  wp_baselined_people_effort,
+       nvl(SUM(wp_latest_labor_hours*ac_mask),0)      	  wp_latest_people_effort,
+       nvl(SUM(wp_actual_equipment_hours*itd_mask),0)	  wp_actual_equipment_effort,
+       nvl(SUM(wp_baselined_equipment_hours*ac_mask),0)  wp_baselined_equipment_effort,
+       nvl(SUM(wp_latest_equipment_hours*ac_mask),0)	  wp_latest_equipment_effort
+FROM 
+( 
+  SELECT /* NO_MERGE */ 
+	 fact.project_id, 
+	 fact.project_element_id,
+	 denorm.name, 
+	-- 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_current  
+  	 	THEN act_labor_hrs			END wp_actual_labor_hours, 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_baselined				
+	 	THEN labor_hrs   			END wp_baselined_labor_hours, 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_latest_published 
+	 	THEN labor_hrs    			END wp_latest_labor_hours, 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_current  
+  	 	THEN act_equip_hrs			END wp_actual_equipment_hours, 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_baselined					 	THEN 
+equipment_hours 		END wp_baselined_equipment_hours, 
+	 CASE WHEN fact.plan_version_id = plan_versions_tbl.wp_latest_published 
+	 	THEN equipment_hours 		END wp_latest_equipment_hours,
+	 denorm.display_sequence display_sequence,
+	 denorm.relationship_type,
+	 denorm.rollup_flag,
+	-- ac or itd (itd is only for published versions)
+	DECODE(fact.calendar_type, parameters.calendar_type, 1, 0)                              ac_mask,
+	DECODE(fact.calendar_type, parameters.calendar_type, 1*working_version_flag, 1*published_version_flag)  itd_mask	
+  	
+  FROM  PJI_FP_XBS_ACCUM_F  fact,
+  	PJI_REP_XBS_DENORM  denorm,
+  (
+    SELECT
+	   :1 project_id,
+	   :2 wbs_element_id,
+	   :3 wbs_version_id,
+	   :4 rbs_element_id,
+	   :5 rbs_version_id,
+	   :6 calendar_type,
+	   :7 calendar_id,
+	   :8 currency_code,
+	   :9 curr_record_type_id,
+	   :10 prg_flag,
+	   :11 rbs_aggr_level_flag1,
+	   :12 rbs_aggr_level_flag2,
+	   :13 yes_flag,
+	   :14 no_flag,
+	   :15 wbs_rollup_flag,
+	   :16 link_flag1,
+	   :17 link_flag2,
+	   :18 working_version_flag,
+	   :19 published_version_flag,	
+	   :20 show_data_flag,
+	   :21 prg_rollup_flag
+    FROM dual
+  ) parameters,
+	(	
+	SELECT
+		   time_id, 
+		   period_type_id
+	 FROM pji_time_cal_rpt_struct   report_times
+	 WHERE 1=1
+	 AND report_times.report_date = TO_DATE(:22, :23)
+	 AND bitand(report_times.record_type_id, :24) = report_times.record_type_id	 
+	 AND report_times.calendar_id = :25
+	 UNION ALL
+	 SELECT
+	 	   -1, 2048
+	 FROM DUAL  	
+	) times, 
+    (
+	 SELECT
+		 header.project_id,
+		 max(decode(header_p.plan_version_id,:26,header.plan_version_id,null)) wp_current,
+		 max(decode(header_p.plan_version_id,:27,header.plan_version_id,null)) wp_baselined,
+		 max(decode(header_p.plan_version_id,:28,header.plan_version_id,null)) wp_latest_published
+  	FROM
+		  pji_xbs_denorm denorm
+		, pa_proj_elements elem
+		, pji_pjp_wbs_header header
+		, pji_pjp_wbs_header header_p
+	WHERE denorm.sup_project_id = :29
+	  and denorm.sup_id = header_p.wbs_version_id 
+	  and denorm.struct_type = 'PRG'
+	  AND nvl(denorm.relationship_type,'WF') IN ('LW','WF')
+	  and denorm.struct_version_id is null
+	  and denorm.sub_emt_id = elem.proj_element_id
+	  and header.project_id = elem.project_id
+	  and header.wbs_version_id = denorm.sub_id
+	  and header.wp_flag = 'Y'
+	  and header_p.project_id = denorm.sup_project_id
+	  and header_p.plan_version_id in (:30,:31,:32)
+	group by header.project_id	
+	)plan_versions_tbl
+   WHERE 1=1 
+   AND	 denorm.sup_project_id = parameters.project_id
+   AND	 denorm.project_id = fact.project_id   
+   AND   denorm.parent_element_id = parameters.wbs_element_id	 
+   AND 	 denorm.wbs_version_id = parameters.wbs_version_id
+   AND 	 fact.rbs_element_id = parameters.rbs_element_id
+   AND 	 fact.rbs_version_id = parameters.rbs_version_id
+   AND   plan_versions_tbl.project_id = denorm.project_id
+--   AND	 fact.calendar_type = parameters.calendar_type
+   AND 	 fact.currency_code = parameters.currency_code
+   AND 	 bitand(fact.curr_record_type_id, parameters.curr_record_type_id) = parameters.curr_record_type_id
+   AND 	 denorm.prg_flag = parameters.prg_flag	 
+   AND 	 fact.rbs_aggr_level IN (parameters.rbs_aggr_level_flag1, parameters.rbs_aggr_level_flag2)
+   -- filtering
+   AND   fact.project_element_id = denorm.child_element_id	
+   AND   (
+	  denorm.rollup_flag = parameters.yes_flag
+	  AND 	 fact.prg_rollup_flag IN (parameters.prg_flag, parameters.no_flag)
+	  OR 
+	  (
+	   denorm.rollup_flag = parameters.no_flag
+	   AND 
+	   fact.wbs_rollup_flag = parameters.no_flag
+	   AND
+	   fact.prg_rollup_flag = parameters.no_flag
+	  )
+	 )
+   AND   denorm.relationship_type in (parameters.link_flag1, parameters.link_flag2)
+   AND   denorm.rollup_flag IN (parameters.no_flag, parameters.wbs_rollup_flag)
+   AND	 fact.plan_version_id IN (
+	 	plan_versions_tbl.wp_current,
+	     	plan_versions_tbl.wp_baselined,
+	     	plan_versions_tbl.wp_latest_published
+          	)
+   -- ac or itd
+   AND fact.time_id = times.time_id
+   AND fact.period_type_id = times.period_type_id		
+   AND parameters.show_data_flag = parameters.yes_flag
+) innersql 
+WHERE 1=1 
+GROUP BY 
+      innersql.project_element_id, 
+      innersql.name,
+      innersql.display_sequence
+ORDER BY
+      innersql.display_sequence
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="WbsElementName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="WBS_ELEMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="WBS_ELEMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectElementId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_ELEMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_ELEMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_ACTUAL_PEOPLE_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_ACTUAL_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_BASELINED_PEOPLE_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_BASELINED_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestPeopleEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_LATEST_PEOPLE_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_LATEST_PEOPLE_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_ACTUAL_EQUIPMENT_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_ACTUAL_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_BASELINED_EQUIPMENT_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_BASELINED_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestEquipmentEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_LATEST_EQUIPMENT_EFFORT"
+      ColumnType="VARCHAR2"
+      Expression="WP_LATEST_EQUIPMENT_EFFORT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WpActualTotalEffort"
+      ColumnType="Number"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WpBaselinedTotalEffort"
+      ColumnType="Number"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WpLatestTotalEffort"
+      ColumnType="Number"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>
+

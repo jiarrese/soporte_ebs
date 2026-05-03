@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CPCurCEIVO.xml 120.4 2005/09/22 05:34:23 svali noship $ -->
+
+<ViewObject
+   Name="CPCurCEIVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ce.cashpositions.server.CPCurCEIVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT	row_number() OVER (PARTITION BY CURR.worksheet_line_id 
+		ORDER BY CURR.currency_code)	ORDER_NUM,
+	CURR.worksheet_line_id,
+	CURR.description,
+	CURR.currency_code,
+	nvl(sum(SUMMARY.amount), 0)		AMOUNT,
+	nvl(sum(SUMMARY.trx_count), 0)		TRX_COUNT
+FROM	(SELECT WSL.worksheet_line_id,
+		WSL.description,
+		WBA.bank_account_id,
+		WBA.currency_code
+	FROM	CE_CP_WS_BA_V			WBA,
+		CE_CP_WORKSHEET_LINES		WSL
+	WHERE	WBA.worksheet_header_id = :1
+	AND	(:2 is null OR WBA.currency_code = :3)
+	AND	WSL.worksheet_header_id = WBA.worksheet_header_id
+	AND	WSL.source_type = 'CEI'
+	AND	WSL.include_flag = 'Y') 	CURR,
+	(SELECT	WSL.worksheet_line_id,
+		CEI.cashflow_bank_account_id,
+		sum(decode(EXC.reference_id, NULL,
+		decode(CEI.currency_code, 
+		CBA.currency_code, CEI.cashflow_amount,
+		 CEI.base_amount), 0))		AMOUNT,
+		count(1)			TRX_COUNT
+	FROM	CE_CE_CASHFLOWS_V		CEI,
+		CE_CP_WORKSHEET_LINES		WSL,
+		CE_CP_TRX_EXCLUDED		EXC,
+		CE_BANK_ACCTS_GT_V		CBA
+	WHERE	WSL.worksheet_header_id = :4
+	AND	WSL.source_type = 'CEI'
+	AND	WSL.include_flag = 'Y'
+	AND 	CEI.CASHFLOW_DIRECTION='RECEIPT'
+	AND	CEI.source_trxn_type <> 'STMT'
+	AND	(WSL.trxn_subtype_code_id is null OR
+		CEI.trxn_subtype_code_id =
+		WSL.trxn_subtype_code_id)
+	AND	(WSL.cleared_trx_flag = 'Y' OR 
+		CEI.cashflow_status not in ('CLEARED'))
+	AND	nvl(CEI.actual_value_date, CEI.cashflow_date) = :5
+	AND	CEI.cashflow_bank_account_id = CBA.bank_account_id
+	AND	EXC.worksheet_header_id(+) = :6
+	AND	EXC.trx_type(+) = 'CEI'
+	AND	EXC.as_of_date(+) = :7
+	AND	CEI.cashflow_id = EXC.reference_id(+)
+	GROUP BY WSL.worksheet_line_id, CEI.cashflow_bank_account_id)	SUMMARY
+WHERE	CURR.bank_account_id = SUMMARY.cashflow_bank_account_id(+)
+AND	CURR.worksheet_line_id = SUMMARY.worksheet_line_id(+)
+GROUP BY CURR.worksheet_line_id, CURR.description, CURR.currency_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrderNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDER_NUM"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorksheetLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WORKSHEET_LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="WORKSHEET_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRX_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="TRX_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,842 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MtlInventoryItemsVO.xml 120.11.12010000.3 2009/09/24 09:41:46 vboddapa ship $ -->
+
+<ViewObject
+   Name="MtlInventoryItemsVO"
+   OrderBy="operation_seq_num,material asc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.workorder.server.MtlInventoryItemsVORowImpl"
+   ComponentClass="oracle.apps.eam.workorder.server.MtlInventoryItemsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    wro.operation_seq_num, 
+    bd.department_code, 
+    wro.date_required, 
+    msik.description, 
+    wro.comments, 
+    msik.primary_uom_code, 
+    wro.required_quantity, 
+    DECODE(wro.quantity_issued,0,NULL,wro.quantity_issued), 
+    (wro.required_quantity - nvl(wro.quantity_issued,0)) AS quantity_open, 
+    ml4.meaning, 
+    wro.supply_subinventory, 
+    decode(wro.mrp_net_flag,1,'Y','N') AS mrp_net_flag, 
+    msik.concatenated_segments AS material, 
+    milk.concatenated_segments AS locator, 
+    eam_common_utilities_pvt.get_onhand_quant(wro.organization_id,wro.inventory_item_id) AS onhand_quantity, 
+    wro.organization_id AS organization_id, 
+    wro.wip_entity_id AS wip_entity_id, 
+    null AS select_flag, 
+    1 AS materials_tabs, 
+    wro.inventory_item_id, 
+    eam_material_allocqty_pkg.allocated_quantity(wro.wip_entity_id, wro.operation_seq_num,wro.organization_id,wro.inventory_item_id) AS quantity_allocated, 
+    (
+    CASE 
+        WHEN wdj.status_type in (3,4) 
+        AND 
+        (
+            material_issue_by_mo is null 
+            OR material_issue_by_mo = 'Y'
+        ) 
+        THEN 'EamRequestMaterial' 
+        ELSE 'EamIconDisabled' 
+    END
+    ) AS RequestYN, 
+    null AS Atpselect, 
+    msik.atp_flag AS ATPFlag, 
+    decode ( msik.atp_flag, 'Y', r.rule_id , '') AS Atp_Rule_Id, 
+    decode (msik.atp_flag,'Y',r.rule_name,'') AS ATPRule, 
+    wdj.status_type, 
+    wro.wip_supply_type, 
+    wro.supply_locator_id, 
+    nvl(msik.effectivity_control,0) AS effectivity_control, 
+    nvl(msik.eam_item_type,0) AS eam_item_type, 
+    to_char(null) RequestMoreEn, 
+    ml1.meaning AS mrp_net_flag_disp, 
+    ml2.meaning AS atp_flag_disp, 
+    to_char(null) AS delete_allowed, 
+    ml3.meaning AS planned_flag, 
+    round(eed.estimated_cost,nvl(fc.precision,2)) AS estimated_cost,
+							wro.attribute_category,
+							wro.attribute1,
+							wro.attribute2,
+							wro.attribute3,
+							wro.attribute4,
+							wro.attribute5,
+							wro.attribute6,
+							wro.attribute7,
+							wro.attribute8,
+							wro.attribute9,
+							wro.attribute10,
+							wro.attribute11,
+							wro.attribute12,
+							wro.attribute13,
+							wro.attribute14,
+							wro.attribute15
+FROM mfg_lookups ml1, 
+    mfg_lookups ml2, 
+    mfg_lookups ml3, 
+    mfg_lookups ml4, 
+    bom_departments bd, 
+    wip_requirement_operations wro, 
+    mtl_item_locations_kfv milk, 
+    wip_discrete_jobs wdj, 
+    mtl_system_items_vl msik, 
+    mtl_atp_rules r, 
+    (SELECT    
+         decode(wp.component_atp_rule_id,null, decode(mtl.atp_rule_id, null, nvl(p.default_atp_rule_id,''), mtl.atp_rule_id),wp.component_atp_rule_id) AS atp_rule_id,    
+         mtl.organization_id,    
+         mtl.inventory_item_id    
+     FROM wip_parameters wp,    
+         mtl_system_items mtl,   
+         mtl_parameters p    
+     WHERE mtl.organization_id = wp.organization_id    
+         AND p.organization_id = mtl.organization_id   
+     ) m,  
+    (
+    SELECT 
+        SUM(NVL(ceed.item_cost,0)*NVL(ceed.required_quantity,0)) AS estimated_cost,
+        ceed.wip_entity_id,
+        ceed.operations_seq_num,
+        ceed.inventory_item_id 
+    FROM CST_EAM_WO_ESTIMATE_DETAILS ceed 
+    GROUP BY ceed.wip_entity_id,
+        ceed.operations_seq_num,
+        ceed.inventory_item_id
+    ) 
+    eed,
+ fnd_currencies fc, 
+ cst_organization_definitions cod  
+WHERE ml2.lookup_type='SYS_YES_NO' 
+    AND ml2.lookup_code=decode(msik.atp_flag,'Y',1,2) 
+    AND ml1.lookup_type(+)='SYS_YES_NO' 
+    AND ml1.lookup_code(+)=wro.mrp_net_flag 
+    AND ml4.lookup_type = 'WIP_SUPPLY' 
+    AND ml4.lookup_code = wro.wip_supply_type 
+    AND bd.department_id(+) = wro.department_id 
+    AND msik.organization_id= wro.organization_id 
+    AND msik.inventory_item_id= wro.inventory_item_id 
+    AND milk.inventory_location_id (+) = wro.supply_locator_id 
+    AND milk.organization_id (+) = wro.organization_id 
+    AND wdj.wip_entity_id = wro.wip_entity_id 
+    AND wdj.organization_id = wro.organization_id 
+    AND nvl(msik.stock_enabled_flag,'N') = 'Y' 
+    AND r.rule_id (+) = m.atp_rule_id
+    AND msik.organization_id = m.organization_id (+)    
+    AND msik.inventory_item_id = m.inventory_item_id (+)  
+    AND ml3.lookup_type='SYS_YES_NO' 
+    AND ml3.lookup_code=decode(wro.released_quantity,0,2,1) 
+    AND wro.wip_entity_id=eed.wip_entity_id(+) 
+    AND wro.operation_seq_num = eed.operations_seq_num(+) 
+    AND wro.inventory_item_id = eed.inventory_item_id(+)
+    AND (:0 IS NULL OR 
+	(EXISTS (SELECT 1
+	 	  FROM wip_op_resource_instances  wori, bom_resource_employees bdri
+		 WHERE wori.instance_id = bdri.instance_id
+		   AND bdri.person_id = NVL(:1, bdri.person_id)
+		   AND wori.wip_entity_id = wdj.wip_entity_id
+		   AND wori.organization_id = wdj.organization_id
+		   AND wori.operation_seq_num = wro.operation_seq_num)))
+ AND cod.organization_id = msik.organization_id 
+ AND fc.currency_code = cod.currency_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OperationSeqNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPERATION_SEQ_NUM"
+      Expression="OPERATION_SEQ_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT_CODE"
+      Expression="DEPARTMENT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateRequired"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DATE_REQUIRED"
+      Expression="DATE_REQUIRED"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_UOM_CODE"
+      Expression="PRIMARY_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequiredQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REQUIRED_QUANTITY"
+      Expression="REQUIRED_QUANTITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DecodeWroQuantityIssued0NullWroQuantityIssued"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="DECODE(WRO.QUANTITY_ISSUED,0,NULL,WRO.QUANTITY_ISSUED)"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityOpen"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QUANTITY_OPEN"
+      Expression="QUANTITY_OPEN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplySubinventory"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLY_SUBINVENTORY"
+      Expression="SUPPLY_SUBINVENTORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MrpNetFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MRP_NET_FLAG"
+      Expression="MRP_NET_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Material"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MATERIAL"
+      Expression="MATERIAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Locator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="204"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATOR"
+      Expression="LOCATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="204" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OnhandQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ONHAND_QUANTITY"
+      Expression="ONHAND_QUANTITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WIP_ENTITY_ID"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaterialsTabs"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MATERIALS_TABS"
+      Expression="MATERIALS_TABS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityAllocated"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QUANTITY_ALLOCATED"
+      Expression="QUANTITY_ALLOCATED"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requestyn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTYN"
+      Expression="REQUESTYN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Atpselect"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATPSELECT"
+      Expression="Atpselect"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Atpflag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATPFLAG"
+      Expression="ATPFLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AtpRuleId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ATP_RULE_ID"
+      Expression="AtpRuleId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Atprule"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATPRULE"
+      Expression="ATPRULE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusType"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="STATUS_TYPE"
+      Expression="STATUS_TYPE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipSupplyType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WIP_SUPPLY_TYPE"
+      Expression="WipSupplyType"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplyLocatorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUPPLY_LOCATOR_ID"
+      Expression="SupplyLocatorId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EFFECTIVITY_CONTROL"
+      Expression="EffectivityControl"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EamItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EAM_ITEM_TYPE"
+      Expression="EamItemType"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestMoreEn"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Requestmoreen"
+      Expression="Requestmoreen"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MrpNetFlagDisp"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MRP_NET_FLAG_DISP"
+      Expression="MrpNetFlagDisp"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AtpFlagDisp"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATP_FLAG_DISP"
+      Expression="AtpFlagDisp"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteAllowed"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETE_ALLOWED"
+      Expression="DeleteAllowed"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlannedFlag"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLANNED_FLAG"
+      Expression="PlannedFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ESTIMATED_COST"
+      Expression="EstimatedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE_CATEGORY"
+      Expression="ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE1"
+      Expression="ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE2"
+      Expression="ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE3"
+      Expression="ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE4"
+      Expression="ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE5"
+      Expression="ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE6"
+      Expression="ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE7"
+      Expression="ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE8"
+      Expression="ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE9"
+      Expression="ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE10"
+      Expression="ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE11"
+      Expression="ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE12"
+      Expression="ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE13"
+      Expression="ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE14"
+      Expression="ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE15"
+      Expression="ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemPrimaryUomCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_PRIMARY_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityIssued"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_ISSUED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipSupplyMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_SUPPLY_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HSAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="$none$"
+      AliasName="HSATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,385 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AssetContainerVO.xml 120.3.12010000.2 2008/11/06 23:21:28 mashah ship $ -->
+
+<ViewObject
+   Name="AssetContainerVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.workorder.server.AssetContainerVORowImpl"
+   ComponentClass="oracle.apps.eam.workorder.server.AssetContainerVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DISTINCT cii.instance_number AS asset_number,
+               cii.instance_id                             ,
+               cii.serial_number          AS asset_serial_number    ,
+               msik.concatenated_segments AS asset_group            ,
+               mel.location_codes         AS asset_area             ,
+               bd.department_code         AS owning_department      ,
+               DECODE(cii.location_type_code,'HZ_PARTY_SITES',
+               (SELECT address1
+               FROM    hz_locations hz,
+                       hz_party_sites hps
+               WHERE   hz.location_id    = hps.location_id
+                   AND hps.party_site_id = cii.location_id
+               ), 'HZ_LOCATIONS',
+               (SELECT address1
+               FROM    hz_locations hz
+               WHERE   hz.location_id = cii.location_id
+               ), 'VENDOR_SITE',
+               (SELECT address_line1
+               FROM    po_vendor_sites_all pvs
+               WHERE   pvs.vendor_site_id = cii.location_id
+               ), 'INVENTORY',
+               (SELECT address_line_1
+               FROM    hr_locations_all hrl
+               WHERE   hrl.location_id = cii.location_id
+               ), 'INTERNAL_SITE',
+               (SELECT address_line_1
+               FROM    hr_locations_all hrl
+               WHERE   hrl.location_id = cii.location_id
+               ), 'WIP',
+               (SELECT address1
+               FROM    hz_locations hz
+               WHERE   hz.location_id = cii.location_id
+               ), 'PROJECT',
+               (SELECT address1
+               FROM    hz_locations hz
+               WHERE   hz.location_id = cii.location_id
+               ), 'IN_TRANSIT',
+               (SELECT address1
+               FROM    hz_locations hz
+               WHERE   hz.location_id = cii.location_id
+               ), 'PO',
+               (SELECT address1
+               FROM    hz_locations hz
+               WHERE   hz.location_id = cii.location_id
+               ), NULL)                     AS current_location       ,
+               parent_cii.instance_number   AS parent_asset_number    ,
+               parent_cii.instance_id       AS parent_instance_id     ,
+               to_number(3)                 AS maintenance_object_type,
+               cii.instance_id              AS maintenance_object_id  ,
+               cii.inventory_item_id        AS item_id                ,
+               parent_cii.inventory_item_id AS parent_item_id         ,
+               (SELECT 'Y'
+               FROM    MTL_PARAMETERS mp
+               WHERE   mp.organization_id        =cii.last_vld_organization_id
+                   AND mp.maint_organization_id IN (:1)
+               ) AS asset_link_enabled,
+               (SELECT 'Y'
+               FROM    MTL_PARAMETERS mp
+               WHERE   mp.organization_id        =parent_cii.last_vld_organization_id
+                   AND mp.maint_organization_id IN (:2)
+               ) AS parent_link_enabled,
+               mp.organization_code,
+               mel.description           AS area_description,
+               cii.instance_description  AS asset_description,
+               ml1.meaning               AS asset_type                                 FROM    CSI_ITEM_INSTANCES cii       ,
+               MTL_SERIAL_NUMBERS msn       ,
+               MTL_OBJECT_GENEALOGY mog     ,
+               MTL_SERIAL_NUMBERS parent_msn,
+               CSI_ITEM_INSTANCES parent_cii,
+               MTL_SYSTEM_ITEMS_B_KFV msik  ,
+               BOM_DEPARTMENTS bd           ,
+               MTL_EAM_LOCATIONS mel        ,
+               (SELECT *
+               FROM    EAM_ORG_MAINT_DEFAULTS ed
+               WHERE   ed.organization_id =:3
+                   AND ed.object_type     =:4
+               ) eomd,
+               MTL_PARAMETERS mp,
+               mfg_lookups ml1
+       WHERE   cii.serial_number                 = msn.serial_number
+           AND cii.inventory_item_id             = msn.inventory_item_id
+           AND msn.gen_object_id                 = mog.object_id(+)
+           AND mog.parent_object_id              = parent_msn.gen_object_id (+)
+           AND NVL(mog.start_date_active(+),:5) <= :6
+           AND NVL(mog.end_date_active(+),:7)   >= :8
+           AND mog.genealogy_type(+)            =:9
+           AND parent_msn.serial_number          = parent_cii.serial_number(+)
+           AND parent_msn.inventory_item_id      = parent_cii.inventory_item_id(+)
+           AND cii.inventory_item_id             = msik.inventory_item_id
+           AND cii.instance_id                   = eomd.object_id (+)
+           AND eomd.owning_department_id         = bd.department_id(+)
+           AND eomd.area_id                      = mel.location_id(+)
+           AND cii.last_vld_organization_id      = mp.organization_id(+)
+           AND ml1.lookup_type                = 'MTL_EAM_ASSET_TYPE'
+           AND msik.eam_item_type              = ml1.lookup_code(+)
+              UNION
+              SELECT DISTINCT TO_CHAR(NULL)      AS asset_number           ,
+               to_number(NULL)            AS instance_id            ,
+               TO_CHAR(NULL)              AS asset_serial_number    ,
+               msik.concatenated_segments AS asset_group            ,
+               TO_CHAR(NULL)              AS asset_area             ,
+               TO_CHAR(NULL)              AS owning_department      ,
+               TO_CHAR(NULL)              AS current_location       ,
+               TO_CHAR(NULL)              AS parent_serial_number   ,
+               to_number(NULL)            AS parent_instance_id     ,
+               to_number(2)               AS maintenance_object_type,
+               msik.inventory_item_id     AS maintenance_object_id  ,
+               msik.inventory_item_id     AS item_id                ,
+               to_number(NULL)            AS parent_item_id         ,
+               TO_CHAR('N')               AS asset_link_enabled     ,
+               TO_CHAR('N')               AS parent_link_enabled    ,
+               mp.organization_code                                 ,
+               TO_CHAR(NULL)              AS area_description       ,
+               TO_CHAR(NULL)              AS asset_description      ,
+               ml1.meaning                AS asset_type
+       FROM    MTL_SYSTEM_ITEMS_B_KFV msik,
+               MTL_PARAMETERS mp,
+               mfg_lookups ml1
+       WHERE   mp.organization_id =:10
+        AND    ml1.lookup_type                = 'MTL_EAM_ASSET_TYPE'
+        AND    msik.eam_item_type              = ml1.lookup_code(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AssetNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_NUMBER"
+      Expression="ASSET_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetSerialNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_SERIAL_NUMBER"
+      Expression="ASSET_SERIAL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetGroup"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_GROUP"
+      Expression="ASSET_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetArea"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_AREA"
+      Expression="ASSET_AREA"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwningDepartment"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OWNING_DEPARTMENT"
+      Expression="OWNING_DEPARTMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentLocation"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_LOCATION"
+      Expression="CURRENT_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentAssetNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_ASSET_NUMBER"
+      Expression="PARENT_ASSET_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentInstanceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_INSTANCE_ID"
+      Expression="PARENT_INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintenanceObjectType"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAINTENANCE_OBJECT_TYPE"
+      Expression="MAINTENANCE_OBJECT_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaintenanceObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAINTENANCE_OBJECT_ID"
+      Expression="MAINTENANCE_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_ID"
+      Expression="ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_ITEM_ID"
+      Expression="PARENT_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetLinkEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_LINK_ENABLED"
+      Expression="ASSET_LINK_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentLinkEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_LINK_ENABLED"
+      Expression="PARENT_LINK_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_CODE"
+      Expression="ORGANIZATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AreaDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AREA_DESCRIPTION"
+      Expression="AREA_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_DESCRIPTION"
+      Expression="ASSET_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_TYPE"
+      Expression="ASSET_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

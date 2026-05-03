@@ -1,0 +1,684 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: JobOperationsVO.xml 120.22 2006/08/30 04:43:30 skaradib noship $ -->
+
+<ViewObject
+   Name="JobOperationsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.wsm.mes.move.server.JobOperationsVORowImpl"
+   ComponentClass="oracle.apps.wsm.mes.move.server.JobOperationsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  WE.wip_entity_name Job, WE.description Job_Description, BSO.operation_code Standard_Operation_Code, 
+BSO.operation_description, MSI.description Assembly_Description, ML1.meaning Job_Status, 
+WO.operation_seq_num Job_Operation, WO.wsm_op_seq_num Routing_Operation, BD.department_code Department, 
+decode(WO.operation_seq_num,        WLBJ.current_job_op_seq_num, 
+DECODE(WDJ.status_type,
+3, (WO.quantity_in_queue + WO.quantity_running + WO.quantity_waiting_to_move),
+6, (WO.quantity_in_queue + WO.quantity_running + WO.quantity_waiting_to_move),
+(WO.quantity_completed - WO.quantity_scrapped)), 
+decode(WO.quantity_completed, 0, 0, (WO.quantity_completed - WO.quantity_scrapped))) Assembly_Quantity, 
+MSI.primary_uom_code UOM, WO.first_unit_start_date Scheduled_Start_Date, 
+WO.last_unit_completion_date Scheduled_Completion_Date, WO.actual_start_date Start_Date
+, WO.actual_completion_date Completion_Date, WO.lowest_acceptable_yield Low_Yield_Trigger_Limit
+, (decode(WDJ.status_type, 4, WO.quantity_completed, 5, WO.quantity_completed, decode(WO.operation_seq_num, WLBJ.current_job_op_seq_num, ((WO.quantity_in_queue + WO.quantity_running + WO.quantity_waiting_to_move + WO.quantity_scrapped) - nvl(WO.wsm_bonus_quantity, 0)), WO.quantity_completed))) Move_In_Quantity
+, decode(WO.quantity_completed, 0, 0,((WO.quantity_completed - WO.quantity_scrapped)+nvl(WO.wsm_bonus_quantity, 0))) Move_Out_Quantity, nvl(WO.wsm_bonus_quantity, 0) Bonus_Quantity
+, WO.quantity_scrapped Scrap_Quantity, WE.wip_entity_id, MSI.concatenated_segments assembly, WE.organization_id, BD.department_id, BD.scrap_account, WLBJ.current_job_op_seq_num, WLBJ.current_rtg_op_seq_num,
+ML2.meaning current_step, decode(WCO.operation_seq_num, null, BSO.yield, WCO.yield) expected_operation_yield, WDJ.bom_revision, WDJ.primary_item_id, WO.standard_operation_id,
+DECODE(NVL(WO.quantity_completed, 0), 0, NULL, 
+DECODE(WO.operation_seq_num, WLBJ.current_job_op_seq_num,
+        DECODE(WDJ.status_type, 
+            4, ((WO.quantity_completed - WO.quantity_scrapped)/WO.quantity_completed),
+            5, ((WO.quantity_completed - WO.quantity_scrapped)/WO.quantity_completed), 
+            DECODE(WO1.current_step_type, 
+                3, ((WO.quantity_completed - WO.quantity_scrapped)/WO.quantity_completed), 
+                NULL)
+        ), 
+        ((WO.quantity_completed - WO.quantity_scrapped)/WO.quantity_completed))
+    ) operation_yield,  
+WO1.current_step_type,
+WO.wsm_update_quantity_txn_id bonus_transaction_id, WDJ.job_type,
+WO1.current_step_type current_step_num,
+WDJ.status_type, WO.quantity_in_queue, WO.quantity_running, WO.quantity_waiting_to_move,
+WDJ.date_released released_date,
+(WO.quantity_in_queue + WO.quantity_running + WO.quantity_waiting_to_move) available_quantity,
+WDJ.start_quantity job_start_quantity,
+WDJ.quantity_scrapped job_scrap_quantity
+FROM    WIP_DISCRETE_JOBS WDJ,
+WIP_OPERATIONS WO,
+WIP_ENTITIES WE,
+BOM_STANDARD_OPERATIONS BSO, 
+MTL_SYSTEM_ITEMS_KFV MSI,
+MFG_LOOKUPS ML1,
+BOM_DEPARTMENTS BD,
+WSM_LOT_BASED_JOBS WLBJ,
+MFG_LOOKUPS ML2,
+WSM_COPY_OPERATIONS WCO,
+(SELECT to_number(decode(QUANTITY_IN_QUEUE, 
+        0, decode(QUANTITY_RUNNING,
+            0,
+        decode(QUANTITY_WAITING_TO_MOVE,
+            0,
+            null,
+            3),
+            2),
+        1)) current_step_type, operation_seq_num, wip_entity_id
+FROM WIP_OPERATIONS
+) WO1
+WHERE WDJ.wip_entity_id = :1
+AND WE.wip_entity_id = WDJ.wip_entity_id
+AND WO.wip_entity_id = WDJ.wip_entity_id
+AND WO.operation_seq_num = :2
+AND BSO.standard_operation_id(+) = WO.standard_operation_id
+AND MSI.inventory_item_id = WDJ.primary_item_id
+AND MSI.organization_id = WDJ.organization_id
+AND ML1.lookup_type = 'WIP_JOB_STATUS'
+AND ML1.lookup_code = WDJ.status_type
+AND BD.department_id = WO.department_id
+AND WDJ.wip_entity_id  = WLBJ.wip_entity_id
+AND WO1.wip_entity_id = WLBJ.wip_entity_id
+AND WO1.operation_seq_num = WLBJ.current_job_op_seq_num
+AND ML2.lookup_type(+) = 'WIP_INTRAOPERATION_STEP'
+AND ML2.lookup_code(+) = WO1.current_step_type
+AND WCO.wip_entity_id(+) = WO.wip_entity_id
+AND WCO.operation_seq_num(+) = WO.wsm_op_seq_num
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Job"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB"
+      Expression="JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_DESCRIPTION"
+      Expression="JOB_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StandardOperationCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STANDARD_OPERATION_CODE"
+      Expression="STANDARD_OPERATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATION_DESCRIPTION"
+      Expression="OPERATION_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssemblyDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSEMBLY_DESCRIPTION"
+      Expression="ASSEMBLY_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_STATUS"
+      Expression="JOB_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobOperation"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="JOB_OPERATION"
+      Expression="JOB_OPERATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoutingOperation"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ROUTING_OPERATION"
+      Expression="ROUTING_OPERATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Department"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT"
+      Expression="DEPARTMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssemblyQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ASSEMBLY_QUANTITY"
+      Expression="ASSEMBLY_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScheduledStartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="SCHEDULED_START_DATE"
+      Expression="SCHEDULED_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScheduledCompletionDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="SCHEDULED_COMPLETION_DATE"
+      Expression="SCHEDULED_COMPLETION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompletionDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="COMPLETION_DATE"
+      Expression="COMPLETION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LowYieldTriggerLimit"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LOW_YIELD_TRIGGER_LIMIT"
+      Expression="LOW_YIELD_TRIGGER_LIMIT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MoveInQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MOVE_IN_QUANTITY"
+      Expression="MOVE_IN_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MoveOutQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MOVE_OUT_QUANTITY"
+      Expression="MOVE_OUT_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BonusQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BONUS_QUANTITY"
+      Expression="BONUS_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScrapQuantity"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SCRAP_QUANTITY"
+      Expression="SCRAP_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WIP_ENTITY_ID"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Assembly"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSEMBLY"
+      Expression="ASSEMBLY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT_ID"
+      Expression="DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScrapAccount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SCRAP_ACCOUNT"
+      Expression="SCRAP_ACCOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BonusAccount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentJobOpSeqNum"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENTJOBOPSEQNUM"
+      Expression="CurrentJobOpSeqNum"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentRtgOpSeqNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_RTG_OP_SEQ_NUM"
+      Expression="CURRENT_JOB_OP_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentStep"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_STEP"
+      Expression="CURRENT_RTG_OP_SEQ_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpectedOperationYield"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EXPECTED_OPERATION_YIELD"
+      Expression="EXPECTED_OPERATION_YIELD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BomRevision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BomRevision"
+      Expression="BomRevision"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryItemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PrimaryItemId"
+      Expression="PrimaryItemId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StandardOperationId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="StandardOperationId"
+      Expression="StandardOperationId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationYield"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OperationYield"
+      Expression="OperationYield"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentStepType"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENTSTEPTYPE"
+      Expression="CurrentStepType"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BonusTransactionId"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BONUS_TRANSACTION_ID"
+      Expression="CURRENT_STEP_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobType"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="JobType"
+      Expression="JobType"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentStepNum"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CurrentStepNum"
+      Expression="CurrentStepNum"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusType"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="StatusType"
+      Expression="StatusType"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityInQueue"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_IN_QUEUE"
+      Expression="QUANTITY_IN_QUEUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityRunning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_RUNNING"
+      Expression="QUANTITY_RUNNING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityWaitingToMove"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_WAITING_TO_MOVE"
+      Expression="QUANTITY_WAITING_TO_MOVE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleasedDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="ReleasedDate"
+      Expression="ReleasedDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AvailableQuantity"
+      Expression="AvailableQuantity"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+         Name="JobStartQuantity"
+         IsPersistent="false"
+         Precision="255"
+         Type="oracle.jbo.domain.Number"
+         ColumnType="VARCHAR2"
+         AliasName="START_QUANTITY"
+         Expression="START_QUANTITY"
+         SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+         Name="JobScrapQuantity"
+         IsPersistent="false"
+         Precision="255"
+         Type="oracle.jbo.domain.Number"
+         ColumnType="VARCHAR2"
+         AliasName="QUANTITY_SCRAPPED"
+         Expression="QUANTITY_SCRAPPED"
+         SQLType="NUMERIC" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="JobOperation" />
+      <Item Value="WipEntityId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="JobOpSecondaryQuantitiesVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpSecondaryQuantitiesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="JobOpScrapCodesVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpToScrapCodesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="JobOpBonusCodesVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpToBonusCodesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="JobOpResourcesVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpToResourcesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="JobOpResourceActualTimesVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpToResourceActualTimesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="JobOpNextOperationsVO"
+      ViewLink="oracle.apps.wsm.mes.move.server.JobOpToNextOperationsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

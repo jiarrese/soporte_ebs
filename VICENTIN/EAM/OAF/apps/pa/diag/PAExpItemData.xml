@@ -1,0 +1,666 @@
+<!-- 
+/*===========================================================================+
+ |      Copyright (c) 2007 Oracle Corporation, Redwood Shores, CA, USA       |
+ |                         All rights reserved.                              |
+ +===========================================================================+
+ |  PAExpItemData                                                            |
+ |  This test collects expenditure item data                                 |
+ |  ER: 5624357                                                              |
+ |                                                                           |
+ | HISTORY                                                                   |
+ | 22-Jan-2007   vbkumar     Created.                                        |
+ | 27-Feb-2007   nkapling    bug 5904685 Commented call to ListImpOptions    |
+ +===========================================================================
+ | R12 HISTORY                                                               |
+ |                                                                           |
+ | 23-May-2007    Lamalviy    Created for R12.                               |
+ +===========================================================================*/
+ $Header: PAExpItemData.xml 120.0.12000000.1 2007/07/11 07:29:42 vbkumar noship $
+ -->
+<XMLTest xmlns="http://oracle.com/support/diag/XMLContentSchema" file-name="PAExpItemData" file-version="115.0" compatible-with="XMLEngine" compatible-with-version="115.0" >
+   <header>
+     <groupname>Data Collection</groupname>
+     <testName>Expenditure Item</testName>
+     <validApplications>
+       <application appId="275"/>
+       <application appId="8402"/>
+     </validApplications>
+     <description>This data collection test will gather relevant data for a given expenditure item</description>
+     <usageDescription>This test will assist with reviewing the progress, status and data of an expenditure item 
+       in Oracle Projects. It will be particularly useful in reviewing any transactional related issues 
+       that may have arisen with that expenditure item.
+     </usageDescription>
+     <parameterDescription>
+       All parameters are required.
+       Expenditure Item Id - Query the affected expenditure item in the expenditure inquiry form. 
+       Use: Help -> Diagnostics -> Examine to view the value of the field expenditure_item_id. 
+       Depending on the folder view, the expenditure item id may also be displayed in the 
+       transaction id column of the expenditure inquiry screen
+     </parameterDescription>
+     <inputParameters>
+       <param dataType="number" name="expendItemId" displayName="Expenditure Item Id" nullAllowed="false">
+         <sql>$SQL_EXPEND_ITEM</sql>
+       </param>
+     </inputParameters>
+   </header>
+
+   <variable name="SQL_EXPEND_ITEM">
+     <sql>
+       SELECT e.*
+       ,      t.project_id
+       FROM   PA_EXPENDITURE_ITEMS_ALL e
+       ,      PA_TASKS t
+       WHERE  e.task_id = t.task_id (+)
+       AND    e.expenditure_item_id = :1
+     </sql>
+   </variable>
+
+   <doAPI name="displayProductStatus">
+     <api>
+       <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductStatus</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="int[]" name="productIds">275, 8721, 101, 8402, 8404, 800, 200, 777, 712</param>
+       </parameters>
+     </api>  
+     <sectionHeading/>
+   </doAPI>
+     
+   <doAPI name="displayRollupPatches">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.displayRollupPatches</method> 
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+       </parameters>
+     </api>
+   </doAPI> 
+
+   <doSQL name="SQL_EXPEND_ITEM_RESULTS">
+     <sql>$SQL_EXPEND_ITEM</sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <storeColumn dataType="number" name="expenditure_item_id"/>
+     <storeColumn dataType="number" name="expenditure_id"/>
+     <storeColumn dataType="date" name="expenditure_item_date"/>
+     <storeColumn dataType="number" name="org_id"/>
+     <storeColumn dataType="number" name="adjusted_expenditure_item_id"/>
+     <storeColumn dataType="number" name="transferred_from_exp_item_id"/>
+     <storeColumn dataType="number" name="task_id"/>
+     <storeColumn dataType="varchar" name="transaction_source"/>
+     <storeColumn dataType="varchar" name="expenditure_type"/>
+     <storeColumn dataType="number" name="project_id"/>
+     <storeColumn dataType="varchar" name="system_linkage_function"/>
+     <sectionHeading>Expenditure Item</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_ITEMS_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPENDITURE">
+     <sql>
+       SELECT distinct f.full_name "Incurred|By|Person"   
+       ,      e.*   
+       ,      org.name "Incurred|By|Organization"   
+       FROM   PA_EXPENDITURES_ALL e   
+       ,      PA_EXPENDITURE_ITEMS_ALL ei   
+       ,      PER_ALL_PEOPLE_F f   
+       ,      HR_ALL_ORGANIZATION_UNITS_VL org
+       WHERE  e.expenditure_id = :1   
+       AND    ei.expenditure_id = e.expenditure_id 
+       AND    f.person_id (+) = e.incurred_by_person_id   
+       AND    f.effective_end_date (+) > sysdate 
+       AND    org.organization_id (+) = e.incurred_by_organization_id 
+       ORDER BY e.expenditure_id 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_id</param>
+     </parameters>
+     <storeColumn dataType="varchar" name="expenditure_group"/>
+     <storeColumn dataType="number" name="incurred_by_person_id"/>
+     <sectionHeading>Expenditures</sectionHeading>
+     <tableHeading>PA_EXPENDITURES_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_GROUPS">
+     <sql>
+       SELECT * 
+       FROM PA_EXPENDITURE_GROUPS_ALL grp 
+       WHERE grp.expenditure_group = :1
+       AND nvl(grp.org_id,-99) = nvl( :2 ,-99)
+     </sql>
+     <parameters>
+       <param dataType="varchar" name="expendGroup" bindTo=":1">$SQL_EXPENDITURE.expenditure_group</param>
+       <param dataType="number" name="orgId" bindTo=":2">$SQL_EXPEND_ITEM_RESULTS.org_id</param>
+     </parameters>
+     <sectionHeading>Expenditure Groups</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_GROUPS_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_COST_DISTRIBUTIONS">
+     <sql>
+       SELECT cdl.* 
+       ,      nvl(lookup.meaning,'Null') "Transfer|Status|Code" 
+       FROM   PA_COST_DISTRIBUTION_LINES_ALL cdl 
+       ,      PA_LOOKUPS lookup 
+       WHERE  cdl.expenditure_item_id = :1 
+       AND    lookup.lookup_type = 'TRANSFER STATUS' 
+       AND    cdl.transfer_status_code = lookup.lookup_code (+) 
+       order by cdl.line_num 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Cost Distribution Lines</sectionHeading>
+     <tableHeading>PA_COST_DISTRIBUTION_LINES_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_BATCHES">
+     <sql>
+       SELECT batch.* 
+       FROM   PA_EXPENDITURE_BATCHES batch 
+       ,      PA_COST_DISTRIBUTION_LINES_ALL cdl 
+       WHERE  batch.batch_name = cdl.batch_name 
+       AND    cdl.expenditure_item_id = :1  
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Expenditure Batches</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_BATCHES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_ITEM_ADJ_ACT">
+     <sql>
+       SELECT adj.* 
+       ,      cpt.user_concurrent_program_name 
+       ,      cp.concurrent_program_name 
+       FROM   PA_EXPEND_ITEM_ADJ_ACTIVITIES adj 
+       ,      FND_CONCURRENT_PROGRAMS cp 
+       ,      FND_CONCURRENT_PROGRAMS_VL cpt 
+       WHERE  adj.expenditure_item_id = :1 
+       AND    cp.concurrent_program_id (+) = adj.program_id 
+       AND    cp.application_id (+) = adj.program_application_id 
+       AND    cpt.concurrent_program_id (+) = cp.concurrent_program_id 
+       AND    cpt.application_id (+) = cp.application_id 
+       order by adj.activity_date
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Expenditure Item Adjustment Activities</sectionHeading>
+     <tableHeading>PA_EXPEND_ITEM_ADJ_ACTIVITIES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_REV_DIST_LINES">
+     <sql>
+       SELECT   * 
+       FROM     PA_CUST_REV_DIST_LINES_ALL rdl 
+       WHERE    rdl.expenditure_item_id = :1 
+       ORDER BY rdl.draft_revenue_num
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Revenue Distribution Lines</sectionHeading>
+     <tableHeading>PA_CUST_REV_DIST_LINES_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_ITEM_ADJ">
+     <sql>$SQL_EXPEND_ITEM</sql>
+     <parameters>
+       <param dataType="number" name="adjustExpendItemId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.adjusted_expenditure_item_id</param>
+     </parameters>
+     <sectionHeading>Adjusted Expenditure Item</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_ITEMS_ALL - ADJUSTED ITEM</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_ITEM_TRANS">
+     <sql>$SQL_EXPEND_ITEM</sql>
+     <parameters>
+       <param dataType="number" name="transfExpendItemId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.transferred_from_exp_item_id</param>
+     </parameters>
+     <sectionHeading>Transferred Expenditure Item</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_ITEMS_ALL - TRANSFERRED FROM ITEM</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_HIST">
+     <sql>
+       SELECT hist.* 
+       FROM   PA_EXPENDITURE_HISTORY hist
+       WHERE  hist.expenditure_id = :1
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_id</param>
+     </parameters>
+     <sectionHeading>Expenditure History</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_HISTORY</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_COMMENTS">
+     <sql>
+       SELECT comments.* 
+       FROM   PA_EXPENDITURE_COMMENTS comments 
+       WHERE  comments.expenditure_item_id = :1 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Expenditure Comments</sectionHeading>
+     <tableHeading>PA_EXPENDITURE_COMMENTS</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_EXPEND_DENORM">
+     <sql>
+       SELECT denorm.* 
+       FROM  PA_EI_DENORM denorm
+       WHERE denorm.expenditure_id = :1
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_id</param>
+     </parameters>
+     <sectionHeading>Expenditure Item Denormalised</sectionHeading>
+     <tableHeading>PA_EI_DENORM</tableHeading>
+   </doSQL>
+
+   <doAPI name="listProject">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.listProject</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="BigDecimal" name="projectId">$SQL_EXPEND_ITEM_RESULTS.project_id</param>
+       </parameters>
+     </api>
+   </doAPI>
+   
+   <doSQL name="SQL_PROJECT_TYPE" actionType="storeOnly">
+     <sql>
+       SELECT project_type 
+       FROM   PA_PROJECTS
+       WHERE  project_id = :1
+     </sql>
+     <parameters>
+       <param dataType="number" name="projectId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.project_id</param>
+     </parameters>
+     <storeColumn dataType="varchar" name="project_type"/>
+   </doSQL>
+   
+   <doAPI name="listProjectType">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.listProjectType</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="String" name="projectType">$SQL_PROJECT_TYPE.project_type</param>
+       </parameters>
+     </api>
+   </doAPI>
+
+   <doAPI name="getTopTaskNumber">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.getTopTaskNumber</method>
+<!--       <store>
+         <returnVariable dataType="String" id="topTaskNumber" name="topTaskNumber"/>
+       </store>
+-->
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="BigDecimal" name="taskId">$SQL_EXPEND_ITEM_RESULTS.task_id</param>
+       </parameters>
+     </api>
+   </doAPI>
+
+   <doAPI name="getTaskId">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.getTaskId</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="String" name="topTaskNumber">$getTopTaskNumber</param>
+         <param dataType="int" name="projectId">$SQL_EXPEND_ITEM_RESULTS.project_id</param>
+       </parameters>
+     </api>
+   </doAPI>
+
+   <doAPI name="listTasks">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.listTasks</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="BigDecimal" name="projectId">$SQL_EXPEND_ITEM_RESULTS.project_id</param>
+         <param dataType="BigDecimal" name="taskId">$SQL_EXPEND_ITEM_RESULTS.task_id</param>
+         <param dataType="BigDecimal" name="topTaskId">$getTaskId</param>
+         <param dataType="String" name="taskIds"/>
+       </parameters>
+     </api>
+   </doAPI>
+
+   <doSQL name="SQL_TRANSACTION_CONTROLS">
+     <sql>
+       SELECT tc.* 
+       ,      proj.segment1 "Project Number" 
+       ,      task.task_number "Task Number" 
+       ,      person.full_name "Employee" 
+       ,      lookup.meaning "Billable|Indicator" 
+       FROM   PA_TRANSACTION_CONTROLS tc 
+       ,      PA_PROJECTS_ALL proj 
+       ,      PA_TASKS task 
+       ,      PER_ALL_PEOPLE_F person 
+       ,      PA_LOOKUPS lookup 
+       WHERE  tc.project_id = :1 
+       AND    tc.project_id = proj.project_id 
+       AND    tc.task_id = task.task_id (+)   
+       AND    tc.person_id = person.person_id (+) 
+       AND    tc.start_date_active BETWEEN
+              nvl(person.effective_start_date, tc.start_date_active) 
+              AND nvl(person.effective_end_date, tc.start_date_active+1) 
+       AND    lookup.lookup_type = 'BILLABLE INDICATOR' 
+       AND    tc.billable_indicator = lookup.lookup_code (+) 
+       ORDER BY tc.task_id
+     </sql>
+     <parameters>
+       <param dataType="number" name="projectId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.project_id</param>
+     </parameters>
+     <sectionHeading>Transaction Controls</sectionHeading>
+     <tableHeading>PA_TRANSACTION_CONTROLS</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_PA_TRANSACTION_SOURCES">
+     <sql>
+        SELECT * 
+        FROM  PA_TRANSACTION_SOURCES source 
+        WHERE source.transaction_source = :1    
+     </sql>
+     <parameters>
+       <param dataType="varchar" name="transactionSource" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.transaction_source</param>
+     </parameters>
+     <sectionHeading>Transaction Sources</sectionHeading>
+     <tableHeading>PA_TRANSACTION_SOURCES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_HR_ALL_ORGANIZATION_UNITS">
+     <sql>
+        SELECT hrorg.* 
+        ,     bsorg.name "Business|Group|Name" 
+        ,     bsorg.date_from "Bus Group|Date From" 
+        ,     bsorg.date_to "Bus Group|Date To" 
+        FROM  HR_ALL_ORGANIZATION_UNITS hrorg 
+        ,     HR_ALL_ORGANIZATION_UNITS bsorg 
+        WHERE hrorg.organization_id = 
+              (select incurred_by_organization_id 
+              from    pa_expenditures_all 
+              where   expenditure_id = :1) 
+        AND   hrorg.business_group_id = bsorg.organization_id (+)      
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendId" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_id</param>
+     </parameters>
+     <sectionHeading>Organizations</sectionHeading>
+     <sectionHeadingDescription>Information for the organization which incurred the 
+       expenditure (i.e. pa_expenditures_all.incurred_by_organization_id)</sectionHeadingDescription>
+     <tableHeading>HR_ALL_ORGANIZATION_UNITS</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_PER_PEOPLE_F">
+     <sql>
+      SELECT person.* 
+      ,      org.name "Business|Group|Name"
+      FROM   PER_PEOPLE_F person 
+      ,      HR_ORGANIZATION_UNITS org 
+      WHERE  person.person_id = :1 
+      AND    person.business_group_id = org.organization_id (+) 
+     </sql>
+     <parameters>
+       <param dataType="number" name="personId" bindTo=":1">$SQL_EXPENDITURE.incurred_by_person_id</param>
+     </parameters>
+     <sectionHeading>Person</sectionHeading>
+     <sectionHeadingDescription>Information for the person which incurred the expenditure 
+       (i.e. pa_expenditures_all.incurred_by_person_id)</sectionHeadingDescription>
+     <tableHeading>PER_PEOPLE_F</tableHeading>
+   </doSQL>
+
+   <doAPI name="beginSection">
+     <api>
+       <method>oracle.apps.jtf.regress.qatool.report.Report.beginSection</method> 
+       <parameters>
+         <param dataType="String" name="beginSection">Expenditure Types</param>
+       </parameters>
+     </api>
+   </doAPI> 
+
+   <doSQL name="SQL_PA_EXPENDITURE_TYPES">
+     <sql>
+      SELECT * 
+      FROM   PA_EXPENDITURE_TYPES exptype 
+      WHERE  exptype.expenditure_type = nvl( :1 ,exptype.expenditure_type)
+     </sql>
+     <parameters>
+       <param dataType="varchar" name="expendType" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_type</param>
+     </parameters>
+     <tableHeading>PA_EXPENDITURE_TYPES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_PA_EXPENDITURE_COST_RATES">
+     <sql>
+      SELECT * 
+      FROM   PA_EXPENDITURE_COST_RATES_ALL rate 
+      WHERE  rate.expenditure_type = nvl( :1 ,rate.expenditure_type) 
+      AND    nvl(rate.org_id,-99) = nvl( :2 ,-99)      
+     </sql>
+     <parameters>
+       <param dataType="varchar" name="expendType" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.expenditure_type</param>
+       <param dataType="number" name="orgId" bindTo=":2">$SQL_EXPEND_ITEM_RESULTS.org_id</param>
+     </parameters>
+     <tableHeading>PA_EXPENDITURE_COST_RATES_ALL</tableHeading>
+   </doSQL>
+
+   <doAPI name="endSection">
+     <api>
+       <method>oracle.apps.jtf.regress.qatool.report.Report.endSection</method> 
+     </api>
+   </doAPI>
+   
+   <doSQL name="SQL_PA_SYSTEM_LINKAGES">
+     <sql>
+        SELECT *
+        FROM   PA_SYSTEM_LINKAGES link 
+        WHERE  link.function = :1
+     </sql>
+     <parameters>
+       <param dataType="varchar" name="slFunction" bindTo=":1">$SQL_EXPEND_ITEM_RESULTS.system_linkage_function</param>
+     </parameters>
+     <sectionHeading>System Linkage Function</sectionHeading>
+     <tableHeading>PA_SYSTEM_LINKAGES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_PA_TRANSACTION_INTERFACE">
+     <sql>
+        SELECT paint.* 
+        ,      lookup.meaning "Transaction|Status|Code" 
+        ,      lookup2.meaning "Transaction|Reject|Code" 
+        FROM   PA_TRANSACTION_INTERFACE_ALL paint 
+        ,      PA_LOOKUPS lookup 
+        ,      PA_LOOKUPS lookup2 
+        WHERE  paint.expenditure_item_id = :1 
+        AND    lookup.lookup_type = 'TRANSACTION STATUS' 
+        AND    lookup.lookup_code = paint.transaction_status_code 
+        AND    lookup2.lookup_type (+) = 'TRANSACTION REJECTION REASON' 
+        AND    lookup2.lookup_code (+) = paint.transaction_rejection_code 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>Projects Transaction Interface</sectionHeading>
+     <tableHeading>PA_TRANSACTION_INTERFACE_ALL</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_GL_INTERFACE">
+     <sql>
+       SELECT * 
+       FROM   PA_GL_INTERFACE int 
+       WHERE  int.reference26 in  
+              (SELECT cdl.batch_name 
+              FROM    PA_COST_DISTRIBUTION_LINES_ALL cdl 
+              WHERE   cdl.expenditure_item_id = :1)      
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>General Ledger Interface</sectionHeading>
+     <tableHeading>GL_INTERFACE</tableHeading>
+     <notes>gl_interface.reference21, gl_interface.reference26, pa_gl_interface.reference21, 
+       pa_gl_interface.reference26 map to PA_COST_DISTRIBUTION_LINES_ALL.batch_name</notes>
+   </doSQL>
+
+   <doSQL name="SQL_GL_JE_BATCHES">
+     <sql>
+        SELECT glbatch.*     
+        ,      sob.name "Set of|Books Name" 
+        ,      lookupBatch.meaning "Batch Status Desc" 
+        FROM   GL_JE_BATCHES glbatch 
+        ,      GL_JE_HEADERS glheader 
+        ,      GL_SETS_OF_BOOKS sob 
+        ,      GL_LOOKUPS lookupBatch 
+        WHERE  glbatch.je_batch_id = glheader.je_batch_id 
+        AND    glheader.je_header_id in  
+               (SELECT glline.je_header_id 
+               FROM    GL_JE_LINES glline 
+               WHERE   glline.reference_1 in 
+                       (SELECT cdl.batch_name 
+                       FROM    PA_COST_DISTRIBUTION_LINES_ALL cdl 
+                       WHERE   cdl.expenditure_item_id = :1 
+                       ) 
+               ) 
+        AND    lookupBatch.lookup_type = 'BATCH_STATUS' 
+        AND    glbatch.status = lookupBatch.lookup_code 
+        AND    glbatch.set_of_books_id = sob.set_of_books_id (+) 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>General Ledger Journal Batches</sectionHeading>
+     <tableHeading>GL_JE_BATCHES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_GL_JE_HEADERS">
+     <sql>
+      SELECT glheader.* 
+      ,      sob.name "Set of|Books Name" 
+      FROM   GL_JE_HEADERS glheader 
+      ,      GL_SETS_OF_BOOKS sob 
+      WHERE  glheader.je_header_id in  
+             (SELECT glline.je_header_id 
+             FROM    GL_JE_LINES glline 
+             WHERE   glline.reference_1 in 
+                     (SELECT cdl.batch_name 
+                     FROM    PA_COST_DISTRIBUTION_LINES_ALL cdl 
+                     WHERE   cdl.expenditure_item_id = :1 
+                     ) 
+             ) 
+      AND    glheader.set_of_books_id = sob.set_of_books_id (+) 
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>General Ledger Journal Headers</sectionHeading>
+     <tableHeading>GL_JE_HEADERS</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_GL_JE_LINES">
+     <sql>
+       SELECT * 
+       FROM   GL_JE_LINES glline 
+       WHERE  glline.reference_1 in  
+              (SELECT cdl.batch_name 
+              FROM    PA_COST_DISTRIBUTION_LINES_ALL cdl 
+              WHERE   cdl.expenditure_item_id = :1) 
+       ORDER BY glline.je_header_id, glline.je_line_num
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>General Ledger Journal Lines</sectionHeading>
+     <tableHeading>GL_JE_LINES</tableHeading>
+   </doSQL>
+
+   <doSQL name="SQL_GL_IMPORT_REFS">
+     <sql>
+       SELECT * 
+       FROM   GL_IMPORT_REFERENCES ref 
+       WHERE  ref.reference_1 in  
+              (SELECT cdl.batch_name 
+              FROM    PA_COST_DISTRIBUTION_LINES_ALL cdl 
+              WHERE   cdl.expenditure_item_id = :1) 
+       ORDER BY je_batch_id, je_header_id, je_line_num
+     </sql>
+     <parameters>
+       <param dataType="number" name="expendItemId" bindTo=":1">$expendItemId</param>
+     </parameters>
+     <sectionHeading>General Ledger Import References</sectionHeading>
+     <tableHeading>GL_IMPORT_REFERENCES</tableHeading>
+   </doSQL>
+<!-- Bug 5904685
+   <doAPI name="listImpOptions">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.listImpOptions</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+       </parameters>
+     </api>       
+   </doAPI>
+-->
+
+   <doAPI name="displayInvalidObjects">
+     <api>
+       <method>oracle.apps.jtf.regress.qatool.base.DBUtility.displayInvalidObjects</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="String" name="object">PA</param>
+         <param dataType="String" name="tableHeader">Projects Invalid Objects</param>
+       </parameters>
+     </api>
+     <sectionHeading>Invalid Objects</sectionHeading>
+   </doAPI>
+
+   <doAPI name="displayProductProfiles">
+     <api>
+       <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductProfiles</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="int" name="pApplicationID">275</param>
+         <param dataType="String" name="pHeader">Profile Options</param>
+         <param dataType="String" name="pTableTitle"></param>
+       </parameters>
+     </api>
+   </doAPI>
+
+   <variable name="PACKAGES_SQL">
+     <sql>
+       SELECT object_name 
+       FROM   ALL_OBJECTS 
+       WHERE  (object_name like 'PA~_EXPENDITURE%' escape '~' 
+              OR object_name like 'PA~_ALLOC%' escape '~' 
+              OR object_name like 'PA~_PERIOD%' escape '~' 
+              OR object_name like 'PA~_TRANSACTIONS%' escape '~' 
+              OR object_name in ('PA_COST','PA_COSTING','PA_COSTING_CLIENT_EXTNS' 
+              , 'PA_EXP_COPY','PA_HR_COST_RATES','PA_TRANS_UTILS','PA_UTILS' 
+              , 'PA_UTILS2','PA_UTILS3','PA_UTILS4','PA_ADJUSTMENTS')) 
+       AND    object_type = 'PACKAGE BODY' 
+       AND    owner = :1 
+       ORDER BY object_name
+     </sql>
+   </variable>
+   
+   <doAPI name="displayPkgVersions">
+     <api>
+       <method>oracle.apps.pa.diag.PAUtility.displayPkgVersions</method>
+       <parameters>
+         <param dataType="Report" name="report">report</param>
+         <param dataType="String" name="sql">$PACKAGES_SQL</param>
+       </parameters>
+     </api>
+   </doAPI>   
+
+   <displayReferences>
+     <reference noteId="228111.1">Troubleshooting Oracle Projects Costing Expenditure Processing</reference>
+     <reference noteId="228099.1">Current Issues for Oracle Projects Costing Expenditure Processing</reference>
+     <reference noteId="228105.1">Frequently Asked Questions Oracle Project Costing Expenditure Processing</reference>
+   </displayReferences>
+
+</XMLTest>

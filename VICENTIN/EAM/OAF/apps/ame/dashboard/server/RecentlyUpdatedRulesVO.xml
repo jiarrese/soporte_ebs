@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: RecentlyUpdatedRulesVO.xml 120.3 2005/09/22 10:11 ubhat noship $ -->
+
+<ViewObject
+   Name="RecentlyUpdatedRulesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ame.dashboard.server.RecentlyUpdatedRulesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select base.rule_id                         RULE_ID,
+      base.rule_type                       RULE_TYPE,
+      base.rule_description                RULE_DESCRIPTION,
+      base.last_update_date                LAST_UPDATE_DATE,
+      base.last_updated_by                 LAST_UPDATED_BY,
+      lookup.meaning                       LAST_UPDATE_ACTION,
+      base.application_id                  APPLICATION_ID,
+      base.transaction_type_description    TRANSACTION_TYPE_DESCRIPTION,
+      base.transaction_type_id             TRANSACTION_TYPE_ID,
+      base.fnd_application_id              FND_APPLICATION_ID,
+      to_char(base.rule_usage_start_date,'YYYY:MM:DD:HH24:MI:SS')           RULE_USAGE_START_DATE,
+      to_char(base.rule_usage_end_date,'YYYY:MM:DD:HH24:MI:SS')             RULE_USAGE_END_DATE,
+      to_char(base.last_update_date,'YYYY:MM:DD:HH24:MI:SS')                FULL_LAST_UPDATE_DATE,
+      decode(sign(base.rule_usage_end_date - sysdate),1,'UpdateEnabled','UpdateDisabled')  RULE_UPDATABLE,
+      :1 RULES_ACCESS,
+      lookup.lookup_code                   LAST_UPDATE_ACTION_CODE
+ from fnd_lookups lookup,
+    (select rdef.rule_id                    RULE_ID,
+            lookup.meaning                  RULE_TYPE,
+            rdef.description                RULE_DESCRIPTION,
+            rdef.last_update_date           LAST_UPDATE_DATE,
+            fu.user_name                    LAST_UPDATED_BY,
+            rdef.action                     LAST_UPDATE_ACTION,
+            ca.application_id               APPLICATION_ID,
+            ca.application_name             TRANSACTION_TYPE_DESCRIPTION,
+            ca.transaction_type_id          TRANSACTION_TYPE_ID,
+            ca.fnd_application_id           FND_APPLICATION_ID,
+            aru.start_date                  RULE_USAGE_START_DATE,
+            aru.end_date                    RULE_USAGE_END_DATE
+       from fnd_user fu,
+            ame_calling_apps_vl ca,
+            fnd_lookups lookup,
+            ame_rule_usages aru,
+            (select
+           distinct rint.rule_id,
+                    rint.rule_type,
+                    rint.description,
+                    rint.last_update_date,
+                    rint.last_updated_by,
+                    rint.action
+               from (select rule.rule_id,
+                            rule.rule_type,
+                            rule.description,
+                            rule.last_update_date,
+                            rule.last_updated_by,
+                            'UPDATED' as Action
+                       from ame_rules_vl rule
+                      where rule.creation_date < rule.last_update_date
+                     union
+                     select rule.rule_id,
+                            rule.rule_type,
+                            rule.description,
+                            cu.creation_date,
+                            cu.created_by,
+                            'UPDATED' as Action
+                       from ame_condition_usages cu,
+                            ame_rules_vl rule
+                      where cu.rule_id = rule.rule_id
+                        and to_date(to_char(cu.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS') > to_date(to_char(rule.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS')
+                     union
+                     select rule.rule_id,
+                            rule.rule_type,
+                            rule.description,
+                            cu.last_update_date,
+                            cu.last_updated_by,
+                            'UPDATED' as Action
+                       from ame_condition_usages cu,
+                            ame_rules_vl rule
+                      where cu.rule_id = rule.rule_id
+                        and to_date(to_char(cu.last_update_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS') > to_date(to_char(rule.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS')
+                        and cu.last_update_date > cu.creation_date
+                     union
+                     select rule.rule_id,
+                            rule.rule_type,
+                            rule.description,
+                            au.creation_date,
+                            au.created_by,
+                            'UPDATED' As Action
+                       from ame_action_usages au,
+                            ame_rules_vl rule
+                      where au.rule_id = rule.rule_id
+                        and to_date(to_char(au.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS') > to_date(to_char(rule.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS')
+                     union
+                     select rule.rule_id,
+                            rule.rule_type,
+                            rule.description,
+                            au.last_update_date,
+                            au.last_updated_by,
+                            'UPDATED' As Action
+                       from ame_action_usages au
+                           ,ame_rules_vl rule
+                      where au.rule_id = rule.rule_id
+                        and to_date(to_char(au.last_update_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS') > to_date(to_char(rule.creation_date,'YYYY:MM:DD:HH24:MI:SS'),'YYYY:MM:DD:HH24:MI:SS')
+                        and au.last_update_date > au.creation_date
+                    ) rint
+            ) rdef
+      where rdef.last_updated_by = fu.user_id
+        and aru.rule_id = rdef.rule_id
+        and aru.item_id = ca.application_id
+        and lookup.lookup_type = 'AME_RULE_TYPE'
+        and lookup.lookup_code = to_char(rdef.rule_type)
+        and sysdate between ca.start_date and (ca.end_date - (1/86400))
+        and aru.creation_date < rdef.last_update_date
+        and rdef.last_update_date >= aru.start_date
+        and aru.end_date > rdef.last_update_date
+        and not exists (select null
+                          from ame_rule_usages r
+                         where r.rule_id = aru.rule_id
+                           and r.item_id = aru.item_id
+                           and r.creation_date = aru.creation_date
+                           and (r.last_update_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400))
+                            or  r.creation_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400))))
+        and exists (select null
+                      from ame_condition_usages x
+                     where x.rule_id = rdef.rule_id
+                       and ((x.creation_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400)))
+                        or   (x.creation_date <> x.last_update_date
+                       and    x.last_update_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400))
+                       and    not exists (select null
+                                            from ame_condition_usages y
+                                           where y.rule_id = x.rule_id
+                                             and y.condition_id = x.condition_id
+                                             and y.creation_date = x.creation_date
+                                             and (y.start_date <> x.start_date or y.end_date <> x.end_date)
+                                             and y.last_update_date >= x.last_update_date)))
+                    union
+                    select null
+                       from ame_action_usages x
+                      where x.rule_id = rdef.rule_id
+                        and ((x.creation_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400)))
+                         or   (x.creation_date <> x.last_update_date
+                        and    x.last_update_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400))
+                        and    not exists (select null
+                                             from ame_action_usages y
+                                            where y.rule_id = x.rule_id
+                                              and y.action_id = x.action_id
+                                              and y.creation_date = x.creation_date
+                                              and (y.start_date <> x.start_date or y.end_date <> x.end_date)
+                                              and y.last_update_date >= x.last_update_date)))
+                    union
+                    select null
+                      from ame_rules x
+                     where x.rule_id = rdef.rule_id
+                       and x.last_update_date between (rdef.last_update_date - (1/86400)) and (rdef.last_update_date + (1/86400))
+                       and exists (select null
+                                     from ame_rules y
+                                    where y.rule_id = x.rule_id
+                                      and y.creation_date = x.creation_date
+                                      and y.end_date > x.end_date
+                                      and y.description <> x.description
+                                      and not exists (select null
+                                                        from ame_rules z
+                                                       where z.rule_id = y.rule_id
+                                                         and z.creation_date = y.creation_date
+                                                         and z.end_date > x.end_date
+                                                         and z.end_date < y.end_date))
+                   )
+        and ((aru.last_update_date >= rdef.last_update_date
+        and   not exists (select null
+                            from ame_rule_usages r
+                           where r.rule_id = aru.rule_id
+                             and r.item_id = aru.item_id
+                             and r.creation_date = aru.creation_date
+                             and (r.start_date <> aru.start_date or r.end_date <> aru.end_date)
+                             and r.last_update_date >= rdef.last_update_date
+                             and (r.last_update_date < aru.last_update_date
+                              or  (r.last_update_date = aru.last_update_date and r.end_date < aru.end_date))))
+         or  (aru.last_update_date < rdef.last_update_date
+        and   not exists (select null
+                            from ame_rule_usages r
+                           where r.rule_id = aru.rule_id
+                             and r.item_id = aru.item_id
+                             and r.creation_date = aru.creation_date
+                             and (r.start_date <> aru.start_date or r.end_date <> aru.end_date)
+                             and r.last_update_date < rdef.last_update_date
+                             and (r.last_update_date > aru.last_update_date
+                              or  (r.last_update_date = aru.last_update_date and r.end_date > aru.end_date)))
+        and   not exists (select null
+                            from ame_rule_usages r
+                           where r.rule_id = aru.rule_id
+                             and r.item_id = aru.item_id
+                             and r.creation_date = aru.creation_date
+                             and (r.start_date <> aru.start_date or r.end_date <> aru.end_date)
+                             and r.last_update_date >= rdef.last_update_date)))
+     union
+     select rule.rule_id                     RULE_ID,
+            lookup.meaning                   RULE_TYPE,
+            rule.description                 RULE_DESCRIPTION,
+            aru.creation_date                LAST_UPDATE_DATE,
+            fu.user_name                     LAST_UPDATE_BY,
+            'CREATED'                        LAST_UPDATE_ACTION,
+            ca.application_id                APPLICATION_ID,
+            ca.application_name              TRANSACTION_TYPE_DESCRIPTION,
+            ca.transaction_type_id          TRANSACTION_TYPE_ID,
+            ca.fnd_application_id           FND_APPLICATION_ID,
+            aru.start_date                   RULE_USAGE_START_DATE,
+            aru.end_date                     RULE_USAGE_END_DATE
+       from ame_rule_usages aru,
+            ame_rules_vl rule,
+            fnd_user fu,
+            fnd_lookups lookup,
+            ame_calling_apps_vl ca
+      where aru.rule_id = rule.rule_id
+        and aru.item_id = ca.application_id
+        and aru.created_by = fu.user_id
+        and lookup.lookup_type = 'AME_RULE_TYPE'
+        and lookup.lookup_code = to_char(rule.rule_type)
+        and aru.creation_date >= aru.start_date
+        and sysdate between ca.start_date and (ca.end_date - (1/86400))
+        and not exists (select null
+                          from ame_rule_usages r
+                        where r.rule_id = aru.rule_id
+                          and r.item_id = aru.item_id
+                          and r.creation_date = aru.creation_date
+                          and r.end_date < aru.end_date)
+        and aru.creation_date >= rule.creation_date
+        and ((rule.last_update_date >= aru.creation_date
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date >= aru.creation_date
+                             and (r.last_update_date < rule.last_update_date
+                              or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date))))
+         or  (rule.last_update_date < aru.creation_date
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date < aru.creation_date
+                             and (r.last_update_date > rule.last_update_date
+                              or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date)))
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date >= aru.creation_date)))
+     union
+     select usgdef.rule_id                  RULE_ID,
+            lookup.meaning                  RULE_TYPE,
+            usgdef.description              RULE_DESCRIPTION,
+            rusg.last_update_date           LAST_UPDATE_DATE,
+            fu.user_name                    LAST_UPDATED_BY,
+            'UPDATED'                       LAST_UPDATE_ACTION,
+            usgdef.application_id           APPLICATION_ID,
+            usgdef.application_name         TRANSACTION_TYPE_DESCRIPTION,
+            usgdef.transaction_type_id      TRANSACTION_TYPE_ID,
+            usgdef.fnd_application_id       FND_APPLICATION_ID,
+            usgdef.start_date               RULE_USAGE_START_DATE,
+            usgdef.end_date                 RULE_USAGE_END_DATE
+     from
+          fnd_user fu,
+          fnd_lookups lookup,
+          ame_rule_usages rusg,
+          (select rule.rule_id,
+                  rule.rule_type,
+                  rule.description,
+                  aru.last_update_date,
+                  aru.creation_date,
+                  ca.application_id,
+                  ca.application_name,
+                  ca.transaction_type_id,
+                  ca.fnd_application_id,
+                  aru.start_date,
+                  aru.end_date
+             from ame_rule_usages aru,
+                  ame_rules_vl rule,
+                  ame_calling_apps_vl ca
+            where aru.rule_id = rule.rule_id
+              and aru.item_id = ca.application_id
+              and sysdate between ca.start_date and (ca.end_date - (1/86400))
+              and aru.creation_date >= rule.creation_date
+              and exists (select null
+                            from ame_rule_usages r
+                           where r.rule_id = aru.rule_id
+                             and r.item_id = aru.item_id
+                             and r.creation_date = aru.creation_date
+                             and r.end_date < aru.end_date)
+              and ((rule.last_update_date >= aru.last_update_date
+              and   not exists (select null
+                                  from ame_rules r
+                                 where r.rule_id = rule.rule_id
+                                   and r.creation_date = rule.creation_date
+                                   and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                                   and r.last_update_date >= aru.last_update_date
+                                   and (r.last_update_date < rule.last_update_date
+                                    or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date))))
+               or  (rule.last_update_date < aru.last_update_date
+              and   not exists (select null
+                                  from ame_rules r
+                                 where r.rule_id = rule.rule_id
+                                   and r.creation_date = rule.creation_date
+                                   and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                                   and r.last_update_date < aru.last_update_date
+                                   and (r.last_update_date > rule.last_update_date
+                                    or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date)))
+              and   not exists (select null
+                                  from ame_rules r
+                                 where r.rule_id = rule.rule_id
+                                   and r.creation_date = rule.creation_date
+                                   and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                                   and r.last_update_date >= aru.last_update_date)))
+           ) usgdef
+      where rusg.rule_id = usgdef.rule_id
+        and rusg.item_id = usgdef.application_id
+        and lookup.lookup_type = 'AME_RULE_TYPE'
+        and lookup.lookup_code = to_char(usgdef.rule_type)
+        and fu.user_id = rusg.last_updated_by
+        and rusg.creation_date = usgdef.creation_date
+        and rusg.last_update_date >= usgdef.start_date
+        and usgdef.start_date <= sysdate
+        and rusg.end_date < usgdef.end_date
+        and not exists (select null
+                          from ame_rule_usages r
+                         where r.rule_id = rusg.rule_id
+                           and r.item_id = rusg.item_id
+                           and r.creation_date = rusg.creation_date
+                           and r.end_date < usgdef.end_date
+                           and r.end_date > rusg.end_date)
+     union
+     select rule.rule_id                    RULE_ID,
+            lookup.meaning                  RULE_TYPE,
+            rule.description                RULE_DESCRIPTION,
+            aru.last_update_date            LAST_UPDATE_DATE,
+            u.user_name                     LAST_UPDATED_BY,
+            'DELETED'                       LAST_UPDATE_ACTION,
+            ca.application_id               APPLICATION_ID,
+            ca.application_name             TRANSACTION_TYPE_DESCRIPTION,
+            ca.transaction_type_id          TRANSACTION_TYPE_ID,
+            ca.fnd_application_id           FND_APPLICATION_ID,
+            aru.start_date                  RULE_USAGE_START_DATE,
+            aru.end_date                    RULE_USAGE_END_DATE
+       from ame_rule_usages aru,
+            ame_rules_vl rule,
+            fnd_user u,
+            fnd_lookups lookup,
+            ame_calling_apps_vl ca
+      where aru.rule_id = rule.rule_id
+        and aru.item_id = ca.application_id
+        and aru.last_updated_by = u.user_id
+        and lookup.lookup_type = 'AME_RULE_TYPE'
+        and lookup.lookup_code = to_char(rule.rule_type)
+        and aru.last_update_date >= aru.start_date
+        and sysdate between ca.start_date and (ca.end_date - (1/86400))
+        and aru.creation_date >= rule.creation_date
+        and aru.last_update_date between (aru.end_date - (1/86400)) and (aru.end_date + (1/86400))
+        and not exists (select null
+                          from ame_rule_usages r
+                         where r.rule_id = aru.rule_id
+                           and r.item_id = aru.item_id
+                           and r.creation_date = aru.creation_date
+                           and r.end_date > aru.end_date)
+        and ((rule.last_update_date >= aru.last_update_date
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date >= aru.last_update_date
+                             and (r.last_update_date < rule.last_update_date
+                              or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date))))
+         or  (rule.last_update_date < aru.last_update_date
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date < aru.last_update_date
+                             and (r.last_update_date > rule.last_update_date
+                              or  (r.last_update_date = rule.last_update_date and r.end_date = r.last_update_date)))
+        and   not exists (select null
+                            from ame_rules r
+                           where r.rule_id = rule.rule_id
+                             and r.creation_date = rule.creation_date
+                             and (r.start_date <> rule.start_date or r.end_date <> rule.end_date)
+                             and r.last_update_date >= aru.last_update_date)))
+    ) base
+where lookup.lookup_type = 'AME_RULE_ACTION'
+  and lookup.lookup_code = base.last_update_action
+  and base.last_update_date between (sysdate - :2) and sysdate
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RuleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RULE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RULE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="RULE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="RULE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleDescription"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="RULE_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="RULE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="LAST_UPDATED_BY"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateAction"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="LAST_UPDATE_ACTION"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="APPLICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionTypeDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="TRANSACTION_TYPE_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_TYPE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionTypeId"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="TRANSACTION_TYPE_ID"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_TYPE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FndApplicationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FND_APPLICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="FND_APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleUsageStartDate"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      AliasName="RULE_USAGE_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="RULE_USAGE_START_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleUsageEndDate"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      AliasName="RULE_USAGE_END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="RULE_USAGE_END_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullLastUpdateDate"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      AliasName="FULL_LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="FULL_LAST_UPDATE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleUpdatable"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="RULE_UPDATABLE"
+      ColumnType="VARCHAR2"
+      Expression="RULE_UPDATABLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RulesAccess"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="RULES_ACCESS"
+      ColumnType="VARCHAR2"
+      Expression="RULES_ACCESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateActionCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="LAST_UPDATE_ACTION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_ACTION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

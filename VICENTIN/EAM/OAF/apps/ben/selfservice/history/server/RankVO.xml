@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: RankVO.xml 120.2 2005/06/11 15:10:46 appldev noship $ -->
+
+<ViewObject
+   Name="RankVO"
+   OrderBy="out_of desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.history.server.RankVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.history.server.RankVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select decode(:1,'BN',a.brief_name,a.full_name) disp_name,
+       a.ranking,
+       a.out_of,
+       decode(sign(a.out_of-10),-1,'N/A',decode(sign(a.out_of-a.ranking),-1,'N/A',
+            decode(round((((a.ranking-1)/(a.out_of-1))*100)),0,1,round((((a.ranking-1)/(a.out_of-1))*100))))) 
+            percentile,
+       case when a.out_of < 4 then 'N/A'
+            when a.ranking > a.out_of then 'N/A'
+            when a.ranking/a.out_of <= 0.25 then hr_general.decode_lookup('BEN_CWB_QUAR_IN_GRD','1')
+            when a.ranking/a.out_of <= 0.50 then hr_general.decode_lookup('BEN_CWB_QUAR_IN_GRD','2')
+            when a.ranking/a.out_of <= 0.75 then hr_general.decode_lookup('BEN_CWB_QUAR_IN_GRD','3')
+            else hr_general.decode_lookup('BEN_CWB_QUAR_IN_GRD','4')
+       end quartile
+from (select per.first_name || ' ' || per.last_name || ' ' || per.suffix  brief_name,
+      per.full_name full_name,
+      to_number(aei.aei_information1)  ranking,
+      (select count(aei1.aei_information1)
+       from per_assignment_extra_info aei1
+       where aei1.information_type = 'CWBRANK' 
+       and   aei1.aei_information1 is not null
+       and   nvl(aei.aei_information5,'0') = nvl(fnd_date.date_to_canonical(to_date(:2,'DD-MON-YYYY')),'0')  --rank date
+       and   aei.aei_information2 = aei1.aei_information2  --ranked by
+       and   nvl(aei.aei_information6,'0') = nvl(aei1.aei_information6,'0')  --plan id
+      ) out_of
+      from per_assignment_extra_info aei,
+           per_all_assignments_f     asg,
+           per_people_f              per
+      where asg.person_id = :3  /* bind in emp person id */
+      and asg.assignment_id = aei.assignment_id
+      and aei.information_type = 'CWBRANK'
+      and aei.aei_information2 = per.person_id
+      and aei.aei_information1 is not null  --ranking
+      and nvl(aei.aei_information5,'0')=nvl(fnd_date.date_to_canonical(to_date(:4,'DD-MON-YYYY')),'0') /* bind in ranked date */
+      and to_date( :5 ,'yyyy/mm/dd') between asg.effective_start_date and asg.effective_end_date /* bind in eff dt */
+      and to_date( :6 ,'yyyy/mm/dd') between per.effective_start_date and per.effective_end_date 
+     ) a
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DispName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="332"
+      Type="java.lang.String"
+      AliasName="DISP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DISP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="332" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ranking"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RANKING"
+      ColumnType="VARCHAR2"
+      Expression="RANKING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutOf"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OUT_OF"
+      ColumnType="VARCHAR2"
+      Expression="OUT_OF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Percentile"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="PERCENTILE"
+      ColumnType="VARCHAR2"
+      Expression="PERCENTILE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quartile"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="QUARTILE"
+      ColumnType="VARCHAR2"
+      Expression="QUARTILE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

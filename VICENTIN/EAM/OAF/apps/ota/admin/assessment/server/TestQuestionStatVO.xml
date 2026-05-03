@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TestQuestionStatVO.xml 120.5 2006/08/31 13:37:24 viksingh noship $ -->
+
+<ViewObject
+   Name="TestQuestionStatVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  
+decode(count(utq.object_id), 0, null, ota_utility.Get_lookup_meaning('OTA_QUESTION_STAT_TYPE', 'NUMBER_TIMES_CORRECT', 810))  stat_type,
+to_char(count(utq.object_id)) num_times
+ from ota_attempts a, ota_utest_questions utq
+ where 
+ a.attempt_id=utq.attempt_id and
+ utq.object_type_flag='Q' and
+ a.test_id = :1 and 
+ a.time > 0 and
+ (a.score >= 0 OR a.score=-1000) and
+ utq.points_awarded is not null and 
+ exists 
+   (select 'x' from ota_utest_responses utr
+        where utr.user_test_question_id = utq.user_test_question_id)
+having
+count(utq.object_id)!=0
+UNION
+select  
+    decode(sum(decode(utq.skipped_flag, 'Y', 1, 0)), 0, null, ota_utility.Get_lookup_meaning('OTA_QUESTION_STAT_TYPE', 'NUMBER_TIMES_SKIPPED', 810)) stat_type,
+    to_char(sum(decode(utq.skipped_flag, 'Y', 1, 0))) num_skipped
+from ota_attempts a, ota_utest_questions utq
+where
+a.attempt_id=utq.attempt_id and
+utq.object_type_flag='Q' and
+a.test_id = :2 and 
+a.time > 0 and
+(a.score >= 0 OR a.score=-1000) 
+having
+    sum(decode(utq.skipped_flag, 'Y', 1, 0)) !=0 
+UNION
+select 
+decode(question_stat.num_ques-(question_stat.num_skipped+ correct_stat.num_correct), 0, null, 
+ota_utility.Get_lookup_meaning('OTA_QUESTION_STAT_TYPE', 'NUMBER_TIMES_INCORRECT', 810))  stat_type,
+to_char(question_stat.num_ques-(question_stat.num_skipped+ correct_stat.num_correct)) num_times
+from
+(select  count(utq.object_id) num_ques,
+decode(sum(decode(utq.skipped_flag, 'Y', 1, 0)), null, 0,sum(decode(utq.skipped_flag, 'Y', 1, 0)))  num_skipped
+from
+ota_attempts a, ota_utest_questions utq
+where
+a.attempt_id=utq.attempt_id and
+utq.object_type_flag='Q' and
+a.test_id = :3 and 
+a.time > 0 and
+(a.score >= 0 OR a.score=-1000) 
+) question_stat,
+(
+ select count(utq.object_id) num_correct
+ from ota_attempts a, ota_utest_questions utq 
+ where 
+ a.attempt_id=utq.attempt_id and
+ utq.object_type_flag='Q' and
+ a.test_id = :4 and 
+ a.time > 0 and
+ (a.score >= 0 OR a.score=-1000) and
+ utq.points_awarded is not null and 
+ exists 
+ (select 'x' from ota_utest_responses utr
+      where utr.user_test_question_id = utq.user_test_question_id)
+)correct_stat
+where
+question_stat.num_ques-(question_stat.num_skipped+ correct_stat.num_correct)!=0
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="StatType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="STAT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="STAT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumTimes"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="NUM_TIMES"
+      ColumnType="VARCHAR2"
+      Expression="NUM_TIMES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

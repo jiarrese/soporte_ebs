@@ -1,0 +1,189 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- dbdrv: none 
+ $Header: InventoryItemVO.xml 120.5 2006/05/17 17:28:32 cboppana noship $ -->
+
+<ViewObject
+   Name="InventoryItemVO"
+   OrderBy="DIRECT_ITEM_TYPE desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.wireless.workplan.server.InventoryItemVORowImpl"
+   ComponentClass="oracle.apps.eam.wireless.workplan.server.InventoryItemVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    wro.organization_id AS organization_id,
+    wro.wip_entity_id AS wip_entity_id,
+    wro.operation_seq_num AS operation_seq_num,
+    wro.inventory_item_id, 
+    NVL(wro.required_quantity,0) || '; '||
+    eam_wl_util_pkg.get_concatenated_segments(wro.inventory_item_id, wro.organization_id) || '; ' inventory_item,
+    eam_wl_util_pkg.get_item_description(wro.inventory_item_id, wro.organization_id) description, 
+ 
+    to_char(NVL(wro.quantity_allocated,0)) ||'; '|| 
+    NVL(wro.quantity_issued,0) AS requested_quantity, 
+    to_number(null) AS direct_item_type, 
+    (CASE 
+        WHEN eam_wl_util_pkg.get_wo_status(wro.wip_entity_id) in (3,4) 
+        AND 
+        ( 
+            wdj.material_issue_by_mo is null 
+            OR wdj.material_issue_by_mo = 'Y' 
+        ) 
+        THEN 'OrderMoreInvEnable' 
+        ELSE 'OrderMoreDisable' 
+     END) order_more
+FROM wip_requirement_operations wro,
+      wip_discrete_jobs wdj
+WHERE wdj.wip_entity_id = wro.wip_entity_id 
+AND wdj.organization_id = wro.organization_id 
+AND EAM_WL_UTIL_PKG.Is_Stock_Enable(wro.inventory_item_id, wro.organization_id) ='Y'
+AND wro.wip_entity_id = :0
+AND wro.operation_seq_num = :1
+
+UNION ALL
+
+SELECT 
+    edirv.organization_id AS organization_id,
+    edirv.wip_entity_id AS wip_entity_id,
+    edirv.task_number AS operation_seq_num,
+    decode(edirv.inventory_item_id,null,edirv.direct_item_sequence_id, edirv.inventory_item_id) AS inventory_item_id, 
+    NVL(edirv.required_quantity, 0) || '; ' || 
+    edirv.item_description || '; ' AS inventory_item, 
+    edirv.description || decode(edirv.order_type_lookup_code, 'FIXED PRICE', '; '||edirv.amount, '') AS description,
+    NVL(edirv.rql_quantity_ordered,0) ||'; '|| NVL(edirv.po_quantity_ordered,0)||'; '||
+    NVL(edirv.quantity_received, 0) AS requested_quantity, 
+    decode(edirv.inventory_item_id,null,1,2) AS direct_item_type, 
+    (
+    CASE 
+        WHEN ( ( eam_wl_util_pkg.get_wo_status(edirv.wip_entity_id) not IN (3,4) ) OR (edirv.direct_item_sequence_id = -1 ) OR (edirv.order_type_lookup_code in ('AMOUNT' , 'FIXED PRICE') ) )
+	THEN 'OrderMoreDisable'
+        ELSE  'OrderMoreDirectEnable' 
+    END
+    ) AS order_more 
+FROM eam_direct_items_recs_lite_v edirv
+WHERE edirv.wip_entity_id = :2
+AND edirv.task_number = :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_ENTITY_ID"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationSeqNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATION_SEQ_NUM"
+      Expression="OPERATION_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItem"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM"
+      Expression="INVENTORY_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedQuantity"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_QUANTITY"
+      Expression="REQUESTED_QUANTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirectItemType"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DIRECT_ITEM_TYPE"
+      Expression="DIRECT_ITEM_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderMore"
+      IsPersistent="false"
+      Precision="21"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORDER_MORE"
+      Expression="ORDER_MORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="21" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

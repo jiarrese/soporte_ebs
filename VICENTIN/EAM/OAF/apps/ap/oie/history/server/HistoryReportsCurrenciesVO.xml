@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HistoryReportsCurrenciesVO.xml 120.4 2006/09/22 18:22:33 sbalaji noship $ -->
+
+<ViewObject
+   Name="HistoryReportsCurrenciesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 'Y'
+FROM DUAL
+WHERE EXISTS
+(
+SELECT
+AI.INVOICE_CURRENCY_CODE INVOICE_CURRENCY_CODE
+FROM
+       AK_WEB_USER_SEC_ATTR_VALUES A,
+       PO_VENDORS PV,
+       AP_INVOICES AI,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_PAYMENT_SCHEDULES APS,
+       AP_LOOKUP_CODES ALC
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID
+AND    AI.INVOICE_ID = AERH.VOUCHNO(+)
+AND ALC.LOOKUP_TYPE   = 'EXPENSE REPORT STATUS'
+/*Bug 2596131-Added 'decode cancelled date' for cancelled status.*/
+AND ALC.LOOKUP_CODE   = DECODE(AI.CANCELLED_DATE,null,
+			 nvl(aerh.expense_status_code,   DECODE(APS.GROSS_AMOUNT ,0,'PAID',
+				DECODE(AI.Payment_status_flag,
+ 'Y','PAID','N','INVOICED','P','PARPAID',NULL))), 'CANCELLED')
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' = 'EXPENSE REPORT'
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID'
+AND PV.EMPLOYEE_ID = A.NUMBER_VALUE
+AND A.WEB_USER_ID = :1
+AND PV.VENDOR_ID = AI.VENDOR_ID
+AND AI.INVOICE_CURRENCY_CODE <> :2
+AND ROWNUM = 1
+UNION ALL
+SELECT 
+AI.INVOICE_CURRENCY_CODE INVOICE_CURRENCY_CODE
+FROM
+       AK_WEB_USER_SEC_ATTR_VALUES A,
+       PO_VENDORS PV,
+       AP_INVOICES AI,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_PAYMENT_SCHEDULES APS,
+       AP_LOOKUP_CODES ALC
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID
+AND    AI.INVOICE_ID= AERH.VOUCHNO(+)
+AND ALC.LOOKUP_TYPE   = 'EXPENSE REPORT STATUS'
+/*Bug 2596131-Added decode cancelled date for cancelled status.*/
+AND ALC.LOOKUP_CODE   = DECODE(AI.CANCELLED_DATE,null,
+			nvl(aerh.expense_status_code,   DECODE(APS.GROSS_AMOUNT ,0,'PAID',
+				DECODE(AI.Payment_status_flag,
+ 'Y','PAID','N','INVOICED','P','PARPAID',NULL))), 'CANCELLED')
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' in ('STANDARD','MIXED','PAYMENT REQUEST')
+AND AI.SOURCE IN ('SelfService','Both Pay', 'CREDIT CARD')
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID'
+AND AI.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE
+AND A.WEB_USER_ID = :3
+AND PV.VENDOR_ID = AI.VENDOR_ID
+AND AI.INVOICE_CURRENCY_CODE <> :4
+AND ROWNUM = 1
+UNION ALL
+SELECT
+AERH.DEFAULT_CURRENCY_CODE INVOICE_CURRENCY_CODE
+FROM
+       AK_WEB_USER_SEC_ATTR_VALUES A,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_LOOKUP_CODES ALC
+WHERE  AERH.VOUCHNO =0
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID'
+AND AERH.EMPLOYEE_ID = A.NUMBER_VALUE
+AND A.WEB_USER_ID = :5
+AND (AERH.Source <> 'NonValidatedWebExpense'
+     OR AERH.Workflow_approved_flag IS NULL)
+AND ALC.LOOKUP_TYPE   = 'EXPENSE REPORT STATUS'
+AND ALC.LOOKUP_CODE   = NVL(AERH.expense_status_code,
+	AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(AERH.Source, AERH.Workflow_approved_flag, AERH.report_header_id,'N'))
+AND AERH.DEFAULT_CURRENCY_CODE <> :6
+AND ROWNUM = 1
+UNION ALL
+SELECT
+AERH.DEFAULT_CURRENCY_CODE INVOICE_CURRENCY_CODE
+FROM
+       AK_WEB_USER_SEC_ATTR_VALUES A,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_LOOKUP_CODES ALC
+WHERE  AERH.VOUCHNO =0
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID'
+AND AERH.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE
+AND A.WEB_USER_ID = :7
+AND    AERH.EMPLOYEE_ID IS NULL
+AND (AERH.Source <> 'NonValidatedWebExpense'
+     OR AERH.Workflow_approved_flag IS NULL)
+AND ALC.LOOKUP_TYPE   = 'EXPENSE REPORT STATUS'
+AND ALC.LOOKUP_CODE   =  NVL(AERH.expense_status_code,AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(AERH.Source, AERH.Workflow_approved_flag, AERH.report_header_id,'N'))
+AND AERH.DEFAULT_CURRENCY_CODE <> :8
+AND ROWNUM = 1
+UNION ALL
+SELECT /* Bug 3313129- Added this select to include contingent worker's reports that have been imported */
+AI.INVOICE_CURRENCY_CODE INVOICE_CURRENCY_CODE
+FROM
+       AK_WEB_USER_SEC_ATTR_VALUES A,
+       AP_INVOICES AI,
+       AP_EXPENSE_REPORT_HEADERS AERH,
+       AP_PAYMENT_SCHEDULES APS,
+       AP_LOOKUP_CODES ALC
+WHERE  AI.INVOICE_ID= APS.INVOICE_ID
+AND    AI.INVOICE_ID = AERH.VOUCHNO(+)
+AND ALC.LOOKUP_TYPE   = 'EXPENSE REPORT STATUS'
+/*Bug 2596131-Added 'decode cancelled date' for cancelled status.*/
+AND ALC.LOOKUP_CODE   = DECODE(AI.CANCELLED_DATE,null,
+			 nvl(aerh.expense_status_code,   DECODE(APS.GROSS_AMOUNT ,0,'PAID',
+				DECODE(AI.Payment_status_flag,
+ 'Y','PAID','N','INVOICED','P','PARPAID',NULL))), 'CANCELLED')
+AND AI.INVOICE_TYPE_LOOKUP_CODE||'' = 'EXPENSE REPORT'
+AND A.ATTRIBUTE_CODE = 'ICX_HR_PERSON_ID'
+AND AI.PAID_ON_BEHALF_EMPLOYEE_ID = A.NUMBER_VALUE
+AND A.WEB_USER_ID = :9
+AND AP_WEB_DB_HR_INT_PKG.IsPersonCwk(AI.PAID_ON_BEHALF_EMPLOYEE_ID)='Y'
+AND AI.INVOICE_CURRENCY_CODE <> :10
+AND ROWNUM = 1
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Y"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="Y"
+      ColumnType="VARCHAR2"
+      Expression="Y"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

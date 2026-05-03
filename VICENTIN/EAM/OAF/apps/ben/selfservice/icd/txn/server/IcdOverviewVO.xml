@@ -1,0 +1,509 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IcdOverviewVO.xml 120.10.12010000.4 2010/04/12 11:21:21 vkodedal ship $ -->
+
+<ViewObject
+   Name="IcdOverviewVO"
+   OrderBy="plan_id,opt_id,effective"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.icd.txn.server.IcdOverviewVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.icd.txn.server.IcdOverviewVOImpl"
+   DefClass="oracle.apps.fnd.framework.server.OAViewDefImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+txn.effective_start_date Effective
+,txn.effective_end_date  End_Date
+,pln.name Type_Name
+,opt.name Option_Name
+,decode(conf.input_value_id,
+                 txn.input_value_id1, txn.input_value1,
+                 txn.input_value_id2, txn.input_value2,
+                 txn.input_value_id3, txn.input_value3,
+                 txn.input_value_id4, txn.input_value4,
+                 txn.input_value_id5, txn.input_value5,
+                 txn.input_value_id6, txn.input_value6,
+                 txn.input_value_id7, txn.input_value7,
+                 txn.input_value_id8, txn.input_value8,
+                 txn.input_value_id9, txn.input_value9,
+                 txn.input_value_id10, txn.input_value10,
+                 txn.input_value_id11, txn.input_value11,
+                 txn.input_value_id12, txn.input_value12,
+                 txn.input_value_id13, txn.input_value13,
+                 txn.input_value_id14, txn.input_value14,
+                 txn.input_value_id15, txn.input_value15,
+              null) screen_value
+ ,decode(conf.uom ,'M', ety.input_currency_code,hr_general.decode_lookup('BEN_NNMNTRY_UOM',txn.nnmntry_uom)) units
+ ,hr_general.decode_lookup('BEN_ICD_NO_OF_OCCUR',ety.processing_type) Occurrences
+ ,txn.pl_id plan_Id
+ ,txn.opt_id Opt_Id
+ ,txn.element_type_id element_Typ_Id
+ ,'I' p_Data_source
+ ,txn.icd_transaction_id trans_Id
+,hr_general.decode_lookup('BEN_ICD_TXN_STATUS',decode(txn.status,'SP',txn.status,decode(wf.text_value,'Y','PA',txn.status))) status
+ ,decode(:1,txn.item_key,decode(txn.dml_operation,'DELETE','View','Update'),'View') allow_update
+ ,decode(:2,txn.item_key,decode(txn.dml_operation,'INSERT','Delete','UPDATE','NoDelete',decode(fnd_profile.value('HR_ELE_ENTRY_PURGE_CONTROL'),'N',decode(ety.processing_type,'N','NoDelete','Delete'),'I',decode(pec.non_payments_flag,'Y','Delete',decode(ety.processing_type,'N','NoDelete','Delete')),'Delete')),'NoDelete') allow_delete
+ ,txn.acty_base_rt_id acty_Base_Rt_Id
+ ,txn.pl_typ_id
+ ,case when txn.effective_date is null then hr_general.decode_lookup('BEN_ICD_MISC_TEXT','ONAPPROVAL') else TO_CHAR(txn.effective_date) end esd_text
+,decode(ety.processing_type,'N',null,decode(to_char(txn.effective_end_date,'YYYY/MM/DD'),'4712/12/31',hr_general.decode_lookup('BEN_ICD_MISC_TEXT','ONGOING'),to_char(txn.effective_end_date))) eed_text
+,decode(txn.status,'SP',txn.status,decode(wf.text_value,'Y','PA',decode(txn.status,'DC','DELETE',txn.status))) status_icon
+,pec.non_payments_flag
+,txn.dml_operation
+,ety.processing_type
+,txn.element_entry_id
+,txn.element_link_id
+,conf.uom
+,ety.input_currency_code currency_code
+  from  apps.ben_icd_transaction txn,
+        pay_element_types_f ety,
+        apps.ben_icd_ss_config conf,
+        ben_pl_f pln, 
+        ben_opt_f opt,
+        wf_item_attribute_values wf,
+        pay_element_classifications pec,
+        hr_api_transactions ht
+  where txn.assignment_id = :3
+  and txn.effective_end_date >= :4
+  and ety.element_type_id =txn.element_type_id
+  and txn.effective_start_date between ety.effective_start_date and ety.effective_end_date
+  and conf.element_type_id = txn.element_type_id
+  and conf.show_on_overview_flag ='Y'
+  and pec.classification_id = ety.classification_id
+  and pln.pl_id =txn.pl_id
+  and txn.effective_start_date between pln.effective_start_Date and pln.effective_end_date
+  and opt.opt_id(+) =txn.opt_id
+  and txn.effective_start_date between opt.effective_start_date(+)  and opt.effective_end_date(+)
+  and wf.item_type = 'HRSSA'
+  and wf.item_key = txn.item_key
+  and wf.name = 'TRAN_SUBMIT'
+  and (wf.text_value not in ('W','S','D','E','N') or txn.item_key = :5 )
+  and txn.transaction_id=ht.transaction_id
+  and (ht.status <> 'AC' or txn.status='SP')
+union
+select
+   ele.effective_start_date Effective
+  ,ele.effective_end_date End_Date
+  ,pln.name Type_Name
+  ,opt.name Option_Name
+  ,decode(conf.input_value_id ,val.input_value_id,val.screen_entry_value,null) screen_value
+  ,decode(conf.uom ,'M', ety.input_currency_code,hr_general.decode_lookup('BEN_NNMNTRY_UOM',abr.nnmntry_uom)) units
+  ,hr_general.decode_lookup('BEN_ICD_NO_OF_OCCUR',ety.processing_type) Occurrences
+  ,abr.context_pl_id plan_Id
+  ,abr.context_opt_id Opt_Id
+  ,abr.element_type_id  element_Typ_Id
+  ,'E' p_Data_source
+  ,ele.element_entry_id trans_Id
+  ,hr_general.decode_lookup('BEN_ICD_TXN_STATUS','AP') status
+  ,'Update' allow_update
+  ,decode(fnd_profile.value('HR_ELE_ENTRY_PURGE_CONTROL'),'N',decode(ety.processing_type,'N','NoDelete','Delete'),'I',decode(pec.non_payments_flag,'Y','Delete',decode(ety.processing_type,'N','NoDelete','Delete')),'Delete') allow_delete
+  ,abr.acty_base_rt_id acty_Base_Rt_Id
+  ,typ.pl_typ_id
+  , TO_CHAR(ele.effective_start_date) esd_text
+  ,decode(ety.processing_type,'N',null,decode(to_char(ele.effective_end_date,'YYYY/MM/DD'),'4712/12/31',hr_general.decode_lookup('BEN_ICD_MISC_TEXT','ONGOING'),to_char(ELE.effective_end_date))) eed_text
+,'AP' status_icon
+, pec.non_payments_flag
+,'REUSE' dml_operation
+,ety.processing_type
+,ele.element_entry_id
+,ele.element_link_id
+,conf.uom
+,ety.input_currency_code currency_code
+   from
+    pay_element_entries_f ele
+   ,pay_element_entry_values_f val
+   ,ben_icd_ss_config conf
+   ,pay_element_types_f ety
+   ,ben_acty_base_rt_f abr
+   ,ben_pl_f pln
+   ,ben_opt_f opt
+   ,ben_pl_typ_f typ
+   ,pay_element_classifications pec
+   where ele.assignment_id = :6
+   and ele.effective_end_date >= :7
+   and (ele.element_entry_id,ele.effective_start_date) not in ( select nvl(element_entry_id,-1),effective_start_Date from ben_icd_transaction txn
+   where txn.item_key = :8)
+   and abr.element_type_id = ele.element_type_id
+   and :9 between abr.effective_start_date and abr.effective_end_date
+   and pln.pl_id =abr.context_pl_id
+   and abr.effective_start_date between pln.effective_start_date and pln.effective_end_date
+   and typ.pl_typ_id =pln.pl_typ_id
+   and pln.effective_start_Date between typ.effective_start_date and typ.effective_end_date
+   and typ.opt_typ_cd ='ICM'
+   and conf.element_type_id = ety.element_type_id
+   and conf.show_on_overview_flag ='Y'
+   and val.input_value_id = conf.input_value_id
+   and val.element_entry_id(+) = ele.element_entry_id
+   and val.effective_start_date(+) between ele.effective_start_date and ele.effective_end_date
+   and ety.element_type_id = ele.element_type_id
+   and ele.effective_start_date between ety.effective_start_date and ety.effective_end_date
+   and opt.opt_id(+) =abr.context_opt_id
+   and abr.effective_start_date between opt.effective_start_date(+) and opt.effective_end_date(+)
+    and pec.classification_id = ety.classification_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_defSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewDefImpl" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Effective"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EFFECTIVE"
+      Expression="EFFECTIVE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_NAME"
+      Expression="TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OptionName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPTION_NAME"
+      Expression="OPTION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScreenValue"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SCREEN_VALUE"
+      Expression="SCREEN_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Units"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNITS"
+      Expression="UNITS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Occurrences"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OCCURRENCES"
+      Expression="OCCURRENCES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PLAN_ID"
+      Expression="PLAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OptId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPT_ID"
+      Expression="OPT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ElementTypId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ELEMENT_TYP_ID"
+      Expression="ELEMENT_TYP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PDataSource"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="P_DATA_SOURCE"
+      Expression="P_DATA_SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANS_ID"
+      Expression="TRANS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowUpdate"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="ALLOW_UPDATE"
+      Expression="ALLOW_UPDATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowDelete"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="ALLOW_DELETE"
+      Expression="ALLOW_DELETE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActyBaseRtId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACTY_BASE_RT_ID"
+      Expression="ACTY_BASE_RT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlTypId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PL_TYP_ID"
+      Expression="PL_TYP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EsdText"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ESD_TEXT"
+      Expression="ESD_TEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EedText"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EED_TEXT"
+      Expression="EED_TEXT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusIcon"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_ICON"
+      Expression="STATUS_ICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonPaymentsFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NON_PAYMENTS_FLAG"
+      Expression="NON_PAYMENTS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DmlOperation"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DML_OPERATION"
+      Expression="DML_OPERATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessingType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESSING_TYPE"
+      Expression="PROCESSING_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ElementEntryId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ELEMENT_ENTRY_ID"
+      Expression="ELEMENT_ENTRY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ElementLinkId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ELEMENT_LINK_ID"
+      Expression="ELEMENT_LINK_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

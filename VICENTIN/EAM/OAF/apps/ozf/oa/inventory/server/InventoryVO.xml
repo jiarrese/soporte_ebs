@@ -1,0 +1,219 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InventoryVO.xml 120.6 2005/10/27 08:56:14 sangara noship $-->
+
+<ViewObject
+   Name="InventoryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl"
+   ComponentClass="oracle.apps.ozf.oa.inventory.server.InventoryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT Inv.party_id, 
+	p.party_name,
+	p.party_number,
+       Inv.begin_date begin_date, 
+       Inv.end_date end_date,
+       sum(decode(date_type, 'BEGIN', (in_inventory- out_inventory + manual_adjustment) * -1 , 0)) begin_inventory,
+       sum(in_inventory)  in_inventory,
+       sum(out_inventory) out_inventory,
+       sum(manual_adjustment) manual_adjustment,
+       sum(decode(date_type, 'END', (in_inventory- out_inventory + manual_adjustment), 0)) end_inventory
+FROM 
+	(select a.party_id party_id, 
+		a.inventory_item_id inventory_item_id,
+		TO_Date(nvl(:1, '01/01/1970'), 'mm-dd-yyyy') begin_date, 
+		TO_DATE(nvl(:2, to_char(sysdate,'MM-dd-yyyy')),'MM-dd-yyyy') end_date,
+		'BEGIN' date_type,
+		sum(nvl(a.common_quantity_in, 0)) *-1 in_inventory,
+		sum(nvl(a.common_quantity_out, 0)) *-1 out_inventory, 
+		sum(nvl(a.common_quantity_manual, 0)) *-1 manual_adjustment
+	from ozf_inventory_summary_mv a, 
+		(SELECT time_id
+		 FROM OZF_TIME_RPT_STRUCT
+	 	 WHERE report_date= TO_Date(nvl(:3, '01/01/1970'), 'mm-dd-yyyy')
+		 AND BITAND(record_type_id,1143)=record_type_id 
+		) b  
+	where a.time_id = b.time_id
+	group by a.party_id, 
+		a.inventory_item_id,
+		nvl(:4, TO_Date( '01/01/1970', 'mm-dd-yyyy')),
+		nvl(:5, sysdate),
+		'BEGIN'
+	Union all
+	select a.party_id party_id, 
+		a.inventory_item_id inventory_item_id,
+		TO_Date(nvl(:6,  '01/01/1970'), 'mm-dd-yyyy') begin_date, 
+		TO_DATE(nvl(:7, to_char(sysdate,'MM-dd-yyyy')),'MM-dd-yyyy') end_date,
+		'END' date_type,
+		sum(nvl(a.common_quantity_in, 0)) in_inventory,
+		sum(nvl(a.common_quantity_out, 0)) out_inventory, 
+		sum(nvl(a.common_quantity_manual, 0)) manual_adjustment
+	from ozf_inventory_summary_mv a, 
+		(SELECT time_id
+                  FROM OZF_TIME_RPT_STRUCT
+                  WHERE report_date= to_date(nvl(:8, to_char(sysdate,'mm-dd-yyyy')) , 'mm-dd-yyyy')
+                  AND BITAND(record_type_id,1143)=record_type_id 
+                  ) b  
+	where a.time_id = b.time_id
+	group by a.party_id, 
+		a.inventory_item_id,
+		nvl(:9, TO_Date( '01/01/1970', 'mm-dd-yyyy')),
+		nvl(:10, sysdate),
+		'END'
+	) Inv,
+	hz_parties p
+WHERE
+	Inv.party_id = p.party_id
+GROUP BY 
+	Inv.party_id, 
+	p.party_name,
+	p.party_number,
+	begin_date, 
+	end_date
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl" />
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PARTY_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PARTY_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BeginDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="BEGIN_DATE"
+      ColumnType="date"
+      Expression="BEGIN_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="date"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BeginInventory"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BEGIN_INVENTORY"
+      ColumnType="VARCHAR2"
+      Expression="BEGIN_INVENTORY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InInventory"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IN_INVENTORY"
+      ColumnType="VARCHAR2"
+      Expression="IN_INVENTORY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutInventory"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OUT_INVENTORY"
+      ColumnType="VARCHAR2"
+      Expression="OUT_INVENTORY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManualAdjustment"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MANUAL_ADJUSTMENT"
+      ColumnType="VARCHAR2"
+      Expression="MANUAL_ADJUSTMENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndInventory"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="END_INVENTORY"
+      ColumnType="VARCHAR2"
+      Expression="END_INVENTORY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,169 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: OpiProcR12JobDetailsVO.xml 120.6 2007/11/12 14:21:13 sdiwakar ship $-->
+
+<ViewObject
+   Name="OpiProcR12JobDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.opi.jobinfo.process.server.OpiProcR12JobDetailsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+meaning cost_element,
+cost_incurred,
+cost_relieved,
+decode (:1, 1, cost_incurred - cost_relieved, 0) N3,
+decode (:2, 0, cost_incurred - cost_relieved, 0) N4
+from
+(
+  select
+  cel.meaning,
+  cel.lookup_code id,
+  sum(decode(cel.lookup_code,
+                    1, decode(journal_line_type, 'WIP',
+                                        decode(transaction_type_id, 35, txn_base_value, 43, txn_base_value, 0),
+                                        0),
+                    3, decode(journal_line_type, 'WIP',
+                                        decode(event_class_code, 'BATCH_RESOURCE', txn_base_value, 0),
+                                        0),
+                    2,   0,
+                    4, 0,
+                    5, 0)) cost_incurred,
+  sum(decode(cel.lookup_code, 1,
+                            decode(journal_line_type, 'WIP',
+                                    decode(event_class_code, 'BATCH_MATERIAL',
+                                            decode(transaction_type_id,
+                                                    1002,  -txn_base_value,
+                                                    1003,  -txn_base_value,
+                                                    44, decode(cost_level,
+                                                                0, decode(component_class_usage_type, 1, /*material*/ -txn_base_value, 0),
+                                                                1, -txn_base_value),
+                                                    17, decode(cost_level,
+                                                                0, decode(component_class_usage_type, 1, /*material*/ -txn_base_value, 0),
+                                                                1, -txn_base_value),
+                                                    0))),
+                            3,
+                            decode(journal_line_type, 'INV',
+                                    decode(event_class_code, 'BATCH_MATERIAL',
+                                            decode(transaction_type_id,
+                                                44, decode(cost_level, 0, decode(component_class_usage_type, 3 /*Resource*/, txn_base_value, 0), 0),
+                                                17, decode(cost_level, 0, decode(component_class_usage_type, 3 /*Resource*/, txn_base_value, 0), 0),
+                                                0), 0), 0),
+                            2,
+                            decode(journal_line_type, 'OVH',
+                                    decode(event_class_code, 'BATCH_MATERIAL',
+                                            decode(transaction_type_id,
+                                                44, decode(cost_level, 0, decode(component_class_usage_type, 2 /*Overhead*/, -txn_base_value, 0), 0),
+                                                17, decode(cost_level, 0, decode(component_class_usage_type, 2 /*Overhead*/, -txn_base_value, 0), 0),
+                                                0), 0), 0),
+ 4,
+                            decode(journal_line_type, 'ALC',
+                                    decode(event_class_code, 'BATCH_MATERIAL',
+                                            decode(transaction_type_id,
+                                                44, decode(cost_level, 0, decode(component_class_usage_type, 4 /*Expense Allocation*/, -txn_base_value, 0), 0),
+                                                17, decode(cost_level, 0, decode(component_class_usage_type, 4 /*Expense Allocation*/, -txn_base_value, 0), 0),
+                                                0), 0), 0),
+                            5,
+                            decode(journal_line_type, 'INV', 
+                                    decode(event_class_code, 'BATCH_MATERIAL',
+                                            decode(transaction_type_id,
+                                                44, decode(cost_level, 0, decode(component_class_usage_type, 5 /*Std Cost Adj*/, txn_base_value, 0), 0),
+                                                17, decode(cost_level, 0, decode(component_class_usage_type, 5 /*Std Cost Adj*/, txn_base_value, 0), 0),
+                                                0), 0), 0))) cost_relieved
+  from
+  gem_lookups cel,
+  (
+    select
+    gtv.journal_line_type,
+    gtv.transaction_type_id,
+    gtv.event_class_code,
+    gtv.cost_level, 
+    gtv.component_class_usage_type,
+    gtv.txn_base_value
+    from
+    gmf_transaction_valuation gtv,
+    gmf_fiscal_policies gfp
+    where gtv.doc_id = :3     
+    and nvl(gtv.accounted_flag, 'F') <> 'N'
+    and gtv.ledger_id = gfp.ledger_id
+    and gtv.legal_entity_id = gfp.legal_entity_id
+    and gtv.valuation_cost_type_id = gfp.cost_type_id
+  ) gtv
+  where cel.lookup_type = 'COST_COMPONENT_TYPE'
+  group by
+  cel.meaning,
+  cel.lookup_code
+  order by
+  cel.lookup_code
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CostElement"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COST_ELEMENT"
+      Expression="COST_ELEMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostIncurred"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COST_INCURRED"
+      Expression="COST_INCURRED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostRelieved"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COST_RELIEVED"
+      Expression="COST_RELIEVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="N3"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="N3"
+      Expression="N3"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="N4"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="N4"
+      Expression="N4"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,876 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PerSuccPlanSearchVO.xml 120.0.12010000.13 2010/02/13 18:47:13 schowdhu noship $ -->
+
+<ViewObject
+   Name="PerSuccPlanSearchVO"
+   OrderBy="person_rank"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.successionmgmt.server.PerSuccPlanSearchVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.successionmgmt.server.PerSuccPlanSearchVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT persuccplanmaineo.succession_plan_id,
+       persuccplanmaineo.person_id,
+       persuccplanmaineo.position_id,
+       persuccplanmaineo.business_group_id,
+       persuccplanmaineo.start_date,
+       persuccplanmaineo.end_date,
+       persuccplanmaineo.manager_comments,
+       persuccplanmaineo.object_version_number,
+       persuccplanmaineo.attribute_category,
+       persuccplanmaineo.attribute1,
+       persuccplanmaineo.attribute2,
+       persuccplanmaineo.attribute3,
+       persuccplanmaineo.attribute4,
+       persuccplanmaineo.attribute5,
+       persuccplanmaineo.attribute6,
+       persuccplanmaineo.attribute7,
+       persuccplanmaineo.attribute8,
+       persuccplanmaineo.attribute9,
+       persuccplanmaineo.attribute10,
+       persuccplanmaineo.attribute11,
+       persuccplanmaineo.attribute12,
+       persuccplanmaineo.attribute13,
+       persuccplanmaineo.attribute14,
+       persuccplanmaineo.attribute15,
+       persuccplanmaineo.attribute16,
+       persuccplanmaineo.attribute17,
+       persuccplanmaineo.attribute18,
+       persuccplanmaineo.attribute19,
+       persuccplanmaineo.attribute20,
+       persuccplanmaineo.last_update_date,
+       persuccplanmaineo.last_updated_by,
+       persuccplanmaineo.last_update_login,
+       persuccplanmaineo.created_by,
+       persuccplanmaineo.creation_date,
+       persuccplanmaineo.job_id,
+       persuccplanmaineo.successee_person_id,
+       hr_person_name.get_list_name (succ.GLOBAL_NAME, succ.local_name) successor,
+       NVL (NVL (succ.employee_number, succ.npw_number), succ.applicant_number) employee_number,
+       'EMP' succession_type,
+       hr_general.decode_lookup ('PER_SUCC_PLAN_TYPE', 'EMP') succession_type_meaning,
+       hr_person_name.get_list_name (person.GLOBAL_NAME, person.local_name) successee,
+       persuccplanmaineo.time_scale potential,
+       NVL (hr_general.decode_lookup ('READINESS_LEVEL', persuccplanmaineo.time_scale),
+            hr_general.decode_lookup ('PER_TIME_SCALES', persuccplanmaineo.time_scale)
+           ) potential_meaning,
+       extper.pei_information4 risk_of_loss,
+       hr_general.decode_lookup ('PER_RETENTION_POTENTIAL', extper.pei_information4)
+                                                                               risk_of_loss_meaning,
+       extper.pei_information3 key_position,
+       hr_general.decode_lookup ('YES_NO', extper.pei_information3) key_position_meaning,
+       persuccplanmaineo.available_for_promotion available_for_promotion,
+       hr_general.decode_fnd_comm_lookup ('YES_NO', persuccplanmaineo.available_for_promotion)
+                                                                                  available_meaning,
+       (SELECT assignment_id
+          FROM per_assignments_f asg
+         WHERE person_id = succ.person_id
+           AND TRUNC (SYSDATE) BETWEEN effective_start_date AND effective_end_date
+           AND (   (succ.current_employee_flag = 'Y' AND assignment_type = 'E'
+                    AND primary_flag = 'Y'
+                   )
+                OR (succ.current_npw_flag = 'Y' AND assignment_type = 'C' AND primary_flag = 'Y')
+                OR (succ.current_applicant_flag = 'Y' AND assignment_type = 'A' AND ROWNUM < 2)
+               )
+           AND ROWNUM < 2) assignment_id,
+       persuccplanmaineo.person_rank,
+       NVL (persuccplanmaineo.PERFORMANCE, 0) PERFORMANCE,
+       hr_general.decode_lookup ('PERFORMANCE_RATING', PERFORMANCE) performance_meaning,
+       DECODE (NVL (succ.current_emp_or_apl_flag, NVL (succ.current_npw_flag, 'N')),
+               'N', 'Enable',
+               'Disable'
+              ) AS TERMINATED,
+       DECODE (NVL (succ.current_emp_or_apl_flag, NVL (succ.current_npw_flag, 'N')),
+               'N', 'Disable2',
+               'Enable2'
+              ) AS update_switch,
+       DECODE (NVL (person.current_emp_or_apl_flag, NVL (person.current_npw_flag, 'N')),
+               'N', 'Enable1',
+               'Disable1'
+              ) AS succterm,
+       persuccplanmaineo.plan_status,
+       hr_general.decode_lookup ('SUCCESSION_PLAN_STATUS', plan_status) plan_status_meaning,
+       persuccplanmaineo.readiness_percentage
+  FROM per_succession_planning persuccplanmaineo,
+       per_people_f succ,
+       per_people_f person,
+       per_people_extra_info extper
+ WHERE extper.information_type(+) = 'PER_SUCCESSION_MGMT_INFO'
+   AND extper.person_id(+) = persuccplanmaineo.successee_person_id
+   AND persuccplanmaineo.person_id = succ.person_id
+   AND persuccplanmaineo.person_id IS NOT NULL
+   AND persuccplanmaineo.successee_person_id = person.person_id
+   AND TRUNC (SYSDATE) BETWEEN succ.effective_start_date AND succ.effective_end_date
+   AND TRUNC (SYSDATE) BETWEEN person.effective_start_date AND person.effective_end_date
+   AND EXISTS (
+          SELECT 'X'
+            FROM per_person_type_usages_f ptu, per_person_types ppt
+           WHERE ptu.person_id = succ.person_id
+             AND TRUNC (SYSDATE) BETWEEN ptu.effective_start_date AND ptu.effective_end_date
+             AND ptu.person_type_id = ppt.person_type_id
+             AND ppt.system_person_type IN ('EMP', 'CWK', 'APL', NVL (:1, 'DUMMY'), NVL (:2, 'DUMMY')))
+   AND (   extper.person_extra_info_id IS NULL
+        OR NVL (fnd_date.canonical_to_date (extper.pei_information8),
+                NVL (fnd_date.canonical_to_date (extper.pei_information5), TRUNC (SYSDATE))
+               ) =
+              (SELECT MAX (NVL (fnd_date.canonical_to_date (a.pei_information8),
+                                NVL (fnd_date.canonical_to_date (a.pei_information5),
+                                     TRUNC (SYSDATE)
+                                    )
+                               )
+                          )
+                 FROM per_people_extra_info a
+                WHERE a.person_id(+) = extper.person_id AND a.information_type(+) =
+                                                                          'PER_SUCCESSION_MGMT_INFO')
+       )
+UNION ALL
+SELECT persuccplanmaineo.succession_plan_id,
+       persuccplanmaineo.person_id,
+       persuccplanmaineo.position_id,
+       persuccplanmaineo.business_group_id,
+       persuccplanmaineo.start_date,
+       persuccplanmaineo.end_date,
+       persuccplanmaineo.manager_comments,
+       persuccplanmaineo.object_version_number,
+       persuccplanmaineo.attribute_category,
+       persuccplanmaineo.attribute1,
+       persuccplanmaineo.attribute2,
+       persuccplanmaineo.attribute3,
+       persuccplanmaineo.attribute4,
+       persuccplanmaineo.attribute5,
+       persuccplanmaineo.attribute6,
+       persuccplanmaineo.attribute7,
+       persuccplanmaineo.attribute8,
+       persuccplanmaineo.attribute9,
+       persuccplanmaineo.attribute10,
+       persuccplanmaineo.attribute11,
+       persuccplanmaineo.attribute12,
+       persuccplanmaineo.attribute13,
+       persuccplanmaineo.attribute14,
+       persuccplanmaineo.attribute15,
+       persuccplanmaineo.attribute16,
+       persuccplanmaineo.attribute17,
+       persuccplanmaineo.attribute18,
+       persuccplanmaineo.attribute19,
+       persuccplanmaineo.attribute20,
+       persuccplanmaineo.last_update_date,
+       persuccplanmaineo.last_updated_by,
+       persuccplanmaineo.last_update_login,
+       persuccplanmaineo.created_by,
+       persuccplanmaineo.creation_date,
+       persuccplanmaineo.job_id,
+       persuccplanmaineo.successee_person_id,
+       hr_person_name.get_list_name (workforce.GLOBAL_NAME, workforce.local_name) successor,
+       NVL (NVL (workforce.employee_number, workforce.npw_number), workforce.applicant_number)
+                                                                                    employee_number,
+       'POS' succession_type,
+       hr_general.decode_lookup ('PER_SUCC_PLAN_TYPE', 'POS') succession_type_meaning,
+       pos.NAME successee,
+       persuccplanmaineo.time_scale potential,
+       NVL (hr_general.decode_lookup ('READINESS_LEVEL', persuccplanmaineo.time_scale),
+            hr_general.decode_lookup ('PER_TIME_SCALES', persuccplanmaineo.time_scale)
+           ) potential_meaning,
+       extpos.poei_information1 risk_of_loss,
+       hr_general.decode_lookup ('PER_SUCC_PLAN_RISK_LEVEL', extpos.poei_information1)
+                                                                               risk_of_loss_meaning,
+       extpos.poei_information2 key_position,
+       hr_general.decode_lookup ('YES_NO', extpos.poei_information2) key_position_meaning,
+       persuccplanmaineo.available_for_promotion available_for_promotion,
+       hr_general.decode_fnd_comm_lookup ('YES_NO', persuccplanmaineo.available_for_promotion)
+                                                                                  available_meaning,
+       (SELECT assignment_id
+          FROM per_assignments_f asg
+         WHERE person_id = workforce.person_id
+           AND TRUNC (SYSDATE) BETWEEN effective_start_date AND effective_end_date
+           AND (   (    workforce.current_employee_flag = 'Y'
+                    AND assignment_type = 'E'
+                    AND primary_flag = 'Y'
+                   )
+                OR (workforce.current_npw_flag = 'Y' AND assignment_type = 'C'
+                    AND primary_flag = 'Y'
+                   )
+                OR (workforce.current_applicant_flag = 'Y' AND assignment_type = 'A' AND ROWNUM < 2
+                   )
+               )
+           AND ROWNUM < 2) assignment_id,
+       persuccplanmaineo.person_rank,
+       NVL (persuccplanmaineo.PERFORMANCE, 0) PERFORMANCE,
+       hr_general.decode_lookup ('PERFORMANCE_RATING', PERFORMANCE) performance_meaning,
+       DECODE (NVL (workforce.current_emp_or_apl_flag, NVL (workforce.current_npw_flag, 'N')),
+               'N', 'Enable',
+               'Disable'
+              ) AS TERMINATED,
+       DECODE (NVL (workforce.current_emp_or_apl_flag, NVL (workforce.current_npw_flag, 'N')),
+               'N', 'Disable2',
+               'Enable2'
+              ) AS update_switch,
+       'Disable1' AS succterm,
+       persuccplanmaineo.plan_status,
+       hr_general.decode_lookup ('SUCCESSION_PLAN_STATUS', plan_status) plan_status_meaning,
+       persuccplanmaineo.readiness_percentage
+  FROM per_succession_planning persuccplanmaineo,
+       per_people_f workforce,
+       hr_positions_f pos,
+       per_position_extra_info extpos
+ WHERE persuccplanmaineo.person_id = workforce.person_id
+   AND persuccplanmaineo.position_id = pos.position_id
+   AND persuccplanmaineo.position_id IS NOT NULL
+   AND extpos.information_type(+) = 'PER_SUCCESSION_PLANNING'
+   AND extpos.position_id(+) = persuccplanmaineo.position_id
+   AND TRUNC (SYSDATE) BETWEEN workforce.effective_start_date
+                           AND NVL (workforce.effective_end_date, TRUNC (SYSDATE))
+   AND TRUNC (SYSDATE) BETWEEN pos.effective_start_date AND pos.effective_end_date
+   AND TRUNC (SYSDATE) BETWEEN pos.date_effective
+                           AND NVL (hr_general.get_position_date_end (pos.position_id),
+                                    TRUNC (SYSDATE)
+                                   )
+   AND EXISTS (
+          SELECT 'X'
+            FROM per_person_type_usages_f ptu, per_person_types ppt
+           WHERE ptu.person_id = workforce.person_id
+             AND TRUNC (SYSDATE) BETWEEN ptu.effective_start_date AND ptu.effective_end_date
+             AND ptu.person_type_id = ppt.person_type_id
+             AND ppt.system_person_type IN ('EMP', 'CWK', 'APL', NVL (:1, 'DUMMY'), NVL (:2, 'DUMMY')))
+UNION ALL
+SELECT persuccplanmaineo.succession_plan_id,
+       persuccplanmaineo.person_id,
+       persuccplanmaineo.position_id,
+       persuccplanmaineo.business_group_id,
+       persuccplanmaineo.start_date,
+       persuccplanmaineo.end_date,
+       persuccplanmaineo.manager_comments,
+       persuccplanmaineo.object_version_number,
+       persuccplanmaineo.attribute_category,
+       persuccplanmaineo.attribute1,
+       persuccplanmaineo.attribute2,
+       persuccplanmaineo.attribute3,
+       persuccplanmaineo.attribute4,
+       persuccplanmaineo.attribute5,
+       persuccplanmaineo.attribute6,
+       persuccplanmaineo.attribute7,
+       persuccplanmaineo.attribute8,
+       persuccplanmaineo.attribute9,
+       persuccplanmaineo.attribute10,
+       persuccplanmaineo.attribute11,
+       persuccplanmaineo.attribute12,
+       persuccplanmaineo.attribute13,
+       persuccplanmaineo.attribute14,
+       persuccplanmaineo.attribute15,
+       persuccplanmaineo.attribute16,
+       persuccplanmaineo.attribute17,
+       persuccplanmaineo.attribute18,
+       persuccplanmaineo.attribute19,
+       persuccplanmaineo.attribute20,
+       persuccplanmaineo.last_update_date,
+       persuccplanmaineo.last_updated_by,
+       persuccplanmaineo.last_update_login,
+       persuccplanmaineo.created_by,
+       persuccplanmaineo.creation_date,
+       persuccplanmaineo.job_id,
+       persuccplanmaineo.successee_person_id,
+       hr_person_name.get_list_name (workforce.GLOBAL_NAME, workforce.local_name) successor,
+       NVL (NVL (workforce.employee_number, workforce.npw_number), workforce.applicant_number)
+                                                                                    employee_number,
+       'JOB' succession_type,
+       hr_general.decode_lookup ('PER_SUCC_PLAN_TYPE', 'JOB') succession_type_meaning,
+       job.NAME successee,
+       persuccplanmaineo.time_scale potential,
+       NVL (hr_general.decode_lookup ('READINESS_LEVEL', persuccplanmaineo.time_scale),
+            hr_general.decode_lookup ('PER_TIME_SCALES', persuccplanmaineo.time_scale)
+           ) potential_meaning,
+       extjob.jei_information1 risk_of_loss,
+       hr_general.decode_lookup ('PER_SUCC_PLAN_RISK_LEVEL', extjob.jei_information1)
+                                                                               risk_of_loss_meaning,
+       extjob.jei_information2 key_position,
+       hr_general.decode_lookup ('YES_NO', extjob.jei_information2) key_position_meaning,
+       persuccplanmaineo.available_for_promotion available_for_promotion,
+       hr_general.decode_fnd_comm_lookup ('YES_NO', persuccplanmaineo.available_for_promotion)
+                                                                                  available_meaning,
+       (SELECT assignment_id
+          FROM per_assignments_f asg
+         WHERE person_id = workforce.person_id
+           AND TRUNC (SYSDATE) BETWEEN effective_start_date AND effective_end_date
+           AND (   (    workforce.current_employee_flag = 'Y'
+                    AND assignment_type = 'E'
+                    AND primary_flag = 'Y'
+                   )
+                OR (workforce.current_npw_flag = 'Y' AND assignment_type = 'C'
+                    AND primary_flag = 'Y'
+                   )
+                OR (workforce.current_applicant_flag = 'Y' AND assignment_type = 'A' AND ROWNUM < 2
+                   )
+               )
+           AND ROWNUM < 2) assignment_id,
+       persuccplanmaineo.person_rank,
+       NVL (persuccplanmaineo.PERFORMANCE, 0) PERFORMANCE,
+       hr_general.decode_lookup ('PERFORMANCE_RATING', PERFORMANCE) performance_meaning,
+       DECODE (NVL (workforce.current_emp_or_apl_flag, NVL (workforce.current_npw_flag, 'N')),
+               'N', 'Enable',
+               'Disable'
+              ) AS TERMINATED,
+       DECODE (NVL (workforce.current_emp_or_apl_flag, NVL (workforce.current_npw_flag, 'N')),
+               'N', 'Disable2',
+               'Enable2'
+              ) AS update_switch,
+       'Disable1' AS succterm,
+       persuccplanmaineo.plan_status,
+       hr_general.decode_lookup ('SUCCESSION_PLAN_STATUS', plan_status) plan_status_meaning,
+       persuccplanmaineo.readiness_percentage
+  FROM per_succession_planning persuccplanmaineo,
+       per_people_f workforce,
+       per_jobs_vl job,
+       per_job_extra_info extjob
+ WHERE persuccplanmaineo.person_id = workforce.person_id
+   AND persuccplanmaineo.job_id = job.job_id
+   AND persuccplanmaineo.job_id IS NOT NULL
+   AND extjob.information_type(+) = 'PER_SUCCESSION_PLANNING'
+   AND extjob.job_id(+) = persuccplanmaineo.job_id
+   AND TRUNC (SYSDATE) BETWEEN workforce.effective_start_date
+                           AND NVL (workforce.effective_end_date, TRUNC (SYSDATE))
+   AND TRUNC (SYSDATE) BETWEEN job.date_from AND NVL (job.date_to, TRUNC (SYSDATE))
+   AND EXISTS (
+          SELECT 'X'
+            FROM per_person_type_usages_f ptu, per_person_types ppt
+           WHERE ptu.person_id = workforce.person_id
+             AND TRUNC (SYSDATE) BETWEEN ptu.effective_start_date AND ptu.effective_end_date
+             AND ptu.person_type_id = ppt.person_type_id
+             AND ppt.system_person_type IN ('EMP', 'CWK', 'APL', NVL (:1, 'DUMMY'), NVL (:2, 'DUMMY')))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <EntityUsage
+      Name="PerSuccPlanMainEO"
+      Entity="oracle.apps.per.selfservice.successionmgmt.schema.server.PerSuccPlanMainEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="SuccessionPlanId"
+      IsNotNull="true"
+      EntityAttrName="SuccessionPlanId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="SUCCESSION_PLAN_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsUnique="true"
+      IsNotNull="true"
+      EntityAttrName="PersonId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="PERSON_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionId"
+      IsUnique="true"
+      IsNotNull="true"
+      EntityAttrName="PositionId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="POSITION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsUnique="true"
+      IsNotNull="true"
+      EntityAttrName="BusinessGroupId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="BUSINESS_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsUnique="true"
+      IsNotNull="true"
+      EntityAttrName="StartDate"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="START_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      EntityAttrName="EndDate"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="END_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerComments"
+      EntityAttrName="ManagerComments"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="MANAGER_COMMENTS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsNotNull="true"
+      EntityAttrName="ObjectVersionNumber"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="OBJECT_VERSION_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      EntityAttrName="AttributeCategory"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE_CATEGORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      EntityAttrName="Attribute1"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      EntityAttrName="Attribute2"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      EntityAttrName="Attribute3"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE3" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      EntityAttrName="Attribute4"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE4" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      EntityAttrName="Attribute5"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE5" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      EntityAttrName="Attribute6"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE6" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      EntityAttrName="Attribute7"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE7" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      EntityAttrName="Attribute8"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE8" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      EntityAttrName="Attribute9"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE9" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      EntityAttrName="Attribute10"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE10" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      EntityAttrName="Attribute11"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE11" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      EntityAttrName="Attribute12"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE12" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      EntityAttrName="Attribute13"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE13" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      EntityAttrName="Attribute14"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE14" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      EntityAttrName="Attribute15"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE15" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute16"
+      EntityAttrName="Attribute16"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE16" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute17"
+      EntityAttrName="Attribute17"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE17" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute18"
+      EntityAttrName="Attribute18"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE18" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute19"
+      EntityAttrName="Attribute19"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE19" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute20"
+      EntityAttrName="Attribute20"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="ATTRIBUTE20" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      EntityAttrName="CreatedBy"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      EntityAttrName="CreationDate"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobId"
+      EntityAttrName="JobId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="JOB_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuccesseePersonId"
+      EntityAttrName="SuccesseePersonId"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="SUCCESSEE_PERSON_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Successor"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESSOR"
+      Expression="SUCCESSOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_NUMBER"
+      Expression="EMPLOYEE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuccessionType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESSION_TYPE"
+      Expression="SUCCESSION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuccessionTypeMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESSION_TYPE_MEANING"
+      Expression="SUCCESSION_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Successee"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESSEE"
+      Expression="SUCCESSEE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Potential"
+      EntityAttrName="TimeScale"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="TIME_SCALE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PotentialMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="POTENTIAL_MEANING"
+      Expression="POTENTIAL_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RiskOfLoss"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RISK_OF_LOSS"
+      Expression="RISK_OF_LOSS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RiskOfLossMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RISK_OF_LOSS_MEANING"
+      Expression="RISK_OF_LOSS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KeyPosition"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="KEY_POSITION"
+      Expression="KEY_POSITION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KeyPositionMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="KEY_POSITION_MEANING"
+      Expression="KEY_POSITION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableForPromotion"
+      EntityAttrName="AvailableForPromotion"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="AVAILABLE_FOR_PROMOTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AVAILABLE_MEANING"
+      Expression="AVAILABLE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_ID"
+      Expression="ASSIGNMENT_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonRank"
+      EntityAttrName="PersonRank"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="PERSON_RANK" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Performance"
+      EntityAttrName="Performance"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="PERFORMANCE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerformanceMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERFORMANCE_MEANING"
+      Expression="PERFORMANCE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Terminated"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERMINATED"
+      Expression="TERMINATED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateSwitch"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_SWITCH"
+      Expression="UPDATE_SWITCH"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Succterm"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCTERM"
+      Expression="SUCCTERM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanStatus"
+      EntityAttrName="PlanStatus"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="PLAN_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanStatusMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLAN_STATUS_MEANING"
+      Expression="PLAN_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReadinessPercentage"
+      EntityAttrName="ReadinessPercentage"
+      EntityUsage="PerSuccPlanMainEO"
+      AliasName="READINESS_PERCENTAGE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Potential1"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="TIME_SCALE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Worker"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowHide"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PotTrn"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerfTran"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

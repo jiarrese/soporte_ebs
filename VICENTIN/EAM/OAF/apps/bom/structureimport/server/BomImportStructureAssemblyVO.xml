@@ -1,0 +1,281 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BomImportStructureAssemblyVO.xml 120.13 2007/06/05 12:18:05 grastogi ship $ -->
+
+<ViewObject
+   Name="BomImportStructureAssemblyVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bom.structureimport.server.BomImportStructureAssemblyVORowImpl"
+   ComponentClass="oracle.apps.bom.structureimport.server.BomImportStructureAssemblyVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT BBMI.source_system_reference Source_Item,
+decode(EIBB.source_system_id,EGO_IMPORT_PVT.Get_PDH_Source_System_Id,BBMI.source_system_reference,(select MSIVL.Concatenated_Segments from mtl_system_items_vl MSIVL WHERE MSIVL.inventory_item_id = BBMI.assembly_item_id AND MSIVL.organization_id = BBMI.organization_id )) PDH_Item,
+decode(EIOS.Structure_Name,null,'Primary','*NULL*','Primary',EIOS.Structure_Name) Structure_Name,
+(
+  SELECT meaning
+    FROM mfg_lookups ml
+   WHERE ml.lookup_code = EIOS.STRUCTURE_EFFECTIVITY_TYPE
+     AND ml.lookup_type = 'BOM_EFFECTIVITY_CONTROL'
+) Effectivity_Control,
+decode(EIOS.structure_effectivity_type,1,To_Char(EIOS.effectivity_date,'DD-MON-YYYY HH24:MI:SS'),2,EIOS.from_end_item_unit_number,null) Effectivity,
+decode(BBMI.source_system_reference,null,null,(SELECT MIRHV.revision FROM mtl_item_rev_highdate_v MIRHV WHERE SYSDATE BETWEEN MIRHV.effectivity_date AND MIRHV.high_date AND MIRHV.inventory_item_id = BBMI.assembly_item_id AND MIRHV.organization_id = BBMI.organization_id)) Revision, 
+EIBB.source_system_id,
+EIBTL.name Batch_Name,
+EIOS.structure_type_id,
+BBMI.assembly_item_id,
+BBMI.organization_id,
+(
+  SELECT description 
+    FROM mtl_system_items_tl msitl 
+   WHERE inventory_item_id = BBMI.assembly_item_id 
+     AND msitl.organization_id = BBMI.organization_id 
+     AND msitl.language= USERENV('LANG')
+) PIMDH_Item_Description,
+BBMI.source_system_reference_desc Source_Item_Description,
+CASE
+  WHEN bbmi.alternate_bom_designator = 'PIM_PBOM_S' THEN
+    'Y'
+  ELSE
+    'N'
+END AS render_pack_type,
+(SELECT display_name FROM ego_value_set_values_v 
+    WHERE value_set_name='TradeItemDescVS' AND internal_name=
+(Nvl(
+    (
+      SELECT trade_item_descriptor 
+        FROM mtl_system_items_b msib 
+      WHERE inventory_item_id = BBMI.assembly_item_id 
+        AND msib.organization_id = BBMI.organization_id
+      ),
+    (SELECT trade_item_descriptor 
+    FROM mtl_system_items_interface msii
+    WHERE msii.source_system_reference=BBMI.source_system_reference AND msii.set_process_id = bbmi.batch_id
+    AND nvl(msii.bundle_id,-9999) = nvl(bbmi.bundle_id,-9999) and (msii.organization_code=bbmi.organization_code or msii.organization_id = bbmi.organization_id) and rownum = 1)
+    )))Pack_Type,
+BBMI.bundle_id
+FROM bom_bill_of_mtls_interface BBMI,
+     ego_import_option_sets  EIOS,
+	 ego_import_batches_tl EIBTL,
+     ego_import_batches_b EIBB			           
+WHERE BBMI.batch_id = :1
+AND BBMI.source_system_reference = :2
+AND BBMI.organization_id = EIBB.organization_id
+AND EIBB.batch_id = BBMI.batch_id
+AND EIOS.batch_id = BBMI.batch_id
+AND EIBTL.batch_id = BBMI.batch_id
+AND EIBTL.language = USERENV('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SourceItem"
+      IsPersistent="false"
+      Precision="1000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_ITEM"
+      Expression="SOURCE_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PdhItem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PDH_ITEM"
+      Expression="PDH_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureName"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_NAME"
+      Expression="STRUCTURE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVITY_CONTROL"
+      Expression="EFFECTIVITY_CONTROL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Effectivity"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVITY"
+      Expression="EFFECTIVITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Revision"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REVISION"
+      Expression="REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceSystemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_SYSTEM_ID"
+      Expression="SOURCE_SYSTEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_NAME"
+      Expression="BATCH_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureTypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_TYPE_ID"
+      Expression="STRUCTURE_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssemblyItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ASSEMBLY_ITEM_ID"
+      Expression="ASSEMBLY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PimdhItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PIMDH_ITEM_DESCRIPTION"
+      Expression="PIMDH_ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_ITEM_DESCRIPTION"
+      Expression="SOURCE_ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderPackType"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="RENDER_PACK_TYPE"
+      Expression="RENDER_PACK_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PackType"
+      IsPersistent="false"
+      Precision="35"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PACK_TYPE"
+      Expression="PACK_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BundleId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BUNDLE_ID"
+      Expression="BUNDLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

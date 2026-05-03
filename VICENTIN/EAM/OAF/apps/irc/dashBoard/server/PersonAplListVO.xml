@@ -1,0 +1,614 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PersonAplListVO.xml 120.6.12010000.12 2009/10/29 12:14:19 mkjayara ship $ -->
+
+<ViewObject
+   Name="PersonAplListVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.dashBoard.server.PersonAplListVORowImpl"
+   ComponentClass="oracle.apps.irc.dashBoard.server.PersonAplListVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT /*+ INDEX(PAF,PER_ASSIGNMENTS_F_FK18)*/ PPF.FULL_NAME AS CANDIDATE_NAME,
+       PPF.EMAIL_ADDRESS,
+       ADDR.DERIVED_LOCALE,
+       (SELECT COUNT(*)
+          FROM PER_ALL_ASSIGNMENTS_F PAF2,
+               PER_ALL_PEOPLE_F PPF2
+         WHERE PAF2.ASSIGNMENT_TYPE = 'A'
+           AND :1 BETWEEN PAF2.effective_start_date AND PAF2.effective_end_date
+           AND PAF2.person_id = PPF2.person_id
+           AND PAF2.effective_start_date BETWEEN PPF2.effective_start_date AND PPF2.effective_end_date
+           AND PPF2.party_id = PPF.party_id
+           HAVING COUNT(*)>0
+       ) AS JOBS_APPLIED_FOR,
+       ADDR.ADDRESS_ID,
+       ADDR.ADDRESS_LINE1,
+       VAC.NAME AS VACANCY_NAME,
+       AST.USER_STATUS AS APPLICATION_STATUS,
+       DOC.DOCUMENT_ID,
+       DOC.FILE_NAME,
+       SRC.meaning as SOURCE_TYPE,
+       DECODE(IRF.SOURCE_TYPE,'ER',(SELECT FULL_NAME FROM PER_ALL_PEOPLE_F WHERE PERSON_ID=IRF.SOURCE_PERSON_ID AND TRUNC(SYSDATE) BETWEEN EFFECTIVE_START_DATE AND EFFECTIVE_END_DATE),IRF.SOURCE_NAME) AS SOURCE_NAME,
+       VAC.MANAGER_ID,
+       VAC.RECRUITER_ID,
+       nvl2(DOC.DOCUMENT_ID,'Y','N') AS PREVIEW_ENABLED,
+       PAF.ASSIGNMENT_ID ,
+       to_char(rownum) as row_number,
+       PPF.PERSON_ID,
+        (SELECT MIN(pasf.effective_start_date)
+           FROM per_all_assignments_f pasf
+          WHERE pasf.assignment_id = paf.assignment_id) AS
+       application_date,
+       ppf.date_of_birth,
+       phn.phone_number,
+       phn.phone_id,
+       vac.status AS vacancy_status,
+       ast.assignment_status_type_id,
+       MGR.FULL_NAME AS RECRUITING_MANAGER,
+       REC.FULL_NAME AS RECRUITER,
+       PPF.FIRST_NAME,
+       PPF.LAST_NAME,
+       to_number(DECODE(REGATMPT.RAW_SCORE, -1000, NULL, REGATMPT.RAW_SCORE))                                                         AS REG_ATTEMPT_SCORE,
+       nvl2(REGATMPT.MASTERY_SCORE, DECODE(greatest(REGATMPT.MASTERY_SCORE, REGATMPT.RAW_SCORE), REGATMPT.RAW_SCORE, 'P', 'F'),nvl2(FND_PROFILE.VALUE('IRC_REGISTER_TEST'),nvl2(INP.ATTEMPT_ID,'A','N'),null)) AS REG_ATTEMPT_STATUS,
+       to_number(DECODE(APLATMPT.RAW_SCORE, -1000, NULL, APLATMPT.RAW_SCORE))                                                         AS APL_ATTEMPT_SCORE,
+       nvl2(APLATMPT.MASTERY_SCORE, DECODE(greatest(APLATMPT.MASTERY_SCORE, APLATMPT.RAW_SCORE), APLATMPT.RAW_SCORE, 'P', 'F'), nvl2(VAC.ASSESSMENT_ID,nvl2(IAD.ATTEMPT_ID,'A','N'),null)) AS APL_ATTEMPT_STATUS,
+       job.name AS JOB_NAME,
+       job.job_id,
+       poseo.name AS POSITION_NAME,
+       poseo.position_id
+  FROM PER_ALL_ASSIGNMENTS_F PAF        ,
+       PER_ALL_VACANCIES VAC            ,
+       PER_JOBS_VL Job                  ,
+       HR_ALL_POSITIONS_F_VL    POSEO   ,
+       PER_ALL_PEOPLE_F MGR             ,
+       PER_ALL_PEOPLE_F REC             ,
+       PER_ALL_PEOPLE_F PPF             ,
+       PER_ALL_PEOPLE_F PPF1            ,
+       IRC_REFERRAL_INFO IRF            ,
+       HR_LOOKUPS SRC                   ,
+       IRC_ASSIGNMENT_STATUSES IAS      ,
+       PER_ASSIGNMENT_STATUS_TYPES_V AST,
+       IRC_DOCUMENTS DOC                ,
+       PER_PHONES PHN                   ,
+       IRC_NOTIFICATION_PREFERENCES INP ,
+       PER_ADDRESSES ADDR               ,
+       OTA_ATTEMPTS REGATMPT            ,
+       IRC_ASSIGNMENT_DETAILS_F IAD     ,
+       OTA_ATTEMPTS APLATMPT
+ WHERE VAC.VACANCY_ID = PAF.VACANCY_ID
+   AND PAF.effective_start_date = (select max(paf1.effective_start_date)
+                                     from per_all_assignments_f paf1
+                                    where paf.assignment_id = paf1.assignment_id
+                                  )
+   AND PAF.ASSIGNMENT_ID = IRF.OBJECT_ID(+)
+   AND IRF.OBJECT_TYPE(+) = 'APPLICATION'
+   AND SYSDATE BETWEEN IRF.START_DATE(+) AND IRF.END_DATE(+)
+   AND PPF.PERSON_ID = PAF.PERSON_ID
+   AND PAF.ASSIGNMENT_TYPE = 'A'
+   AND :2  BETWEEN PPF.EFFECTIVE_START_DATE and PPF.EFFECTIVE_END_DATE
+   AND PPF.PARTY_ID = inp.PARTY_ID(+)
+   AND INP.PERSON_ID = ADDR.PERSON_ID(+)
+   AND NVL(INP.ADDRESS_ID, DECODE(ADDR.ADDRESS_TYPE(+),'REC',ADDR.ADDRESS_ID(+),-1)) = addr.ADDRESS_ID(+)
+   AND PAF.ASSIGNMENT_ID             = IAS.ASSIGNMENT_ID
+   AND IAS.ASSIGNMENT_STATUS_TYPE_ID = AST.ASSIGNMENT_STATUS_TYPE_ID(+)
+   AND NOT EXISTS
+         (SELECT 1
+            FROM irc_assignment_statuses ias2
+           WHERE ias2.assignment_id     = paf.assignment_id
+             AND ias2.status_change_date > ias.status_change_date
+         )
+   AND PPF.PARTY_ID             = DOC.PARTY_ID(+)
+   AND doc.type(+) LIKE '%RESUME'
+   AND doc.end_date(+)   IS NULL
+   AND SRC.LOOKUP_TYPE(+) = 'REC_TYPE'
+   AND IRF.source_type = SRC.LOOKUP_CODE(+)
+   AND exists 
+       (SELECT PARTY_ID 
+          FROM PER_ALL_PEOPLE_F PPF11
+         WHERE PPF11.PERSON_ID = :9
+           AND PPF1.PARTY_ID  = PPF11.PARTY_ID
+       )
+   AND :3 BETWEEN PPF1.EFFECTIVE_START_DATE and PPF1.EFFECTIVE_END_DATE
+   AND (VAC.MANAGER_ID = PPF1.PERSON_ID OR VAC.RECRUITER_ID = PPF1.PERSON_ID)
+   AND PPF.PERSON_ID = PHN.PARENT_ID(+)
+   AND PHN.PARENT_TABLE(+) = 'PER_ALL_PEOPLE_F'
+   AND PHN.phone_type(+) = 'H1'
+   AND :4 BETWEEN NVL(PHN.date_from(+),:5) AND NVL(PHN.date_to(+),:6)
+   AND VAC.MANAGER_ID = MGR.PERSON_ID(+)
+   AND :7 BETWEEN MGR.EFFECTIVE_START_DATE(+) AND MGR.EFFECTIVE_END_DATE(+)
+   AND VAC.RECRUITER_ID = REC.PERSON_ID(+)
+   AND :8 BETWEEN REC.EFFECTIVE_START_DATE(+) AND REC.EFFECTIVE_END_DATE(+)
+      AND INP.ATTEMPT_ID                        = REGATMPT.ATTEMPT_ID(+)
+   AND PAF.ASSIGNMENT_ID                     = IAD.ASSIGNMENT_ID(+)
+   AND :11 BETWEEN IAD.EFFECTIVE_START_DATE(+) AND IAD.EFFECTIVE_END_DATE(+)
+   AND IAD.LATEST_DETAILS(+) = 'Y'
+   AND IAD.ATTEMPT_ID        = APLATMPT.ATTEMPT_ID(+)
+   AND vac.position_id = poseo.position_id(+)
+   AND trunc(sysdate) BETWEEN nvl(poseo.effective_start_date,   trunc(sysdate)) AND nvl(poseo.effective_end_date,   trunc(sysdate))
+   AND vac.job_id = job.job_id(+)
+   AND (trunc(sysdate)-PAF.creation_date) <= :10
+   AND EXISTS (select null from per_assignments_f2 pafs where pafs.assignment_id = PAF.assignment_id)
+   AND (('MGR'=:12 and vac.manager_id=:13) or ('REC'=:14 and vac.recruiter_id=:15))
+   order by APPLICATION_DATE desc
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CandidateName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANDIDATE_NAME"
+      Expression="CANDIDATE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedLocale"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DERIVED_LOCALE"
+      Expression="DERIVED_LOCALE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobsAppliedFor"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="JOBS_APPLIED_FOR"
+      Expression="JOBS_APPLIED_FOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddressId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ADDRESS_ID"
+      Expression="ADDRESS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddressLine1"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDRESS_LINE1"
+      Expression="ADDRESS_LINE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VacancyName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VACANCY_NAME"
+      Expression="VACANCY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLICATION_STATUS"
+      Expression="APPLICATION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DOCUMENT_ID"
+      Expression="DOCUMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FileName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FILE_NAME"
+      Expression="FILE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_TYPE"
+      Expression="SOURCE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_NAME"
+      Expression="SOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MANAGER_ID"
+      Expression="MANAGER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecruiterId"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RECRUITER_ID"
+      Expression="RECRUITER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreviewEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREVIEW_ENABLED"
+      Expression="PREVIEW_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNMENT_ID"
+      Expression="ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_NUMBER"
+      Expression="ROW_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="APPLICATION_DATE"
+      Expression="APPLICATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateOfBirth"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_OF_BIRTH"
+      Expression="DATE_OF_BIRTH"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneNumber"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PHONE_NUMBER"
+      Expression="PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PHONE_ID"
+      Expression="PHONE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VacancyStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VACANCY_STATUS"
+      Expression="VACANCY_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStatusTypeId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNMENT_STATUS_TYPE_ID"
+      Expression="ASSIGNMENT_STATUS_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecruitingManager"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECRUITING_MANAGER"
+      Expression="RECRUITING_MANAGER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Recruiter"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECRUITER"
+      Expression="RECRUITER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstName"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIRST_NAME"
+      Expression="FIRST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_NAME"
+      Expression="LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RegisterTestScore"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REG_ATTEMPT_SCORE"
+      Expression="to_number(decode(REGATMPT.RAW_SCORE, -1000, null, REGATMPT.RAW_SCORE))"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RegisterTestStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REG_ATTEMPT_STATUS"
+      Expression="nvl2(REGATMPT.MASTERY_SCORE, decode(greatest(REGATMPT.MASTERY_SCORE, REGATMPT.RAW_SCORE), REGATMPT.RAW_SCORE, &#39;P&#39;, &#39;F&#39;), null)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicantTestScore"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APL_ATTEMPT_SCORE"
+      Expression="to_number(decode(APLATMPT.RAW_SCORE, -1000, null, APLATMPT.RAW_SCORE))"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicantTestStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APL_ATTEMPT_STATUS"
+      Expression="nvl2(APLATMPT.MASTERY_SCORE, decode(greatest(APLATMPT.MASTERY_SCORE, APLATMPT.RAW_SCORE), APLATMPT.RAW_SCORE, &#39;P&#39;, &#39;F&#39;), null)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_NAME"
+      Expression="JOB_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="JOB_ID"
+      Expression="JOB_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="POSITION_NAME"
+      Expression="POSITION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="POSITION_ID"
+      Expression="POSITION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

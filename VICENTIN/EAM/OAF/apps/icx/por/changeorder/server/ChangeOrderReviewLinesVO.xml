@@ -1,0 +1,879 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChangeOrderReviewLinesVO.xml 120.7.12010000.2 2009/05/27 15:36:34 rohbansa ship $ -->
+
+<ViewObject
+   Name="ChangeOrderReviewLinesVO"
+   OrderBy="line_num"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.icx.por.changeorder.server.ChangeOrderReviewLinesVORowImpl"
+   ComponentClass="oracle.apps.icx.por.changeorder.server.ChangeOrderReviewLinesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_ALL"
+   FetchSize="10"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+ PRL.REQUISITION_HEADER_ID as requisition_header_id,
+ PRL.REQUISITION_LINE_ID,
+ PRL.LINE_NUM,
+ PRL.ITEM_DESCRIPTION,
+ PLC.DISPLAYED_FIELD AS ORDER_TYPE,
+DECODE(PRL.SOURCE_TYPE_CODE, 'VENDOR', POH.SEGMENT1 || decode(POR.RELEASE_NUM, null, '', '-' || to_char(POR.RELEASE_NUM)), TO_CHAR(oe_order_import_interop_pub.Get_Order_Number(PSP.order_source_id,PRL.requisition_header_id,PRL.requisition_line_id)) )  AS ORDER_NUMBER,
+ MTL.UNIT_OF_MEASURE_TL AS UOM,
+ PRL.NEED_BY_DATE,
+ PRL.QUANTITY,
+ nvl(PRL.CURRENCY_CODE,gsb.currency_code) as currency_code,
+ GSB.CURRENCY_CODE AS ORG_CURRENCY_CODE,
+ PRL.UNIT_PRICE,
+ nvl(PRL.CURRENCY_UNIT_PRICE,prl.unit_price),
+ decode(nvl(prl.modified_by_agent_flag,'N'),'Y',0,decode(prl.cancel_flag, 'Y',0,decode(prl.matching_basis, 'AMOUNT', PRL.AMOUNT,PRL.UNIT_PRICE * (PRL.QUANTITY-nvl(PRL.QUANTITY_CANCELLED,0))))) AS LINE_TOTAL,
+ DECODE(PRL.TAX_STATUS_INDICATOR, 'NONEXEMPT' ,fnd_message.get_string('ICX', 'ICX_YES'), 
+fnd_message.get_string('ICX', 'ICX_NO')) AS TAXABLE,
+ POR_VIEW_REQS_PKG.GET_LINE_NONREC_TAX_TOTAL(PRL.REQUISITION_LINE_ID) AS NONREC_TAX_TOTAL,
+ POR_VIEW_REQS_PKG.GET_LINE_REC_TAX_TOTAL(PRL.REQUISITION_LINE_ID) AS REC_TAX_TOTAL,
+ '' AS CANCELLATION,
+ null AS REASON,
+ to_date(null) AS CHANGED_NEED_BY_DATE,
+ to_number(null) as CHANGED_QUANTITY,  
+ to_number(null) AS CHANGED_UNIT_PRICE,  
+ to_number(null) AS CHANGED_CURRENCY_UNIT_PRICE,  
+ to_number(null) AS CHANGED_LINE_TOTAL,  
+ to_number(null) AS CHANGED_NON_REC_TAX,  
+ to_number(null) AS CHANGED_REC_TAX, 
+ '0' as hide_show_value,
+ decode(nvl(prl.currency_unit_price,0), 0, null, 'TrxUnitPriceStack') as trx_unit_price_switcher,
+ null as action_type,
+ pll.line_location_id,
+decode(prl.source_type_code, 'VENDOR',  decode(nvl(pll.line_location_id,0),0,'',org.name), '') as purchasing_org_name,
+ decode(nvl(prl.modified_by_agent_flag,'N'),'Y',0,decode(prl.cancel_flag, 'Y', 0,decode(prl.matching_basis,'AMOUNT', prl.currency_amount, currency_unit_price*(prl.quantity-nvl(prl.quantity_cancelled,0))))) AS CUR_LINE_TOTAL,
+to_number(null) AS CHANGED_CUR_LINE_TOTAL,
+prl.assignment_start_date as start_date,
+to_date(null) AS CHANGED_START_DATE,
+prl.assignment_end_date as end_date,
+to_date(null) AS CHANGED_END_DATE,
+PRL.labor_req_line_id,
+prl.candidate_first_name || ' ' || prl.candidate_last_name as contractor_name,
+decode(nvl(prl.currency_unit_price,0), 0, null, 'CurLineTotalStack') AS CUR_LINE_TOTAL_SWITCHER,
+decode(PRL.MATCHING_BASIS,'AMOUNT' ,'Distributions_AmountRN', 'Distributions_QuantityRN') as DISTRIBUTION_REGION_NAME,
+decode(prl.order_type_lookup_code, 'FIXED PRICE', '',nvl(PRL.CURRENCY_CODE,gsb.currency_code)) as price_currency_code,
+decode(nvl(prl.cancel_flag, 'N'), 'Y', 'PrevCancelFlow', null) as prev_cancel_switcher,
+decode(nvl(prl.modified_by_agent_flag,'N'),'Y','ModifiedByBuyerImage', null) as modified_by_buyer_switcher,
+prl.contractor_status
+FROM
+ PO_REQUISITION_HEADERS PRH,
+ PO_REQUISITION_LINES PRL,
+ PO_LINE_LOCATIONS_ALL PLL,
+ PO_HEADERS_ALL POH,
+ PO_RELEASES_ALL POR,
+ MTL_UNITS_OF_MEASURE_VL MTL,
+ PO_LOOKUP_CODES PLC,
+ FINANCIALS_SYSTEM_PARAMETERS FSP,
+ GL_SETS_OF_BOOKS GSB,
+ HR_ALL_ORGANIZATION_UNITS_TL ORG,
+ PO_SYSTEM_PARAMETERS PSP
+WHERE 
+ FSP.SET_OF_BOOKS_ID = GSB.SET_OF_BOOKS_ID AND
+ PRH.REQUISITION_HEADER_ID = PRL.REQUISITION_HEADER_ID AND 
+ prh.requisition_header_id = :1 AND
+ PRL.LINE_LOCATION_ID = PLL.LINE_LOCATION_ID(+) AND
+ PLL.PO_HEADER_ID = POH.PO_HEADER_ID(+) AND 
+ POR.PO_RELEASE_ID(+) = PLL.PO_RELEASE_ID AND
+nvl(nvl(POR.ORG_ID, POH.ORG_ID), PRL.ORG_ID) = ORG.ORGANIZATION_ID AND
+ ORG.LANGUAGE = USERENV('LANG') AND
+ MTL.UNIT_OF_MEASURE(+) = PRL.UNIT_MEAS_LOOKUP_CODE AND
+ PLC.LOOKUP_TYPE = 'REQUISITION TYPE' AND
+ PLC.LOOKUP_CODE = DECODE(PRL.SOURCE_TYPE_CODE, 'VENDOR', 'PURCHASE', 'INTERNAL') AND
+ not exists 
+ (select 'Y'
+  from po_change_requests
+  where
+    document_line_id = prl.requisition_line_id and 
+    document_type ='REQ' and
+    request_status ='SYSTEMSAVE'
+ )
+UNION ALL
+SELECT
+ max(PRL.REQUISITION_HEADER_ID) as requisition_header_id,
+ max(PRL.REQUISITION_LINE_ID),
+ max(PRL.LINE_NUM),
+ max(PRL.ITEM_DESCRIPTION),
+ max(PLC.DISPLAYED_FIELD) AS ORDER_TYPE,
+ max(DECODE(PRL.SOURCE_TYPE_CODE, 'VENDOR', POH.SEGMENT1 || decode(POR.RELEASE_NUM, null, '', '-' || to_char(POR.RELEASE_NUM)), TO_CHAR(oe_order_import_interop_pub.Get_Order_Number(PSP.order_source_id,PRL.requisition_header_id,PRL.requisition_line_id)) )  ) AS ORDER_NUMBER,
+ max(MTL.UNIT_OF_MEASURE_TL) AS UOM,
+ max(PRL.NEED_BY_DATE),
+ max(PRL.QUANTITY),
+ max(nvl(PRL.CURRENCY_CODE,gsb.currency_code)) as currency_code,
+ max(GSB.CURRENCY_CODE) AS ORG_CURRENCY_CODE,
+ max(nvl(por_change_request_pkg.get_price_break_price(prl.requisition_line_id, pcr.change_request_group_id),PRL.UNIT_PRICE)),
+ max(nvl(por_change_request_pkg.get_price_break_trx_price(prl.requisition_line_id, pcr.change_request_group_id),nvl(PRL.CURRENCY_UNIT_PRICE,prl.unit_price))),
+max(decode(prl.matching_basis,'AMOUNT',PRL.AMOUNT,PRL.UNIT_PRICE * (PRL.QUANTITY-nvl(PRL.QUANTITY_CANCELLED,0)))) AS LINE_TOTAL,
+ max(DECODE(PRL.TAX_STATUS_INDICATOR, 'NONEXEMPT' ,fnd_message.get_string('ICX', 'ICX_YES'), 
+fnd_message.get_string('ICX', 'ICX_NO'))) AS TAXABLE,
+max(POR_VIEW_REQS_PKG.GET_LINE_NONREC_TAX_TOTAL(PRL.REQUISITION_LINE_ID)) AS NONREC_TAX_TOTAL,
+max(POR_VIEW_REQS_PKG.GET_LINE_REC_TAX_TOTAL(PRL.REQUISITION_LINE_ID)) AS REC_TAX_TOTAL,
+ max(DECODE(PCR.ACTION_TYPE, 'CANCELLATION', fnd_message.get_string('ICX', 'ICX_YES'), '')) AS CANCELLATION,
+ max(PCR.REQUEST_REASON) AS REASON,
+ max(PCR.NEW_NEED_BY_DATE) AS CHANGED_NEED_BY_DATE,
+max(por_change_request_pkg.get_changed_line_quantity(prl.requisition_line_id)) as CHANGED_QUANTITY,  
+ max(PCR.NEW_PRICE) AS CHANGED_UNIT_PRICE,  
+ max(nvl(PCR.NEW_CURRENCY_UNIT_PRICE,pcr.new_price)) AS CHANGED_CURRENCY_UNIT_PRICE,  
+max(POR_CHANGE_REQUEST_PKG.GET_CHANGED_LINE_TOTAL(PRL.REQUISITION_LINE_ID)) AS CHANGED_LINE_TOTAL,  
+max(POR_CHANGE_REQUEST_PKG.GET_CHN_LINE_NONREC_TAX_TOTAL(PRL.REQUISITION_LINE_ID)) AS CHANGED_NON_REC_TAX,  
+max(POR_CHANGE_REQUEST_PKG.GET_CHANGED_LINE_REC_TAX_TOTAL(PRL.REQUISITION_LINE_ID)) AS CHANGED_REC_TAX, 
+   max('0') as hide_show_value,
+   max(decode(nvl(prl.currency_unit_price,0), 0, null, 'TrxUnitPriceStack')) as trx_unit_price_switcher,
+   max(pcr.action_type) as action_type,
+   max(pll.line_location_id) as line_location_id,
+   max(decode(prl.source_type_code, 'VENDOR',  decode(nvl(pll.line_location_id,0),0,'',org. name), '')) as purchasing_org_name ,
+ max(decode(prl.matching_basis,'AMOUNT', prl.currency_amount, currency_unit_price*(prl.quantity-nvl(prl.quantity_cancelled,0)))) AS CUR_LINE_TOTAL,
+max(POR_CHANGE_REQUEST_PKG.GET_CHANGED_CUR_LINE_TOTAL(PRL.REQUISITION_LINE_ID)) AS CHANGED_CUR_LINE_TOTAL,
+max(prl.assignment_start_date) as start_date,
+max(pcr.new_start_date) AS CHANGED_START_DATE,
+max(prl.assignment_end_date) as end_date,
+max(pcr.new_expiration_date) AS CHANGED_END_DATE,
+max(PRL.labor_req_line_id),
+max(prl.candidate_first_name || ' ' || prl.candidate_last_name) as contractor_name,
+max(decode(nvl(prl.currency_unit_price,0), 0, null, 'CurLineTotalStack')) AS CUR_LINE_TOTAL_SWITCHER,
+max(decode(PRL.MATCHING_BASIS,'AMOUNT' ,'Distributions_AmountRN', 'Distributions_QuantityRN')) as DISTRIBUTION_REGION_NAME,
+max(decode(prl.order_type_lookup_code, 'FIXED PRICE', '',nvl(PRL.CURRENCY_CODE,gsb.currency_code))) as price_currency_code,
+max(null) as prev_cancel_switcher,
+max(null) as modified_by_buyer_switcher,
+max(prl.contractor_status)
+FROM
+ PO_REQUISITION_HEADERS PRH,
+ PO_REQUISITION_LINES PRL,
+ PO_LINE_LOCATIONS_ALL PLL,
+ PO_HEADERS_ALL POH,
+ PO_RELEASES_ALL POR,
+ MTL_UNITS_OF_MEASURE_VL MTL,
+ PO_LOOKUP_CODES PLC,
+ PO_CHANGE_REQUESTS PCR,
+ FINANCIALS_SYSTEM_PARAMETERS FSP,
+ GL_SETS_OF_BOOKS GSB,
+ HR_ALL_ORGANIZATION_UNITS_TL ORG,
+ PO_SYSTEM_PARAMETERS PSP
+WHERE 
+ FSP.SET_OF_BOOKS_ID = GSB.SET_OF_BOOKS_ID AND
+ PRH.REQUISITION_HEADER_ID = PRL.REQUISITION_HEADER_ID AND 
+ prh.requisition_header_id = :2 AND
+  PRL.LINE_LOCATION_ID = PLL.LINE_LOCATION_ID(+) AND
+ PLL.PO_HEADER_ID = POH.PO_HEADER_ID(+) AND 
+ POR.PO_RELEASE_ID(+) = PLL.PO_RELEASE_ID AND
+nvl(nvl(POR.ORG_ID, POH.ORG_ID), PRL.ORG_ID) = ORG.ORGANIZATION_ID AND
+ ORG.LANGUAGE = USERENV('LANG') AND
+MTL.UNIT_OF_MEASURE(+) = PRL.UNIT_MEAS_LOOKUP_CODE AND
+ PLC.LOOKUP_TYPE = 'REQUISITION TYPE' AND
+ PLC.LOOKUP_CODE = DECODE(PRL.SOURCE_TYPE_CODE, 'VENDOR', 'PURCHASE', 'INTERNAL') AND
+ PCR.DOCUMENT_LINE_ID = PRL.REQUISITION_LINE_ID AND 
+ PCR.DOCUMENT_TYPE = 'REQ' AND
+ PCR.REQUEST_STATUS = 'SYSTEMSAVE' AND
+ PCR.action_type IN ('MODIFICATION','CANCELLATION')
+group by requisition_line_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.5" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RequisitionHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REQUISITION_HEADER_ID"
+      ColumnType="NUMBER"
+      Expression="REQUISITION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequisitionLineId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REQUISITION_LINE_ID"
+      ColumnType="NUMBER"
+      Expression="REQUISITION_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_NUM"
+      ColumnType="number"
+      Expression="LINE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderType"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ORDER_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="61"
+      Type="java.lang.String"
+      AliasName="ORDER_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="61" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="UOM"
+      ColumnType="VARCHAR2"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="NEED_BY_DATE"
+      ColumnType="VARCHAR2"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="NUMBER"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="ORG_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ORG_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNIT_PRICE"
+      ColumnType="NUMBER"
+      Expression="UNIT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyUnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENCY_UNIT_PRICE"
+      ColumnType="NUMBER"
+      Expression="CURRENCY_UNIT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="LINE_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Taxable"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TAXABLE"
+      ColumnType="VARCHAR2"
+      Expression="TAXABLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonrecTaxTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NONREC_TAX_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="NONREC_TAX_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecTaxTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REC_TAX_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="REC_TAX_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cancellation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CANCELLATION"
+      ColumnType="VARCHAR2"
+      Expression="CANCELLATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="REASON"
+      ColumnType="VARCHAR2"
+      Expression="REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedNeedByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CHANGED_NEED_BY_DATE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedUnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_UNIT_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_UNIT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedCurrencyUnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_CURRENCY_UNIT_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_CURRENCY_UNIT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedLineTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_LINE_TOTAL"
+      ColumnType="NUMBER"
+      Expression="CHANGED_LINE_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedNonRecTax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_NON_REC_TAX"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_NON_REC_TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedRecTax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_REC_TAX"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_REC_TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HideShowValue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="HIDE_SHOW_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="HIDE_SHOW_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxUnitPriceSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      AliasName="TRX_UNIT_PRICE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="TRX_UNIT_PRICE_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ACTION_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineLocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_LOCATION_ID"
+      ColumnType="NUMBER"
+      Expression="LINE_LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchasingOrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PURCHASING_ORG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PURCHASING_ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurLineTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUR_LINE_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="CUR_LINE_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedCurLineTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGED_CUR_LINE_TOTAL"
+      ColumnType="NUMBER"
+      Expression="CHANGED_CUR_LINE_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CHANGED_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CHANGED_END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="CHANGED_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LaborReqLineId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LABOR_REQ_LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="LABOR_REQ_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="481"
+      Type="java.lang.String"
+      AliasName="CONTRACTOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CONTRACTOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="481" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedEndDateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_END_DATE_SWICTHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedStartDateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_START_DATE_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurLineTotalSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      AliasName="CurLineTotalSwitcher"
+      ColumnType="VARCHAR2"
+      Expression="CurLineTotalSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionRegionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      AliasName="DistributionRegionName"
+      ColumnType="VARCHAR2"
+      Expression="DistributionRegionName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedTotalSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_TOTAL_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedNeedbySwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_NEEDBY_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedQuantitySwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_QUANTITY_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedPriceSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_PRICE_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedRectaxSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_RECTAX_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedNonrectaxSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_NONRECTAX_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangedCurrPriceSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHANGED_CURR_PRICE_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceCurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="PriceCurrencyCode"
+      ColumnType="VARCHAR2"
+      Expression="PriceCurrencyCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChgCurLineTotalSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CHG_CUR_LINE_TOTAL_SWITCHER"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrevCancelSwitcher"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="PrevCancelSwitcher"
+      ColumnType="VARCHAR2"
+      Expression="PrevCancelSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ModifiedByBuyerSwitcher"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="ModifiedByBuyerSwitcher"
+      ColumnType="VARCHAR2"
+      Expression="ModifiedByBuyerSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractorStatus"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="ContractorStatus"
+      ColumnType="VARCHAR2"
+      Expression="ContractorStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RequisitionLineId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="ChangeOrderReviewDistributionsVO"
+      ViewLink="oracle.apps.icx.por.changeorder.server.ChangeOrderReviewDistributionsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

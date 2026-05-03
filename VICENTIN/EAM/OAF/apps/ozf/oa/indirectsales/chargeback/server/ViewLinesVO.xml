@@ -1,0 +1,2407 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ViewLinesVO.xml 120.9 2008/04/11 11:36:35 ateotia ship $-->
+
+<ViewObject
+   Name="ViewLinesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl"
+   ComponentClass="oracle.apps.ozf.oa.indirectsales.chargeback.server.ViewLinesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+	lines.resale_line_id ,
+	lines.status_code,
+	lkup.meaning as userstatus,
+	lines.resale_transfer_type,
+	lkuprtt.meaning as Transfer_Type_Meaning,
+	lines.date_invoiced,
+	lines.invoice_number,
+	lines.end_cust_party_name as distributornum,
+	lines.orig_system_item_number,
+	lines.orig_system_uom,
+	lines.orig_system_quantity,
+	lines.end_cust_party_id,
+--	hzpec.party_name as Derived_End_Cust_Party_Name,
+	( select hzpec.party_name from hz_parties hzpec where Lines.end_cust_party_id = hzpec.party_id ) as Derived_End_Cust_Party_Name,
+	lines.inventory_item_id,
+	Prod.concatenated_segments as Derived_Inventory_Item_Name,
+	lines.item_number,
+    --Bug # 6453457 fixed by ateotia(+)
+    --lines.item_description,
+    Prod.description,
+    --Bug # 6453457 fixed by ateotia(-)
+	lines.uom_code,
+--	uommap.unit_of_measure as Derived_Uom,
+	(select  unit_of_measure  from MTL_UNITS_OF_MEASURE_TL uommap WHERE uommap.uom_code = Lines.uom_code  AND language = userenv('LANG') )  as Derived_Uom,
+	adj.agreement_name as distributoragreement,
+	adj.agreement_id as agreement,
+	adj.corrected_agreement_id,
+	adj.corrected_agreement_name,
+	lines.purchase_price as purchase_price,
+	lines.selling_price as selling_price,
+	nvl(adj.claimed_amount, 0) as claimed_amount,
+	nvl(adj.total_claimed_amount, 0) as total_claimed_amount,
+	Lines.orig_system_purchase_price as orig_system_purchase_price ,
+	adj.calculated_price as calculated_price ,
+	nvl(adj.allowed_amount,0) as allowed_amount,
+	nvl(adj.total_allowed_amount,0) as total_allowed_amount,
+	nvl(adj.total_accepted_amount,0) as total_accepted_amount ,
+	NVL(adj.total_claimed_amount,0) - NVL(adj.total_allowed_amount, 0) AS disputedamount,
+--	origsysuom.unit_of_measure as Orig_Sys_Uom,
+	(select  unit_of_measure  from MTL_UNITS_OF_MEASURE_TL uommap WHERE uommap.uom_code = Lines.orig_system_uom  AND language = userenv('LANG') )  as Orig_Sys_Uom,
+	lines.product_transfer_date,
+	lines.ship_from_cust_account_id,
+	hzpshf.party_name as Derived_Ship_From_Party_Name,
+	lines.ship_from_party_name as ship_from_cust_name,
+	lines.ship_from_site_id,
+	lines.ship_from_location  as ship_from_site_address,
+	lines.ship_from_contact_party_id,
+	lines.ship_from_contact_name,
+	lines.sold_from_cust_account_id,
+	hzpsof.party_name as Derived_Sold_From_Party_Name,
+	lines.sold_from_party_name as sold_from_cust_name,
+	lines.sold_from_site_id,
+	lines.sold_from_location as sold_from_site_address,
+	lines.sold_from_contact_party_id,
+	lines.sold_from_contact_name as sold_from_contact_party_name,
+	lines.bill_to_cust_account_id,
+--	decode (Lines.direct_customer_flag, 'F', lines.bill_to_party_name, hzpbt.party_name ) as Derived_Bill_To_Party_Name,
+	decode (Lines.direct_customer_flag, 'F', lines.bill_to_party_name, 
+		(select hzpbt.party_name from  hz_parties hzpbt where 	hzpbt.party_id = Lines.bill_to_party_id ) ) as Derived_Bill_To_Party_Name,
+	lines.bill_to_party_name as bill_to_cust_name,
+	lines.bill_to_site_use_id,
+--	DECODE (lines.direct_customer_flag, 'F', pbtloc.city, btsu.location) AS bill_to_site_use_address,
+		DECODE (lines.direct_customer_flag, 'F', pbtloc.city, (select btsu.location from hz_cust_site_uses btsu where btsu.site_use_id = Lines.bill_to_site_use_id)) AS bill_to_site_use_address, 
+	'bill_to' as bill_to_site_use_type,
+	lines.bill_to_party_site_id,
+	lines.bill_to_party_id,
+	lines.bill_to_contact_party_id,
+	lines.bill_to_contact_name,
+	lines.ship_to_cust_account_id,
+	decode(lines.direct_customer_flag, 'F',  lines.ship_to_party_name, hzpsht.party_name) as Derived_Ship_To_Party_Name,
+	lines.ship_to_party_name as ship_to_cust_name,
+	lines.ship_to_site_use_id,
+--	DECODE (lines.direct_customer_flag, 'F', pstloc.city, stsu.location) AS ship_to_site_use_address,
+	DECODE (lines.direct_customer_flag, 'F', 
+	(select pstloc.city from hz_locations pstloc where pstloc.location_id = (select location_id  from  hz_party_sites pstps where pstps.party_site_id = lines.ship_to_party_site_id)), 
+	(select stsu.location from hz_cust_site_uses stsu  where stsu.site_use_id = lines.ship_to_site_use_id )) AS ship_to_site_use_address, 
+	'ship_to' as ship_to_site_use_type,
+	lines.ship_to_party_site_id,
+	lines.ship_to_contact_party_id,
+	lines.ship_to_contact_name  as ship_to_contact_party_name,
+  lines.ship_to_party_name,
+	lines.end_cust_site_use_id,
+	decode( lines.end_cust_site_use_id, null, null, (SELECT site.location FROM hz_cust_site_uses site WHERE site.SITE_USE_ID =  lines.end_cust_site_use_id) ) as end_cust_site_use_address,
+	lines.end_cust_party_site_id,
+	lines.end_cust_location as end_cust_party_site_address,
+	lines.end_cust_party_name,
+	lines.direct_customer_flag,
+	adj.agreement_type,
+	adj.agreement_price,
+	adj.agreement_uom_code,
+	lines.price_list_id,
+	lines.price_list_name,
+	lines.orig_system_reference,
+	lines.orig_system_line_reference,
+	lines.orig_system_currency_code,
+	lines.orig_system_selling_price,
+	lines.orig_system_purchase_uom,
+	adj.orig_system_agreement_uom,
+	adj.orig_system_agreement_name,
+	adj.orig_system_agreement_type,
+	adj.orig_system_agreement_status,
+	lines.currency_code,
+	lines.exchange_rate,
+	lines.exchange_rate_type,
+	lines.exchange_rate_date,
+	lines.po_number,
+	lines.po_release_number,
+	lines.po_type,
+	lines.order_number,
+	lines.date_ordered,
+	adj.accepted_amount,
+	adj.line_tolerance_amount,
+	adj.tolerance_flag,
+	lines.purchase_uom_code,
+	lines.acctd_selling_price,
+	lines.quantity,
+	adj.acctd_calculated_price,
+	adj.calculated_amount,
+	adj.credit_code,
+	adj.credit_advice_date,
+	lines.upc_code,
+	lines.inventory_item_segment1,
+	lines.inventory_item_segment2,
+	lines.inventory_item_segment3,
+	lines.inventory_item_segment4,
+	lines.inventory_item_segment5,
+	lines.inventory_item_segment6,
+	lines.inventory_item_segment7,
+	lines.inventory_item_segment8,
+	lines.inventory_item_segment9,
+	lines.inventory_item_segment10,
+	lines.inventory_item_segment11,
+	lines.inventory_item_segment12,
+	lines.inventory_item_segment13,
+	lines.inventory_item_segment14,
+	lines.inventory_item_segment15,
+	lines.inventory_item_segment16,
+	lines.inventory_item_segment17,
+	lines.inventory_item_segment18,
+	lines.inventory_item_segment19,
+	lines.inventory_item_segment20,
+	lines.product_category_id,
+	lines.category_name,
+	Lines.orig_system_purchase_curr,
+	adj.orig_system_agreement_curr,
+	Adj.orig_system_agreement_price,
+	lines.date_shipped,
+	lines.acctd_purchase_price,
+	lines.tracing_flag,
+	lines.end_cust_site_use_code,
+	lines.line_attribute_category,
+	lines.line_attribute1,
+	lines.line_attribute2,
+	lines.line_attribute3,
+	lines.line_attribute4,
+	lines.line_attribute5,
+	lines.line_attribute6,
+	lines.line_attribute7,
+	lines.line_attribute8,
+	lines.line_attribute9,
+	lines.line_attribute10,
+	lines.line_attribute11,
+	lines.line_attribute12,
+	lines.line_attribute13,
+	lines.line_attribute14,
+	lines.line_attribute15,
+	lines.END_CUST_CONTACT_NAME,
+    NULL DISPUTE_CODE
+FROM
+	OZF_RESALE_BATCH_LINE_MAPS Maps,
+	Ozf_resale_lines		Lines,
+	Ozf_resale_adjustments		Adj,
+	ozf_lookups 			lkup,
+--	hz_parties hzpec,
+-- 	hz_parties hzpbt,
+ 	hz_parties hzpsht,
+ 	hz_parties hzpshf,
+ 	hz_cust_accounts cashf,
+ 	hz_parties hzpsof,
+ 	hz_cust_accounts casof,
+-- 	mtl_units_of_measure uommap ,
+-- 	mtl_units_of_measure origsysuom ,
+ 	mtl_system_items_b_kfv 		Prod,
+	ozf_lookups lkuprtt,
+--	hz_cust_site_uses stsu,
+--	hz_cust_site_uses btsu,
+--	hz_locations pstloc,
+	hz_locations pbtloc,
+--	hz_party_sites pstps,
+	hz_party_sites pbtps
+WHERE
+	Maps.resale_batch_id = :0
+	AND Maps.Resale_line_id = Lines.Resale_line_id
+	AND Maps.Resale_line_id = Adj.Resale_line_id (+)
+	AND Maps.Resale_batch_id = Adj.resale_batch_id (+) 
+	AND Adj.Line_agreement_flag (+) = 'T'
+--	AND Lines.uom_code = uommap.uom_code (+) 
+	AND lkup.lookup_type='OZF_RESALE_LINE_STATUS' 
+	AND lkup.lookup_CODE=Lines.STATUS_CODE 
+--	AND Lines.end_cust_party_id = hzpec.party_id (+) 
+--	AND Lines.bill_to_party_id = hzpbt.party_id (+) 
+	AND Lines.ship_to_party_id = hzpsht.party_id (+) 
+	AND Lines.ship_from_cust_account_id = cashf.cust_account_id (+) 
+	AND cashf.party_id = hzpshf.party_id (+) 
+	AND Lines.sold_from_cust_account_id = casof.cust_account_id (+) 
+	AND casof.party_id = hzpsof.party_id (+) 
+	AND Lines.inventory_item_id = prod.inventory_item_id (+) 
+	AND prod.organization_id (+)= :1
+	AND lkuprtt.lookup_type (+)= 'OZF_RESALE_TRANSFER_TYPE' 
+	AND Lines.resale_transfer_type = lkuprtt.lookup_code (+)
+--	AND Lines.orig_system_uom = origsysuom.uom_code (+)
+--	AND lines.bill_to_site_use_id = btsu.site_use_id (+)
+--	AND lines.ship_to_site_use_id = stsu.site_use_id (+)
+--	AND lines.ship_to_party_site_id = pstps.party_site_id (+)   					
+--	AND pstps.location_id = pstloc.location_id (+)
+	AND lines.bill_to_party_site_id = pbtps.party_site_id (+)
+	AND pbtps.location_id = pbtloc.location_id (+)
+union all
+SELECT  
+	ResaleLinesIntEO.RESALE_LINE_INT_ID as resale_line_id, 
+	ResaleLinesIntEO.STATUS_CODE, 
+	lkup.meaning as UserStatus,
+	ResaleLinesIntEO.RESALE_TRANSFER_TYPE,
+   lkuprtt.meaning as Transfer_Type_Meaning,
+	ResaleLinesIntEO.DATE_INVOICED, 
+	ResaleLinesIntEO.INVOICE_NUMBER, 
+   ResaleLinesIntEO.end_cust_party_name as distributornum,
+	ResaleLinesIntEO.orig_system_item_number,
+	ResaleLinesIntEO.ORIG_SYSTEM_UOM,
+	ResaleLinesIntEO.ORIG_SYSTEM_QUANTITY,
+   ResaleLinesIntEO.end_cust_party_id,
+--   hzpec.party_name as Derived_End_Cust_Party_Name,
+	( select hzpec.party_name from hz_parties hzpec where ResaleLinesIntEO.end_cust_party_id = hzpec.party_id ) as Derived_End_Cust_Party_Name,
+   ResaleLinesIntEO.INVENTORY_ITEM_ID, 
+	Prod.concatenated_segments as Derived_Inventory_Item_Name,
+	ResaleLinesIntEO.ITEM_NUMBER, 
+    --Bug # 6453457 fixed by ateotia(+)
+    --ResaleLinesIntEO.ITEM_DESCRIPTION,
+    Prod.description,
+    --Bug # 6453457 fixed by ateotia(-)
+	ResaleLinesIntEO.UOM_CODE, 
+--   uommap.unit_of_measure as Derived_Uom,
+	(select  unit_of_measure  from MTL_UNITS_OF_MEASURE_TL uommap WHERE uommap.uom_code = ResaleLinesIntEO.uom_code  AND language = userenv('LANG') )  as Derived_Uom,
+	ResaleLinesIntEO.AGREEMENT_NAME as distributoragreement, 
+	ResaleLinesIntEO.AGREEMENT_ID as agreement, 
+	ResaleLinesIntEO.CORRECTED_AGREEMENT_ID, 
+	ResaleLinesIntEO.CORRECTED_AGREEMENT_NAME, 
+	ResaleLinesIntEO.purchase_price as purchase_price,                                     
+	ResaleLinesIntEO.selling_price as selling_price,                                   	
+	nvl(ResaleLinesIntEO.claimed_amount,0) as Claimed_Amount,
+	nvl(ResaleLinesIntEO.total_claimed_amount,0) as Total_Claimed_Amount, 
+	ResaleLinesIntEO.orig_system_purchase_price as orig_system_purchase_price ,
+	ResaleLinesIntEO.calculated_price as calculated_price ,
+	nvl(ResaleLinesIntEO.allowed_amount,0) as Allowed_Amount,
+	nvl(ResaleLinesIntEO.total_allowed_amount,0) as Total_Allowed_amount,
+	nvl(ResaleLinesIntEO.total_accepted_amount,0) as TotalAcceptedAmount ,
+	decode(ResaleLinesIntEO.status_code,'OPEN',0,NVL(ResaleLinesIntEO.total_claimed_amount,0) - NVL(ResaleLinesIntEO.total_allowed_amount, 0))  as DisputedAmount, 	   
+--	origsysuom.unit_of_measure as Orig_Sys_Uom,
+	(select  unit_of_measure  from MTL_UNITS_OF_MEASURE_TL uommap WHERE uommap.uom_code = ResaleLinesIntEO.orig_system_uom  AND language = userenv('LANG') )  as Orig_Sys_Uom,
+	ResaleLinesIntEO.product_transfer_date,
+	ResaleLinesIntEO.ship_from_cust_account_id,
+	hzpshf.party_name as Derived_Ship_From_Party_Name,
+	ResaleLinesIntEO.ship_from_party_name as ship_from_cust_name,
+	ResaleLinesIntEO.ship_from_site_id,
+	ResaleLinesIntEO.ship_from_location  as Ship_from_site_address,
+	ResaleLinesIntEO.ship_from_contact_party_id,
+	ResaleLinesIntEO.ship_from_contact_name,
+	ResaleLinesIntEO.sold_from_cust_account_id,
+	hzpsof.party_name as Derived_Sold_From_Party_Name,
+	ResaleLinesIntEO.sold_from_party_name as sold_from_cust_name ,
+	ResaleLinesIntEO.sold_from_site_id,
+	ResaleLinesIntEO.sold_from_location as sold_from_site_address,
+	ResaleLinesIntEO.sold_from_contact_party_id,
+	ResaleLinesIntEO.sold_from_contact_name as sold_from_contact_party_name,
+	ResaleLinesIntEO.bill_to_cust_account_id,
+-- 	decode (ResaleLinesIntEO.direct_customer_flag, 'F', resalelinesinteo.bill_to_party_name, hzpbt.party_name ) as Derived_Bill_To_Party_Name,  
+decode (ResaleLinesIntEO.direct_customer_flag, 'F', resalelinesinteo.bill_to_party_name, (select hzpbt.party_name from  hz_parties hzpbt where 	hzpbt.party_id = ResaleLinesIntEO.bill_to_party_id ) ) as Derived_Bill_To_Party_Name,  
+	ResaleLinesIntEO.bill_to_party_name as bill_to_cust_name,
+	ResaleLinesIntEO.bill_to_site_use_id,
+--	DECODE (resalelinesinteo.direct_customer_flag, 'F', pbtloc.city, btsu.location) AS bill_to_site_use_address,
+	DECODE (resalelinesinteo.direct_customer_flag, 'F', pbtloc.city, (select btsu.location from hz_cust_site_uses btsu where btsu.site_use_id = ResaleLinesIntEO.bill_to_site_use_id)) AS bill_to_site_use_address, 
+	'BILL_TO' as bill_to_site_use_type,
+	ResaleLinesIntEO.bill_to_party_site_id,
+    ResaleLinesIntEO.Bill_To_Party_Id,
+	ResaleLinesIntEO.bill_to_contact_party_id,
+	ResaleLinesIntEO.bill_to_contact_name,
+    ResaleLinesIntEO.ship_to_cust_account_id,
+    DECODE (resalelinesinteo.direct_customer_flag, 'F', resalelinesinteo.ship_to_party_name, hzpsht.party_name) AS Derived_Ship_To_Party_Name,
+	ResaleLinesIntEO.ship_to_party_name as ship_to_cust_name,
+	ResaleLinesIntEO.ship_to_site_use_id,
+--	DECODE (resalelinesinteo.direct_customer_flag, 'F', pstloc.city, stsu.location) AS ship_to_site_use_address,
+	DECODE (resalelinesinteo.direct_customer_flag, 'F', 
+	(select pstloc.city from hz_locations pstloc where pstloc.location_id = (select location_id  from  hz_party_sites pstps where pstps.party_site_id = resalelinesinteo.ship_to_party_site_id)),
+	(select stsu.location from hz_cust_site_uses stsu  where stsu.site_use_id = ResaleLinesIntEO.ship_to_site_use_id )) AS ship_to_site_use_address, 
+	'SHIP_TO' as ship_to_site_use_type,
+	ResaleLinesIntEO.ship_to_party_site_id,
+	ResaleLinesIntEO.ship_to_contact_party_id,
+	ResaleLinesIntEO.ship_to_contact_name as ship_to_contact_party_name,
+	ResaleLinesIntEO.ship_to_party_name,
+	ResaleLinesIntEO.end_cust_site_use_id,
+	decode( ResaleLinesIntEO.end_cust_site_use_id, null, null, (SELECT site.location FROM hz_cust_site_uses site WHERE site.SITE_USE_ID =  ResaleLinesIntEO.end_cust_site_use_id) ) as end_cust_site_use_address,
+	ResaleLinesIntEO.end_cust_party_site_id,
+	ResaleLinesIntEO.end_cust_location as end_cust_party_site_address,
+	ResaleLinesIntEO.end_cust_contact_name as end_cust_contact_name,
+	ResaleLinesIntEO.direct_customer_flag,
+	ResaleLinesIntEO.agreement_type,
+	ResaleLinesIntEO.agreement_price,
+	ResaleLinesIntEO.agreement_uom_code,
+	ResaleLinesIntEO.price_list_id,
+	ResaleLinesIntEO.price_list_name,
+	ResaleLinesIntEO.orig_system_reference,
+	ResaleLinesIntEO.orig_system_line_reference,
+	ResaleLinesIntEO.orig_system_currency_code,
+	ResaleLinesIntEO.orig_system_selling_price,
+	ResaleLinesIntEO.orig_system_purchase_uom,
+	ResaleLinesIntEO.orig_system_agreement_uom,
+	ResaleLinesIntEO.orig_system_agreement_name,
+	ResaleLinesIntEO.orig_system_agreement_type,
+	ResaleLinesIntEO.orig_system_agreement_status,
+	ResaleLinesIntEO.currency_code,
+	ResaleLinesIntEO.exchange_rate,
+	ResaleLinesIntEO.exchange_rate_type,
+	ResaleLinesIntEO.exchange_rate_date,
+	ResaleLinesIntEO.po_number,
+	ResaleLinesIntEO.po_release_number,
+	ResaleLinesIntEO.po_type,
+	ResaleLinesIntEO.order_number,
+	ResaleLinesIntEO.date_ordered,
+	ResaleLinesIntEO.accepted_amount,
+	ResaleLinesIntEO.line_tolerance_amount,
+	ResaleLinesIntEO.tolerance_flag,
+	ResaleLinesIntEO.purchase_uom_code,
+	ResaleLinesIntEO.acctd_selling_price,
+	ResaleLinesIntEO.quantity,
+    ResaleLinesIntEO.acctd_calculated_price,
+	ResaleLinesIntEO.calculated_amount,
+	ResaleLinesIntEO.credit_code,
+	ResaleLinesIntEO.credit_advice_date,
+	ResaleLinesIntEO.upc_code,
+	ResaleLinesIntEO.inventory_item_segment1,
+	ResaleLinesIntEO.inventory_item_segment2,
+	ResaleLinesIntEO.inventory_item_segment3,
+	ResaleLinesIntEO.inventory_item_segment4,
+	ResaleLinesIntEO.inventory_item_segment5,
+	ResaleLinesIntEO.inventory_item_segment6,
+	ResaleLinesIntEO.inventory_item_segment7,
+	ResaleLinesIntEO.inventory_item_segment8,
+	ResaleLinesIntEO.inventory_item_segment9,
+	ResaleLinesIntEO.inventory_item_segment10,
+	ResaleLinesIntEO.inventory_item_segment11,
+	ResaleLinesIntEO.inventory_item_segment12,
+	ResaleLinesIntEO.inventory_item_segment13,
+	ResaleLinesIntEO.inventory_item_segment14,
+	ResaleLinesIntEO.inventory_item_segment15,
+	ResaleLinesIntEO.inventory_item_segment16,
+	ResaleLinesIntEO.inventory_item_segment17,
+	ResaleLinesIntEO.inventory_item_segment18,
+	ResaleLinesIntEO.inventory_item_segment19,
+	ResaleLinesIntEO.inventory_item_segment20,
+	ResaleLinesIntEO.product_category_id,
+	ResaleLinesIntEO.category_name,
+	ResaleLinesIntEO.orig_system_purchase_curr,
+	ResaleLinesIntEO.orig_system_agreement_curr,
+	ResaleLinesIntEO.orig_system_agreement_price,
+	ResaleLinesIntEO.date_shipped,
+	ResaleLinesIntEO.acctd_purchase_price,
+	ResaleLinesIntEO.tracing_flag,
+	ResaleLinesIntEO.end_cust_site_use_code,
+	ResaleLinesIntEO.line_attribute_category,
+	ResaleLinesIntEO.line_attribute1,
+	ResaleLinesIntEO.line_attribute2,
+	ResaleLinesIntEO.line_attribute3,
+	ResaleLinesIntEO.line_attribute4,
+	ResaleLinesIntEO.line_attribute5,
+	ResaleLinesIntEO.line_attribute6,
+	ResaleLinesIntEO.line_attribute7,
+	ResaleLinesIntEO.line_attribute8,
+	ResaleLinesIntEO.line_attribute9,
+	ResaleLinesIntEO.line_attribute10,
+	ResaleLinesIntEO.line_attribute11,
+	ResaleLinesIntEO.line_attribute12,
+	ResaleLinesIntEO.line_attribute13,
+	ResaleLinesIntEO.line_attribute14,
+	ResaleLinesIntEO.line_attribute15,
+    ResaleLinesIntEO.END_CUST_CONTACT_NAME,
+    ResaleLinesIntEO.dispute_code DISPUTE_CODE
+FROM 
+		OZF_RESALE_LINES_INT ResaleLinesIntEO,
+		ozf_lookups lkup,
+--		hz_parties hzpec,
+--		hz_parties hzpbt,
+		hz_parties hzpsht,
+		hz_cust_accounts cashf,
+		hz_parties hzpshf,
+		hz_cust_accounts casof,
+		hz_parties hzpsof,
+--		mtl_units_of_measure uommap ,
+-- 	   mtl_units_of_measure origsysuom ,
+		mtl_system_items_b_kfv 		Prod,
+      ozf_lookups lkuprtt,
+--		hz_cust_site_uses btsu,
+--		hz_cust_site_uses stsu,
+--		hz_locations pstloc,
+		hz_locations pbtloc,
+--		hz_party_sites pstps, 
+		hz_party_sites pbtps
+WHERE 
+--	ResaleLinesIntEO.uom_code = uommap.uom_code (+)
+--	AND 
+	lkup.lookup_type='OZF_RESALE_LINE_STATUS'
+	AND lkup.lookup_CODE=ResaleLinesIntEO.STATUS_CODE
+	AND ResaleLinesIntEO.RESALE_BATCH_ID=:2
+--	AND ResaleLinesIntEO.end_cust_party_id = hzpec.party_id (+)
+--	AND ResaleLinesIntEO.bill_to_party_id = hzpbt.party_id (+)
+	AND ResaleLinesIntEO.ship_to_party_id = hzpsht.party_id (+)
+	AND ResaleLinesIntEO.ship_from_cust_account_id = cashf.cust_account_id 
+	AND cashf.party_id = hzpshf.party_id 
+	AND ResaleLinesIntEO.sold_from_cust_account_id = casof.cust_account_id 
+	AND casof.party_id = hzpsof.party_id
+	AND ResaleLinesIntEO.inventory_item_id = prod.inventory_item_id (+)
+	AND prod.organization_id (+)= :3
+	AND lkuprtt.lookup_type (+)= 'OZF_RESALE_TRANSFER_TYPE' 
+	AND ResaleLinesIntEO.resale_transfer_type = lkuprtt.lookup_code (+)
+--	AND ResaleLinesIntEO.orig_system_uom = origsysuom.uom_code (+)
+--	AND ResaleLinesIntEO.bill_to_site_use_id = btsu.site_use_id (+)
+--	AND ResaleLinesIntEO.ship_to_site_use_id = stsu.site_use_id (+)
+--	AND ResaleLinesIntEO.ship_to_party_site_id = pstps.party_site_id (+)   						
+--	AND pstps.location_id = pstloc.location_id (+)
+	AND ResaleLinesIntEO.bill_to_party_site_id = pbtps.party_site_id (+)
+	AND pbtps.location_id = pbtloc.location_id (+)
+    AND ResaleLinesIntEO.status_code IN ('DISPUTED', 'DUPLICATED')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResaleLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESALE_LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESALE_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Userstatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="USERSTATUS"
+      ColumnType="VARCHAR2"
+      Expression="USERSTATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResaleTransferType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RESALE_TRANSFER_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="RESALE_TRANSFER_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransferTypeMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TRANSFER_TYPE_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="TRANSFER_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateInvoiced"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_INVOICED"
+      ColumnType="VARCHAR2"
+      Expression="DATE_INVOICED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="INVOICE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="INVOICE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Distributornum"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DISTRIBUTORNUM"
+      ColumnType="VARCHAR2"
+      Expression="DISTRIBUTORNUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemItemNumber"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemUom"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORIG_SYSTEM_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="END_CUST_PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedEndCustPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DERIVED_END_CUST_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_END_CUST_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INVENTORY_ITEM_ID"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedInventoryItemName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DERIVED_INVENTORY_ITEM_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_INVENTORY_ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="UOM_CODE"
+      ColumnType="VARCHAR2"
+      Expression="UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedUom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="DERIVED_UOM"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Distributoragreement"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DISTRIBUTORAGREEMENT"
+      ColumnType="VARCHAR2"
+      Expression="DISTRIBUTORAGREEMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Agreement"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AGREEMENT"
+      ColumnType="VARCHAR2"
+      Expression="AGREEMENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorrectedAgreementId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORRECTED_AGREEMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="CORRECTED_AGREEMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorrectedAgreementName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CORRECTED_AGREEMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CORRECTED_AGREEMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchasePrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PURCHASE_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="PURCHASE_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SellingPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SELLING_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="SELLING_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ClaimedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CLAIMED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="CLAIMED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalClaimedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_CLAIMED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_CLAIMED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemPurchasePrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORIG_SYSTEM_PURCHASE_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_PURCHASE_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalculatedPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CALCULATED_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="CALCULATED_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ALLOWED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="ALLOWED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAllowedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ALLOWED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_ALLOWED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAcceptedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ACCEPTED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_ACCEPTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disputedamount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DISPUTEDAMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="DISPUTEDAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSysUom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="ORIG_SYS_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYS_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductTransferDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="PRODUCT_TRANSFER_DATE"
+      ColumnType="VARCHAR2"
+      Expression="PRODUCT_TRANSFER_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromCustAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_FROM_CUST_ACCOUNT_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_CUST_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedShipFromPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DERIVED_SHIP_FROM_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_SHIP_FROM_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromCustName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="SHIP_FROM_CUST_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_CUST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromSiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_FROM_SITE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromSiteAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="SHIP_FROM_SITE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_SITE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromContactPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_FROM_CONTACT_PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_CONTACT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromContactName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="SHIP_FROM_CONTACT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromCustAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SOLD_FROM_CUST_ACCOUNT_ID"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_CUST_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedSoldFromPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DERIVED_SOLD_FROM_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_SOLD_FROM_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromCustName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="SOLD_FROM_CUST_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_CUST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromSiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SOLD_FROM_SITE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromSiteAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="SOLD_FROM_SITE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_SITE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromContactPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SOLD_FROM_CONTACT_PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_CONTACT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SoldFromContactPartyName"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="SOLD_FROM_CONTACT_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SOLD_FROM_CONTACT_PARTY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILL_TO_CUST_ACCOUNT_ID"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_CUST_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedBillToPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DERIVED_BILL_TO_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_BILL_TO_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="BILL_TO_CUST_NAME"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_CUST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToSiteUseId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILL_TO_SITE_USE_ID"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToSiteUseAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="BILL_TO_SITE_USE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_SITE_USE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToSiteUseType"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="BILL_TO_SITE_USE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_SITE_USE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToPartySiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILL_TO_PARTY_SITE_ID"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_PARTY_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+
+
+   <ViewAttribute
+      Name="Bill_To_Party_Id"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="Bill_To_Party_Id"
+      ColumnType="VARCHAR2"
+      Expression="Bill_To_Party_Id"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToContactPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILL_TO_CONTACT_PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_CONTACT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToContactName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="BILL_TO_CONTACT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="BILL_TO_CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCustAccountId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_TO_CUST_ACCOUNT_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_CUST_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedShipToPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="DERIVED_SHIP_TO_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_SHIP_TO_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToCustName"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_CUST_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_CUST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToSiteUseId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_TO_SITE_USE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToSiteUseAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_SITE_USE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_SITE_USE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToSiteUseType"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_SITE_USE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_SITE_USE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToPartySiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_TO_PARTY_SITE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_PARTY_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToContactPartyId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_TO_CONTACT_PARTY_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_CONTACT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToContactPartyName"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_CONTACT_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_CONTACT_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustSiteUseId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="END_CUST_SITE_USE_ID"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustSiteUseAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="END_CUST_SITE_USE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_SITE_USE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustPartySiteId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="END_CUST_PARTY_SITE_ID"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_PARTY_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustPartySiteAddress"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="END_CUST_PARTY_SITE_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_PARTY_SITE_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustPartyName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="END_CUST_PARTY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirectCustomerFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DIRECT_CUSTOMER_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DIRECT_CUSTOMER_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgreementType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="AGREEMENT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="AGREEMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgreementPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AGREEMENT_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="AGREEMENT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AgreementUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="AGREEMENT_UOM_CODE"
+      ColumnType="VARCHAR2"
+      Expression="AGREEMENT_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceListId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PRICE_LIST_ID"
+      ColumnType="VARCHAR2"
+      Expression="PRICE_LIST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceListName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PRICE_LIST_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PRICE_LIST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemReference"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_REFERENCE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemLineReference"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_LINE_REFERENCE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_LINE_REFERENCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemCurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemSellingPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORIG_SYSTEM_SELLING_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_SELLING_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemPurchaseUom"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_PURCHASE_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_PURCHASE_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementUom"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_AGREEMENT_UOM"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_AGREEMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_AGREEMENT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_AGREEMENT_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXCHANGE_RATE"
+      ColumnType="VARCHAR2"
+      Expression="EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRateType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXCHANGE_RATE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="EXCHANGE_RATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EXCHANGE_RATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EXCHANGE_RATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="PO_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReleaseNumber"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PO_RELEASE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PO_RELEASE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PO_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="PO_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="ORDER_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateOrdered"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_ORDERED"
+      ColumnType="VARCHAR2"
+      Expression="DATE_ORDERED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcceptedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACCEPTED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="ACCEPTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineToleranceAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_TOLERANCE_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="LINE_TOLERANCE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToleranceFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="TOLERANCE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="TOLERANCE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="PURCHASE_UOM_CODE"
+      ColumnType="VARCHAR2"
+      Expression="PURCHASE_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcctdSellingPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACCTD_SELLING_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ACCTD_SELLING_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcctdCalculatedPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACCTD_CALCULATED_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ACCTD_CALCULATED_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalculatedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CALCULATED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="CALCULATED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CREDIT_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CREDIT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditAdviceDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CREDIT_ADVICE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="CREDIT_ADVICE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpcCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="UPC_CODE"
+      ColumnType="VARCHAR2"
+      Expression="UPC_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment1"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT1"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment2"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT2"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment3"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT3"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment4"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT4"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment5"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT5"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment6"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT6"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment7"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT7"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment8"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT8"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment9"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT9"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment10"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT10"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment11"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT11"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment12"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT12"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment13"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT13"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment14"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT14"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment15"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT15"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment16"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT16"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT16"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment17"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT17"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT17"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment18"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT18"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT18"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment19"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT19"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT19"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemSegment20"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="INVENTORY_ITEM_SEGMENT20"
+      ColumnType="VARCHAR2"
+      Expression="INVENTORY_ITEM_SEGMENT20"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCategoryId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PRODUCT_CATEGORY_ID"
+      ColumnType="VARCHAR2"
+      Expression="PRODUCT_CATEGORY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CATEGORY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CATEGORY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemPurchaseCurr"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_PURCHASE_CURR"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_PURCHASE_CURR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementCurr"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="ORIG_SYSTEM_AGREEMENT_CURR"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_CURR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigSystemAgreementPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORIG_SYSTEM_AGREEMENT_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ORIG_SYSTEM_AGREEMENT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateShipped"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_SHIPPED"
+      ColumnType="VARCHAR2"
+      Expression="DATE_SHIPPED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcctdPurchasePrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ACCTD_PURCHASE_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="ACCTD_PURCHASE_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TracingFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="TRACING_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="TRACING_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustSiteUseCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="END_CUST_SITE_USE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_SITE_USE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttributeCategory"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE_CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute1"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE1"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute2"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE2"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute3"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE3"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute4"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE4"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute5"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE5"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute6"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE6"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute7"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE7"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute8"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE8"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute9"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE9"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute10"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE10"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute11"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE11"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute12"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE12"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute13"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE13"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute14"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE14"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAttribute15"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LINE_ATTRIBUTE15"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCustContactName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="END_CUST_CONTACT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="END_CUST_CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisputeCode"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DISPUTE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="DISPUTE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

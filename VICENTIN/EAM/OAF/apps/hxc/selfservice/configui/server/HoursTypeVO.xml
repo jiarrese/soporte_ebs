@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding='WINDOWS-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HoursTypeVO.xml 120.4 2006/05/03 03:47:07 gsirigin noship $ -->
+
+<ViewObject
+   Name="HoursTypeVO"
+   TimeStamp="1014233539332"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.hxc.selfservice.configui.server.HoursTypeVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select   havt.alias_value_name         Display_Value,
+         ELEMENT.ELEMENT_TYPE_ID       Value
+from     hxc_resource_pref_v           hrpv,
+         hxc_alias_values              hav,
+         hxc_alias_values_tl          havt,
+         hxc_alias_definitions         had,
+         PAY_ELEMENT_TYPES_F_TL  ELEMENTTL,
+         PAY_ELEMENT_TYPES_F  ELEMENT,
+         PAY_ELEMENT_CLASSIFICATIONS_TL CLASSIFICATIONTL,
+         PAY_ELEMENT_CLASSIFICATIONS CLASSIFICATION,
+         BEN_BENEFIT_CLASSIFICATIONS BENEFIT,
+         PAY_ELEMENT_LINKS_F  LINK,
+         PER_ALL_ASSIGNMENTS_F  ASGT,
+         PER_PERIODS_OF_SERVICE  SERVICE_PERIOD
+where asgt.person_id = :1
+  and ASGT.person_id = hrpv.resource_id
+  and hav.attribute_category='PAYROLL_ELEMENTS'
+  and had.timecard_field='Hours Type'
+  and hav.attribute1 = ELEMENT.element_type_id
+  and hav.enabled_flag='Y'
+  and had.alias_definition_id = hav.alias_definition_id
+  and hrpv.preference_code = 'TC_W_TCRD_ALIASES'
+  and hrpv.attribute1=had.alias_definition_id
+  and havt.language = USERENV('LANG')
+  and havt.alias_value_id = hav.alias_value_id
+  and to_date(:2,'YYYY/MM/DD') between hav.date_from and nvl(hav.date_to,hr_general.end_of_time)
+  and ELEMENT.ELEMENT_TYPE_ID = ELEMENTTL.ELEMENT_TYPE_ID
+  AND ELEMENTTL.LANGUAGE = USERENV('LANG')
+  AND CLASSIFICATION.CLASSIFICATION_ID = CLASSIFICATIONTL.CLASSIFICATION_ID (+)
+  AND DECODE(CLASSIFICATIONTL.CLASSIFICATION_ID,NULL,'1',CLASSIFICATIONTL.LANGUAGE) =
+      DECODE(CLASSIFICATIONTL.CLASSIFICATION_ID,NULL,'1',USERENV('LANG'))
+  AND ASGT.BUSINESS_GROUP_ID = LINK.BUSINESS_GROUP_ID
+  AND  ELEMENT.ELEMENT_TYPE_ID = LINK.ELEMENT_TYPE_ID
+  AND ELEMENT.BENEFIT_CLASSIFICATION_ID = BENEFIT.BENEFIT_CLASSIFICATION_ID (+)
+  AND ELEMENT.CLASSIFICATION_ID = CLASSIFICATION.CLASSIFICATION_ID
+  AND SERVICE_PERIOD.PERIOD_OF_SERVICE_ID = ASGT.PERIOD_OF_SERVICE_ID
+  AND to_date(:2,'YYYY/MM/DD') BETWEEN ELEMENT.EFFECTIVE_START_DATE AND ELEMENT.EFFECTIVE_END_DATE
+  AND to_date(:2,'YYYY/MM/DD') BETWEEN ASGT.EFFECTIVE_START_DATE AND ASGT.EFFECTIVE_END_DATE
+  AND to_date(:2,'YYYY/MM/DD') BETWEEN LINK.EFFECTIVE_START_DATE AND LINK.EFFECTIVE_END_DATE
+  AND ELEMENT.INDIRECT_ONLY_FLAG = 'N'
+  AND UPPER (ELEMENT.ELEMENT_NAME) != 'VERTEX'
+  AND not exists
+      (select 1
+         from HR_ORGANIZATION_INFORMATION HOI,
+              PAY_LEGISLATION_RULES PLR
+        WHERE  plr.rule_type in
+             ('ADVANCE','ADVANCE_INDICATOR','ADV_DEDUCTION',
+              'PAY_ADVANCE_INDICATOR','ADV_CLEARUP','DEFER_PAY')
+          AND   plr.rule_mode = to_char(element.element_type_id)
+          AND  plr.legislation_code = hoi.org_information9
+          AND   HOI.ORGANIZATION_ID =  ASGT.ORGANIZATION_ID
+      )
+ AND ELEMENT.CLOSED_FOR_ENTRY_FLAG = 'N'
+ AND ELEMENT.ADJUSTMENT_ONLY_FLAG = 'N'
+ AND ((LINK.PAYROLL_ID IS NOT NULL AND LINK.PAYROLL_ID = ASGT.PAYROLL_ID)
+      OR (LINK.LINK_TO_ALL_PAYROLLS_FLAG = 'Y' AND ASGT.PAYROLL_ID IS NOT NULL)
+  OR (LINK.PAYROLL_ID IS NULL AND LINK.LINK_TO_ALL_PAYROLLS_FLAG = 'N'))
+ AND  (LINK.ORGANIZATION_ID = ASGT.ORGANIZATION_ID OR LINK.ORGANIZATION_ID IS NULL)
+ AND  (LINK.POSITION_ID = ASGT.POSITION_ID OR LINK.POSITION_ID IS NULL)
+ AND  (LINK.JOB_ID = ASGT.JOB_ID OR LINK.JOB_ID IS NULL)
+ AND  (LINK.GRADE_ID = ASGT.GRADE_ID OR LINK.GRADE_ID IS NULL)
+ AND  (LINK.LOCATION_ID = ASGT.LOCATION_ID OR LINK.LOCATION_ID IS NULL)
+ AND  (LINK.PAY_BASIS_ID = ASGT.PAY_BASIS_ID OR LINK.PAY_BASIS_ID IS NULL)
+ AND  (LINK.EMPLOYMENT_CATEGORY = ASGT.EMPLOYMENT_CATEGORY OR
+ LINK.EMPLOYMENT_CATEGORY IS NULL)
+ AND  (LINK.PEOPLE_GROUP_ID IS NULL
+  OR EXISTS (
+   SELECT 1 FROM PAY_ASSIGNMENT_LINK_USAGES_F USAGE
+   WHERE USAGE.ASSIGNMENT_ID = ASGT.ASSIGNMENT_ID
+   AND USAGE.ELEMENT_LINK_ID = LINK.ELEMENT_LINK_ID
+   AND to_date(:2,'YYYY/MM/DD') BETWEEN USAGE.EFFECTIVE_START_DATE
+      AND USAGE.EFFECTIVE_END_DATE))
+ AND  (ELEMENT.PROCESSING_TYPE = 'R' OR ASGT.PAYROLL_ID IS NOT NULL)
+ AND (SERVICE_PERIOD.ACTUAL_TERMINATION_DATE IS NULL
+  OR (SERVICE_PERIOD.ACTUAL_TERMINATION_DATE IS NOT NULL
+  AND to_date(:2,'YYYY/MM/DD') <= DECODE(ELEMENT.POST_TERMINATION_RULE,
+     'L', SERVICE_PERIOD.LAST_STANDARD_PROCESS_DATE,
+     'F', NVL(SERVICE_PERIOD.FINAL_PROCESS_DATE,
+      hr_general.end_of_time),
+     SERVICE_PERIOD.ACTUAL_TERMINATION_DATE)))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="5.0.0.6.84" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DisplayValue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="DISPLAY_VALUE"
+      SQLType="VARCHAR"
+      AliasName="DISPLAY_VALUE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Value"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="VALUE"
+      SQLType="NUMERIC"
+      AliasName="VALUE_DATES" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

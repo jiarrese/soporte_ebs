@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SubActionsVO.xml 120.3 2006/01/30 17:38:03 sgudiwad noship $ -->
+
+<ViewObject
+   Name="SubActionsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pqh.selfservice.processpeople.server.SubActionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select eper.pl_id plan_id,
+ DECODE(fml1.prompt,NULL,fff1.user_function_name, fml1.prompt) plan_name,
+ eper.elig_flag eligibility_flag,
+ hr_general.decode_lookup('YES_NO',eper.elig_flag) Eligibility_desc,
+ pl.function_code,
+ fff1.parameters param,
+ fff1.web_html_call
+from
+  BEN_POPL_RPTG_GRP_F prg,
+  ben_elig_per_f eper,
+  ben_pl_f pl,
+  fnd_form_functions_vl fff1,
+  fnd_menu_entries_vl fml1
+where prg.rptg_grp_id = :1
+  and prg.pl_id       = eper.pl_id
+  and prg.pl_id       = pl.pl_id
+  and eper.person_id  = :2
+  and eper.pgm_id is null
+  and fml1.function_id = fff1.function_id
+  and eper.elig_per_id =(select max(elig_per_id) from
+                    ben_elig_per_f elig
+                    where elig.pl_id = eper.pl_id
+                    and elig.pgm_id is null
+                    and elig.person_id = eper.person_id
+                    and fnd_date.canonical_to_date(:3) between 
+                        elig.effective_start_date and elig.effective_end_date)  
+  and fnd_date.canonical_to_date(:4) between pl.effective_start_date and pl.effective_end_date
+  and fnd_date.canonical_to_date(:5)between prg.effective_start_date and prg.effective_end_date
+  and fnd_date.canonical_to_date(:6) between eper.effective_start_date and eper.effective_end_date
+  and fff1.function_name = pl.function_code
+  and exists
+ (SELECT 1
+  FROM fnd_menus fm,
+     fnd_menu_entries_vl fml,
+     fnd_form_functions_vl fff
+  WHERE fm.menu_name = :7
+  AND fm.menu_id = fml.menu_id
+  AND fml.function_id = fff.function_id
+  AND NOT EXISTS (SELECT NULL
+      	  		 	FROM  fnd_resp_functions fr,
+          				  fnd_form_functions ff,
+          				  icx_sessions xs
+    			   WHERE xs.responsibility_id = fr.responsibility_id
+    			   	 AND fr.action_id = ff.function_id
+    				 AND fr.rule_type = 'F'
+					 AND xs.session_id  = :8
+					 AND ff.function_id = fff.function_id)
+ AND EXISTS (SELECT NULL
+              FROM fnd_menu_entries fme2
+              WHERE fme2.menu_id = fm.menu_id
+              CONNECT BY PRIOR fme2.sub_menu_id = fme2.menu_id
+              START WITH fme2.menu_id = (SELECT fm.menu_id
+                                         FROM icx_sessions icx,
+                                              fnd_responsibility fr,
+                                              fnd_menus fm
+                                         WHERE icx.session_id = :9
+                      AND icx.responsibility_application_id = fr.application_id
+                      AND icx.responsibility_id = fr.responsibility_id
+                                           AND fr.menu_id = fm.menu_id))
+  and fff.function_name = pl.function_code
+  and fml.menu_id = fml1.menu_id
+)
+and exists (
+      select 1
+      from  per_all_assignments_f paf,
+            per_all_people_f ppf
+      where paf.person_id = :10
+  AND paf.primary_flag in (:11 , :12)
+  and paf.assignment_type in ('E','C')
+  and paf.supervisor_id = ppf.person_id(+)
+  AND trunc(sysdate) between nvl(ppf.effective_start_date(+), trunc(sysdate))
+  and nvl(ppf.effective_end_date(+), trunc(sysdate))
+  AND TO_CHAR(paf.effective_start_date,'YYYYMMDD')||paf.ROWID IN
+         (SELECT MAX(TO_CHAR(paf2.effective_start_date,'YYYYMMDD')||paf2.ROWID)
+   	    FROM per_all_assignments_f paf2,
+                 per_assignment_status_types past
+           WHERE paf2.assignment_id = paf.assignment_id
+             AND paf2.primary_flag in (:13 , :14)
+             and paf2.assignment_type in ('E','C')
+             and paf2.ASSIGNMENT_STATUS_TYPE_ID = past.ASSIGNMENT_STATUS_TYPE_ID
+             and past.PER_SYSTEM_STATUS NOT IN ('TERM_ASSIGN', 'END'))
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PlanId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PLAN_ID"
+      ColumnType="NUMBER"
+      Expression="PLAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PLAN_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PLAN_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligibilityFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ELIGIBILITY_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ELIGIBILITY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligibilityDesc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ELIGIBILITY_DESC"
+      ColumnType="VARCHAR2"
+      Expression="ELIGIBILITY_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="FUNCTION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="FUNCTION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Param"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="PARAM"
+      ColumnType="VARCHAR2"
+      Expression="PARAMETERS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WebHtmlCall"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="WebHtmlCall"
+      ColumnType="VARCHAR2"
+      Expression="WebHtmlCall"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

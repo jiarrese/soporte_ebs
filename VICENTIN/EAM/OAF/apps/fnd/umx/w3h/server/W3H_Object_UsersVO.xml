@@ -1,0 +1,217 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: W3H_Object_UsersVO.xml 120.11.12010000.4 2010/02/24 14:08:23 spakanat ship $ -->
+
+<ViewObject
+   Name="W3H_Object_UsersVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.umx.w3h.server.W3H_Object_UsersVOImpl"
+   UseGlueCode="false" >
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.umx.w3h.common.fwk.W3HReportCommonViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <Variable
+      Name="objectName"
+      Kind="where"
+      Type="oracle.jbo.domain.Char" >
+   </Variable>
+   <Variable
+      Name="ObjFilterGlobalGrant"
+      Kind="where"
+      Type="oracle.jbo.domain.Char" >
+   </Variable>
+   <SQLQuery><![CDATA[
+/*Object users*/
+/* Direct Grants to User*/
+select fg.grantee_key as UserName,fg.name as GrantName,'Yes' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg,fnd_user fu
+where fo.object_id=fg.object_id
+and fg.start_date <= sysdate 
+and (sysdate < fg.end_date or fg.end_date is null)
+and fo.obj_name= :objectName
+and fg.grantee_type='USER'
+and fu.user_name = fg.grantee_key
+and fu.start_date <= sysdate 
+and nvl(fu.end_date,sysdate+1) > sysdate
+
+union all 
+
+/*Direct Grants to User*/
+select fg.grantee_key as UserName,fg.name as GrantName,'No' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg,fnd_user fu
+where fo.object_id=fg.object_id
+and fo.obj_name= :objectName
+and fg.grantee_type='USER'
+and fu.user_name = fg.grantee_key
+and (NOT (fu.start_date <= sysdate and nvl(fu.end_date,sysdate+1) > sysdate)
+OR (sysdate < fg.start_date  or sysdate >= fg.end_date))
+
+union all
+
+/*Grants to user through Role/Resp */
+select wur.user_name as UserName,fg.name as GrantName,'Yes' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg,wf_user_role_assignments wur
+where fo.object_id=fg.object_id
+and wur.role_name=fg.grantee_key
+and (wur.effective_start_date <=sysdate or wur.effective_start_date is null)
+and (wur.effective_end_date is null or sysdate <= wur.effective_end_date)
+and fg.start_date <= sysdate 
+and (sysdate < fg.end_date or fg.end_date is null)
+and fo.obj_name= :objectName
+and fg.grantee_orig_system in ('FND_RESP','UMX')
+and fg.grantee_type='GROUP'
+
+union all
+
+/*Grants to user through Role/Resp */
+select wur.user_name as UserName,fg.name as GrantName,'No' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg,wf_user_role_assignments wur
+where fo.object_id=fg.object_id
+and wur.role_name=fg.grantee_key
+and ((sysdate < fg.start_date  or sysdate >= fg.end_date)
+or (wur.effective_start_date > sysdate or wur.effective_end_date <= sysdate))
+and fo.obj_name=  :objectName 
+and fg.grantee_orig_system in ('FND_RESP','UMX')
+and fg.grantee_type='GROUP'
+
+union 
+
+/*Global Grants */
+select fg.grantee_key as UserName,fg.name as GrantName,'Yes' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg
+where fo.object_id=fg.object_id
+and fg.start_date <= sysdate 
+and (sysdate < fg.end_date or fg.end_date is null)
+and fo.obj_name= :objectName
+and fg.grantee_type= :ObjFilterGlobalGrant
+
+union
+
+/*Global Grants */
+select fg.grantee_key as UserName,fg.name as GrantName,'No' as Accessibility,
+(select user_name from fnd_user where user_id=fg.created_by) as GrantCreatedBy,
+fg.creation_date as GrantCreationDate,
+(select user_name from fnd_user where user_id=fg.last_updated_by) as GrantUpdatedBy,
+fg.last_update_date as GrantUpdateDate
+from fnd_objects fo,fnd_grants fg
+where fo.object_id=fg.object_id
+and (sysdate < fg.start_date  or sysdate >= fg.end_date)
+and fo.obj_name= :objectName
+and fg.grantee_type=  :ObjFilterGlobalGrant
+   ]]></SQLQuery>
+   <ViewAttribute
+      Name="Username"
+      IsPersistent="false"
+      Precision="320"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USERNAME"
+      Expression="USERNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="320" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantname"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRANTNAME"
+      Expression="GRANTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Accessibility"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="ACCESSIBILITY"
+      Expression="ACCESSIBILITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantcreatedby"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRANTCREATEDBY"
+      Expression="GRANTCREATEDBY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantcreationdate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="GRANTCREATIONDATE"
+      Expression="GRANTCREATIONDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantupdatedby"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRANTUPDATEDBY"
+      Expression="GRANTUPDATEDBY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantupdatedate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="GRANTUPDATEDATE"
+      Expression="GRANTUPDATEDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

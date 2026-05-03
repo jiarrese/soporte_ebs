@@ -1,0 +1,82 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TotalDisputeVO.xml 120.2 2005/11/24 09:07:56 nammishr noship $ -->
+
+<ViewObject
+   Name="TotalDisputeVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ap.oie.workflow.creditcard.server.TotalDisputeVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   employee_id, count(1), sum(amount) 
+       FROM
+           ( SELECT DISTINCT ac.employee_id, trx_id, cct.billed_amount amount
+             FROM
+                    ap_credit_card_trxns             cct,
+                    ap_cards                         ac,
+                    ap_expense_report_headers        erh
+             WHERE
+                 cct.card_program_id = :1
+             and cct.validate_code = 'Y'
+             and cct.payment_flag <> 'Y'
+             and nvl(cct.category,'BUSINESS') = 'DISPUTED'
+             and ac.card_program_id = cct.card_program_id
+             and ac.card_id = cct.card_id
+             and trunc(sysdate) - (cct.posted_date+nvl(:2,0)) 
+                 between :3 and :4
+             and erh.report_header_id(+) = cct.report_header_id
+             and ac.employee_id = erh.employee_id
+             and NVL(AP_WEB_OA_ACTIVE_PKG.GetReportStatusCode(erh.source,
+                                                              erh.workflow_approved_flag,
+                                                              erh.report_header_id),
+                                                              'UNUSED') --2615505
+                in ('SAVED','UNUSED','REJECTED',
+                    'RESOLUTN','EMPAPPR','RETURNED','WITHDRAWN')
+             and ac.employee_id in (SELECT emp.employee_id
+                                    FROM   per_employees_x emp
+                                    WHERE  emp.supervisor_id = :5
+                                    AND    NOT AP_WEB_DB_HR_INT_PKG.ispersoncwk(emp.employee_id)='Y'
+                                    ))
+group by employee_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EmployeeId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EMPLOYEEID"
+      Expression="EmployeeId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Count1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COUNT1"
+      Expression="Count1"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SumAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUMAMOUNT"
+      Expression="SumAmount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

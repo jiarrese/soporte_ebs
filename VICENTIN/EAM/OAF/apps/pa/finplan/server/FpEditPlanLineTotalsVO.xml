@@ -1,0 +1,417 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FpEditPlanLineTotalsVO.xml 120.3 2007/02/06 11:21:33 dthakker ship $ -->
+
+<ViewObject
+   Name="FpEditPlanLineTotalsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.finplan.server.FpEditPlanLineTotalsVORowImpl"
+   ComponentClass="oracle.apps.pa.finplan.server.FpEditPlanLineTotalsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select resource_assignment_id,
+       txn_currency_code,
+       quantity,
+       to_number(init_raw_cost_rate),
+      decode(quantity,0,to_number(null),(raw_cost_txn_cur/quantity)) as avg_raw_cost_rate,
+       raw_cost_txn_cur,
+       raw_cost_proj_func_cur,
+       raw_cost_proj_cur,
+       to_number(init_burd_cost_rate),
+      decode(quantity,0,to_number(null),(burd_cost_txn_cur/quantity)) as avg_burd_cost_rate,
+       burd_cost_txn_cur,
+       burd_cost_proj_cur,
+       burd_cost_proj_func_cur,
+       to_number(init_rev_rate),
+      decode(quantity,0,to_number(null),(rev_txn_cur/quantity)) as avg_rev_rate,
+       rev_txn_cur,
+       rev_proj_cur,
+       rev_proj_func_cur,
+rev_txn_cur-nvl(burd_cost_txn_cur,raw_cost_txn_cur) margin_txn_cur
+,rev_proj_cur-nvl(burd_cost_proj_cur,raw_cost_proj_cur) margin_proj_cur
+,rev_proj_func_cur-nvl(burd_cost_proj_func_cur,raw_cost_proj_func_cur) margin_proj_func_cur
+,decode(rev_txn_cur,0,to_number(null),null,to_number(null),decode(burd_cost_txn_cur,0,to_number(null),null,decode(raw_cost_txn_cur,0,to_number(null),null,to_number(null),
+                                                  ((rev_txn_cur-raw_cost_txn_cur)*100/rev_txn_cur)),
+                                                  ((rev_txn_cur-burd_cost_txn_cur)*100/rev_txn_cur)))  margin_pct,
+ project_currency_code,
+ projfunc_currency_code 
+from
+(
+     SELECT 
+	          rac.resource_assignment_id
+             ,rac.txn_currency_code
+             ,proj.project_currency_code
+             ,proj.projfunc_currency_code
+--             ,SUM(quantity)                                                  quantity
+             ,rac.total_display_quantity                                                  quantity
+--             ,MAX((SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_raw_cost)/SUM(quantity)) 
+             ,(SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_raw_cost)/SUM(quantity))           
+                     FROM pa_budget_lines
+                 WHERE resource_assignment_id = :1
+                        AND txn_currency_code      = :2
+                        AND start_date = (SELECT MIN(start_date)
+                                     FROM pa_budget_lines
+                                    WHERE resource_assignment_id = :3
+                                      AND txn_currency_code      = :4 )) init_raw_cost_rate 
+--           ,SUM(txn_raw_cost)                                              raw_cost_txn_cur
+--           ,SUM(raw_cost)                                                  raw_cost_proj_func_cur
+--           ,SUM(project_raw_cost)                                          raw_cost_proj_cur
+           ,rac.total_txn_raw_cost                                              raw_cost_txn_cur
+           ,rac.total_projfunc_raw_cost                                                  raw_cost_proj_func_cur
+           ,rac.total_project_raw_cost                                          raw_cost_proj_cur
+--           ,MAX((SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_burdened_cost)/SUM(quantity))            
+           ,(SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_burdened_cost)/SUM(quantity))            
+                            FROM pa_budget_lines
+                        WHERE resource_assignment_id = :5
+                               AND txn_currency_code      = :6
+                              AND start_date = (SELECT MIN(start_date)
+                                           FROM pa_budget_lines
+                                       WHERE resource_assignment_id = :7
+                                               AND txn_currency_code      = :8 )) init_burd_cost_rate             
+--          ,SUM(txn_burdened_cost)                                         burd_cost_txn_cur
+--          ,SUM(project_burdened_cost)                                     burd_cost_proj_cur
+--          ,SUM(burdened_cost)                                             burd_cost_proj_func_cur
+          ,rac.total_txn_burdened_cost                                               burd_cost_txn_cur
+          ,rac.total_project_burdened_cost                                      burd_cost_proj_cur
+          ,rac.total_projfunc_burdened_cost                                              burd_cost_proj_func_cur
+--          ,MAX((SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_revenue)/SUM(quantity))            
+          ,(SELECT DECODE(SUM(quantity),0,NULL,SUM(txn_revenue)/SUM(quantity))            
+                          FROM pa_budget_lines
+                      WHERE resource_assignment_id = :9
+                              AND txn_currency_code      = :10
+                              AND start_date = (SELECT MIN(start_date)
+                                       FROM pa_budget_lines
+                                   WHERE resource_assignment_id = :11
+                                          AND txn_currency_code      = :12 )) init_rev_rate 
+--          ,SUM(txn_revenue)                                               rev_txn_cur
+--          ,SUM(revenue)                                                   rev_proj_func_cur
+--          ,SUM(project_revenue)                                           rev_proj_cur
+          ,rac.total_txn_revenue                                               rev_txn_cur
+          ,rac.total_projfunc_revenue                                                   rev_proj_func_cur
+          ,rac.total_project_revenue                                           rev_proj_cur
+       FROM pa_resource_asgn_curr rac, --pa_budget_lines
+	                 pa_projects_all proj,
+					 pa_budget_versions bv
+    WHERE rac.resource_assignment_id = :13
+      AND rac.txn_currency_code      = :14
+	AND rac.budget_version_id = bv.budget_version_id
+	AND bv.project_id = proj.project_id)
+--    GROUP BY  resource_assignment_id,txn_currency_code,project_currency_code,projfunc_currency_code )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.25" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResourceAssignmentId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnCurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="TXN_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="TXN_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InitRawCostRate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INIT_RAW_COST_RATE"
+      ColumnType="VARCHAR2"
+      Expression="INIT_RAW_COST_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgRawCostRate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVG_RAW_COST_RATE"
+      ColumnType="VARCHAR2"
+      Expression="AVG_RAW_COST_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RawCostTxnCur"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RAW_COST_TXN_CUR"
+      ColumnType="VARCHAR2"
+      Expression="RAW_COST_TXN_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RawCostProjFuncCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RAW_COST_PROJ_FUNC_CUR"
+      ColumnType="VARCHAR2"
+      Expression="RAW_COST_PROJ_FUNC_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RawCostProjCur"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RAW_COST_PROJ_CUR"
+      ColumnType="VARCHAR2"
+      Expression="RAW_COST_PROJ_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InitBurdCostRate"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INIT_BURD_COST_RATE"
+      ColumnType="VARCHAR2"
+      Expression="INIT_BURD_COST_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgBurdCostRate"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVG_BURD_COST_RATE"
+      ColumnType="VARCHAR2"
+      Expression="AVG_BURD_COST_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BurdCostTxnCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BURD_COST_TXN_CUR"
+      ColumnType="VARCHAR2"
+      Expression="BURD_COST_TXN_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BurdCostProjCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BURD_COST_PROJ_CUR"
+      ColumnType="VARCHAR2"
+      Expression="BURD_COST_PROJ_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BurdCostProjFuncCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BURD_COST_PROJ_FUNC_CUR"
+      ColumnType="VARCHAR2"
+      Expression="BURD_COST_PROJ_FUNC_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InitRevRate"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INIT_REV_RATE"
+      ColumnType="VARCHAR2"
+      Expression="INIT_REV_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgRevRate"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AVG_REV_RATE"
+      ColumnType="VARCHAR2"
+      Expression="AVG_REV_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevTxnCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REV_TXN_CUR"
+      ColumnType="VARCHAR2"
+      Expression="REV_TXN_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevProjCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REV_PROJ_CUR"
+      ColumnType="VARCHAR2"
+      Expression="REV_PROJ_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevProjFuncCur"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REV_PROJ_FUNC_CUR"
+      ColumnType="VARCHAR2"
+      Expression="REV_PROJ_FUNC_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarginTxnCur"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN_TXN_CUR"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN_TXN_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarginProjCur"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN_PROJ_CUR"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN_PROJ_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarginProjFuncCur"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN_PROJ_FUNC_CUR"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN_PROJ_FUNC_CUR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarginPct"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MARGIN_PCT"
+      ColumnType="VARCHAR2"
+      Expression="MARGIN_PCT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectCurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="PROJECT_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncCurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="PROJFUNC_CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

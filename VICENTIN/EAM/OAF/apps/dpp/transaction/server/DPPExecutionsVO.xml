@@ -1,0 +1,257 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: DPPExecutionsVO.xml 120.13.12010000.4 2009/07/13 13:03:54 anbbalas ship $-->
+
+<ViewObject
+   Name="DPPExecutionsVO"
+   OrderBy="program_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.dpp.transaction.server.DPPExecutionsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT list_of_procs.program_name, list_of_procs.process_code, list_of_procs.transaction_header_id, list_of_procs.transaction_number, 
+      decode(list_of_procs.transaction_status, 'REJECTED', 'True', 'CANCELLED', 'True', 'CLOSED', 'True', list_of_procs.action) action, 
+      last_run_details.execution_start_date, last_run_details.execution_end_date, last_run_details.meaning, last_run_details.execution_detail_id, last_run_details.pc, 
+      last_run_details.executiondetails 
+FROM (SELECT lkp.meaning program_name, dep.process_code, dep.transaction_header_id, dtha.transaction_number, dtha.transaction_status, 
+      CASE dep.process_code WHEN 'OUTPL' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all dtl 
+                                                WHERE dtl.transaction_header_id = dep.transaction_header_id)
+                            WHEN 'INPL' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all dtl 
+                                                WHERE dtl.transaction_header_id = dep.transaction_header_id)
+                            WHEN 'PROMO' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all dtl 
+                                                WHERE dtl.transaction_header_id = dep.transaction_header_id)
+                            WHEN 'NTFYPO' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all dtl 
+                                                WHERE dtl.transaction_header_id = dep.transaction_header_id)
+                            WHEN 'CUSTINVCL' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_customer_claims_all 
+                                                WHERE transaction_header_id = dep.transaction_header_id 
+                                                AND dep.transaction_header_id = dtha.transaction_header_id
+                                                AND dtha.transaction_status = 'APPROVED'
+                                                AND supplier_claim_created = 'N') 
+                            WHEN 'DSTRINVCL' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all 
+                                                WHERE transaction_header_id = dep.transaction_header_id 
+                                                AND dep.transaction_header_id = dtha.transaction_header_id
+                                                AND dtha.transaction_status = 'APPROVED'                                                
+                                                AND supp_dist_claim_status = 'N') 
+                            WHEN 'INVC' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all 
+                                                WHERE transaction_header_id = dep.transaction_header_id
+                                                AND dep.transaction_header_id = dtha.transaction_header_id
+                                                AND dtha.transaction_status = 'APPROVED'                                                
+                                                AND update_inventory_costing = 'N') 
+                            WHEN 'UPDTLP' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all 
+                                                WHERE transaction_header_id = dep.transaction_header_id 
+                                                AND dep.transaction_header_id = dtha.transaction_header_id
+                                                AND dtha.transaction_status = 'APPROVED'                                                
+                                                AND update_item_list_price = 'N') 
+                            WHEN 'UPDTPO' THEN (SELECT CASE COUNT (*) WHEN 0 THEN 'True' ELSE 'False' END 
+                                                FROM dpp_transaction_lines_all 
+                                                WHERE transaction_header_id = dep.transaction_header_id 
+                                                AND dep.transaction_header_id = dtha.transaction_header_id
+                                                AND dtha.transaction_status = 'APPROVED'                                                
+                                                AND update_purchasing_docs = 'N') 
+                            END action 
+        FROM fnd_lookup_values lkp, dpp_execution_processes dep, dpp_transaction_headers_all dtha 
+        WHERE lkp.lookup_code = dep.process_code 
+        AND trunc(nvl(lkp.start_date_active, SYSDATE)) <= trunc(SYSDATE) 
+        AND trunc(nvl(lkp.end_date_active, SYSDATE)) >= trunc(SYSDATE) 
+        AND lkp.enabled_flag = 'Y' 
+        AND lkp.language = USERENV('LANG') 
+        AND lkp.security_group_id = 0 
+        AND lkp.view_application_id = 0 
+        AND lkp.lookup_type = 'DPP_EXECUTION_PROCESSES' 
+        AND dep.transaction_header_id = dtha.transaction_header_id ) list_of_procs, 
+        (SELECT ded.execution_start_date, ded.execution_end_date, flv.meaning, ded.execution_detail_id, 
+            max_rec.pc, max_rec.transaction_header_id, 'Enabled' executiondetails 
+          FROM dpp_execution_details ded, 
+              (SELECT MAX (de.execution_detail_id) edi, de.process_code pc, de.transaction_header_id 
+                  FROM dpp_execution_details de 
+                  GROUP BY de.transaction_header_id, de.process_code) max_rec, 
+              fnd_lookup_values flv 
+          WHERE ded.execution_detail_id = max_rec.edi 
+          AND ded.transaction_header_id = max_rec.transaction_header_id 
+          AND flv.lookup_type = 'DPP_EXECUTION_STATUSES' 
+          AND TRUNC(NVL(flv.START_DATE_ACTIVE, SYSDATE)) <= TRUNC(SYSDATE) 
+          AND TRUNC(NVL(FLV.END_DATE_ACTIVE, SYSDATE)) >= TRUNC(SYSDATE) 
+          AND FLV.ENABLED_FLAG = 'Y' 
+          AND flv.LANGUAGE = USERENV('LANG') 
+          AND flv.SECURITY_GROUP_ID = 0 
+          AND flv.VIEW_APPLICATION_ID = 0
+          AND flv.lookup_code = ded.execution_status) last_run_details 
+WHERE list_of_procs.process_code = last_run_details.pc(+) 
+AND list_of_procs.transaction_header_id = last_run_details.transaction_header_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ProgramName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROGRAM_NAME"
+      Expression="PROGRAM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESS_CODE"
+      Expression="PROCESS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionHeaderId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_HEADER_ID"
+      Expression="TRANSACTION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_NUMBER"
+      Expression="TRANSACTION_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Action"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="BOOLEAN"
+      AliasName="Action"
+      Expression="Action"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExecutionStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EXECUTION_START_DATE"
+      Expression="EXECUTION_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExecutionEndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EXECUTION_END_DATE"
+      Expression="EXECUTION_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExecutionDetailId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EXECUTION_DETAIL_ID"
+      Expression="EXECUTION_DETAIL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pc"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PC"
+      Expression="PC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Executiondetails"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ExecutionDetails"
+      Expression="ExecutionDetails"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExecutionStatus"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXECUTION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="DPPTransactionHeaderUpdateVO"
+      ViewLink="oracle.apps.dpp.transaction.server.DPPTxnHdrToExecDtlsVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

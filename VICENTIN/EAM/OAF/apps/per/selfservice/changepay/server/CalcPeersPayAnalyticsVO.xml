@@ -1,0 +1,197 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: CalcPeersPayAnalyticsVO.xml 120.0.12010000.4 2009/05/11 11:13:18 vkodedal ship $ -->
+<ViewObject
+   Name="CalcPeersPayAnalyticsVO"
+   BindingStyle="JDBC"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.changepay.server.CalcPeersPayAnalyticsVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.changepay.server.CalcPeersPayAnalyticsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   SALARY
+        ,COMPARATIO
+        ,CASE WHEN QUARTILE > 4 THEN HR_GENERAL.DECODE_LOOKUP('BEN_CWB_QUAR_IN_GRD','ABV' )
+              WHEN QUARTILE < 1 THEN HR_GENERAL.DECODE_LOOKUP('BEN_CWB_QUAR_IN_GRD','BLW' )
+              ELSE TO_CHAR(QUARTILE) 
+	  END QUARTILE
+        ,RANGE_POSITION
+        ,TOTAL_HEADCOUNT
+        ,Currency
+FROM (
+ SELECT
+   PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY SALARY)     SALARY
+  ,ROUND(AVG((SALARY/CASE WHEN GRADE_MID_VALUE = 0 THEN 1 ELSE GRADE_MID_VALUE END)*100), 2) COMPARATIO
+  ,TO_CHAR( TRUNC( AVG(     
+       CASE
+          WHEN SALARY <= GRADE_MIN                           THEN   0
+          WHEN SALARY >= GRADE_MAX                           THEN   5 
+          WHEN SALARY <= (GRADE_MID_VALUE + GRADE_MIN)/2     THEN   1
+          WHEN SALARY <  GRADE_MID_VALUE                     THEN   2
+          WHEN SALARY >= (GRADE_MID_VALUE + GRADE_MAX)/2     THEN   4
+          WHEN SALARY >= GRADE_MID_VALUE                     THEN   3
+        END  
+     ), 1)) QUARTILE 
+  ,ROUND(AVG(((SALARY - GRADE_MIN)/CASE WHEN (GRADE_MAX-GRADE_MIN) = 0 THEN 1 ELSE (GRADE_MAX-GRADE_MIN) END)*100), 2) RANGE_POSITION
+  ,SUM(HEADCOUNT)         TOTAL_HEADCOUNT
+  ,INPUT_CURRENCY_CODE Currency
+FROM (
+      SELECT  HRI_BPL_ABV.CALC_ABV(
+                   ASG.ASSIGNMENT_ID
+                  ,ASG.BUSINESS_GROUP_ID
+                  ,'HEAD'
+                  ,PRO.CHANGE_DATE)       HEADCOUNT
+           ,CASE  WHEN PPB.PAY_BASIS = 'HOURLY'  or fnd_profile.value('PER_ANNUAL_SALARY_ON_FTE') = 'N' THEN (PPB.PAY_ANNUALIZATION_FACTOR * PRO.PROPOSED_SALARY_N)
+                  ELSE (PPB.PAY_ANNUALIZATION_FACTOR * PRO.PROPOSED_SALARY_N)/CASE WHEN PER_SALADMIN_UTILITY.GET_FTE_FACTOR(ASG.ASSIGNMENT_ID  ,:1) = 0 THEN 1 ELSE PER_SALADMIN_UTILITY.GET_FTE_FACTOR(ASG.ASSIGNMENT_ID  ,:2) END  
+             END  SALARY
+           ,CASE WHEN     PET.INPUT_CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE != PET.INPUT_CURRENCY_CODE
+                 THEN
+		  PER_SALADMIN_UTILITY.GET_CURRENCY_RATE(  
+                    PGR.CURRENCY_CODE,
+		    PET.INPUT_CURRENCY_CODE,
+                    :3,
+                    ASG.BUSINESS_GROUP_ID) * PGR.MINIMUM*PPB.GRADE_ANNUALIZATION_FACTOR  
+                 ELSE PGR.MINIMUM*PPB.GRADE_ANNUALIZATION_FACTOR
+              END GRADE_MIN   
+           ,CASE WHEN     PET.INPUT_CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE != PET.INPUT_CURRENCY_CODE
+                 THEN
+		  PER_SALADMIN_UTILITY.GET_CURRENCY_RATE(  
+                    PGR.CURRENCY_CODE,
+		    PET.INPUT_CURRENCY_CODE,
+                    :4,
+                    ASG.BUSINESS_GROUP_ID) * PGR.MAXIMUM*PPB.GRADE_ANNUALIZATION_FACTOR  
+                 ELSE PGR.MAXIMUM*PPB.GRADE_ANNUALIZATION_FACTOR
+              END GRADE_MAX   
+           ,CASE WHEN     PET.INPUT_CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE IS NOT NULL 
+	              AND PGR.CURRENCY_CODE != PET.INPUT_CURRENCY_CODE
+                 THEN
+		  PER_SALADMIN_UTILITY.GET_CURRENCY_RATE(  
+                    PGR.CURRENCY_CODE,
+		    PET.INPUT_CURRENCY_CODE,
+                    :5,
+                    ASG.BUSINESS_GROUP_ID) * PGR.MID_VALUE*PPB.GRADE_ANNUALIZATION_FACTOR  
+                 ELSE PGR.MID_VALUE*PPB.GRADE_ANNUALIZATION_FACTOR
+              END GRADE_MID_VALUE
+	   ,PET.INPUT_CURRENCY_CODE
+       FROM PER_ALL_ASSIGNMENTS_F  ASG
+           ,HRI_CS_SUPH            SUPH 
+           ,PER_PAY_BASES          PPB
+           ,PER_PAY_PROPOSALS      PRO
+           ,PAY_INPUT_VALUES_F     PIV
+           ,PAY_ELEMENT_TYPES_F    PET
+           ,HR_LOCATIONS_ALL       LOC
+           ,PAY_GRADE_RULES_F PGR
+      WHERE :6 BETWEEN ASG.EFFECTIVE_START_DATE  AND ASG.EFFECTIVE_END_DATE
+        AND PET.INPUT_CURRENCY_CODE = :7
+        AND ASG.JOB_ID = :8
+        AND LOC.COUNTRY = :9
+        AND SUPH.SUB_PERSON_ID = ASG.PERSON_ID 
+	AND ASG.PAY_BASIS_ID = :10
+        AND ASG.GRADE_ID = PGR.GRADE_OR_SPINAL_POINT_ID
+        AND PPB.RATE_ID = PGR.RATE_ID
+        AND ASG.ASSIGNMENT_ID   = PRO.ASSIGNMENT_ID
+        AND PRO.CHANGE_DATE     = (SELECT CHANGE_DATE
+                                     FROM PER_PAY_PROPOSALS PRO2
+                                    WHERE PRO2.ASSIGNMENT_ID = PRO.ASSIGNMENT_ID
+                                      AND :11 BETWEEN PRO2.CHANGE_DATE  AND PRO2.DATE_TO
+                                      AND PRO2.APPROVED      = 'Y')
+        AND ASG.PAY_BASIS_ID    = PPB.PAY_BASIS_ID
+        AND PPB.INPUT_VALUE_ID  = PIV.INPUT_VALUE_ID
+        AND PIV.ELEMENT_TYPE_ID = PET.ELEMENT_TYPE_ID
+        AND LOC.LOCATION_ID     = ASG.LOCATION_ID
+        AND PRO.CHANGE_DATE BETWEEN PIV.EFFECTIVE_START_DATE AND PIV.EFFECTIVE_END_DATE
+        AND PRO.CHANGE_DATE BETWEEN PET.EFFECTIVE_START_DATE AND PET.EFFECTIVE_END_DATE
+        AND PRO.CHANGE_DATE BETWEEN PGR.EFFECTIVE_START_DATE AND PGR.EFFECTIVE_END_DATE
+        AND SUPH.SUP_PERSON_ID = :12 
+        AND SUPH.SUB_RELATIVE_LEVEL <> 0
+        AND :13 BETWEEN SUPH.EFFECTIVE_START_DATE AND SUPH.EFFECTIVE_END_DATE 
+     )
+GROUP BY INPUT_CURRENCY_CODE
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Name"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salary"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SALARY"
+      Expression="SALARY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comparatio"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COMPARATIO"
+      Expression="COMPARATIO"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quartile"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="QUARTILE"
+      Expression="QUARTILE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RangePosition"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RANGE_POSITION"
+      Expression="RANGE_POSITION"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalHeadcount"
+      IsPersistent="false"
+      Type="java.lang.Integer"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_HEADCOUNT"
+      Expression="TOTAL_HEADCOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Currency"
+      Expression="Currency"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveEndDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="DATE" >
+   </ViewAttribute>
+</ViewObject>

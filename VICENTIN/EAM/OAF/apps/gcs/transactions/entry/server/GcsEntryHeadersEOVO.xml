@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: GcsEntryHeadersEOVO.xml 120.14 2007/10/04 16:43:34 prpatel noship $ -->
+
+<ViewObject
+   Name="GcsEntryHeadersEOVO"
+   OrderBy="ENTRY_NAME"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.transactions.entry.server.GcsEntryHeadersEOVORowImpl"
+   ComponentClass="oracle.apps.gcs.transactions.entry.server.GcsEntryHeadersEOVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  GcsEntryHeadersEO.ENTRY_ID,
+        GcsEntryHeadersEO.DISABLED_FLAG,
+        GcsEntryHeadersEO.ENTRY_NAME,
+        ght.HIERARCHY_NAME     AS HIERARCHY,
+        fet.ENTITY_NAME     AS ENTITY,
+        gct.category_name     AS CATEGORY,
+        fcpt_start.CAL_PERIOD_NAME   AS   START_PERIOD,
+        fcpt_end.CAL_PERIOD_NAME     AS   END_PERIOD,
+        decode(GcsEntryHeadersEO.process_code, 'SINGLE_RUN_FOR_PERIOD',case nvl(GcsEntryHeadersEO.PROCESSED_RUN_NAME, ' ')
+        when ' ' then 'Next Run in Period' else 'Completed:'||SUBSTR(GcsEntryHeadersEO.PROCESSED_RUN_NAME, 1, 15)||'...'    end,
+        'Every Run in    Period') PROCESSED_RUN_NAME,
+        decode(GcsEntryHeadersEO.DISABLED_FLAG, 'Y', 'deleteicon_disabled.gif', 'deleteicon_enabled.gif') Disable_Switch,
+        decode(GcsEntryHeadersEO.DISABLED_FLAG, 'Y', 'updateicon_disabled.gif', 'updateicon_enabled.gif') Update_Switch,
+        gdtctl.DATA_TYPE_NAME AS BALANCE_TYPE,
+        gjc.USER_JE_CATEGORY_NAME,
+        GcsEntryHeadersEO.CURRENCY_CODE AS ENTITY_CURRENCY,
+        decode(gjc.USER_JE_CATEGORY_NAME, NULL, 'detailsicon_disabled.gif', 'detailsicon_enabled.gif') Writeback_Switch,
+        GcsEntryHeadersEO.start_cal_period_id START_CAL_PERIOD_ID,
+        GcsEntryHeadersEO.end_cal_period_id END_CAL_PERIOD_ID,
+        GcsEntryHeadersEO.disabled_cal_period_id,
+        gct.category_code,
+        ght.hierarchy_id,
+       decode(nvl(GcsEntryHeadersEO.approval_status_code, 'APPROVED'),
+              'REQUIRED',
+              'notstartedind_active.gif',
+              'IN_PROGRESS',
+              'different_active.gif',
+              'WARNING',
+              'warningind_active.gif',
+    	      'APPROVED',
+              'okind_active.gif',
+ 	      'ERROR',
+              'criticalind_active.gif',
+	      'REJECTED',
+              'criticalind_active.gif') approval_switch
+FROM    gcs_entry_headers      GcsEntryHeadersEO,
+        gcs_hierarchies_tl     ght,
+        gcs_hierarchies_b      ghb,
+        fem_entities_tl        fet,
+        fem_cal_periods_tl     fcpt_start,
+        fem_cal_periods_tl     fcpt_end,
+        gcs_categories_b       gcb,
+        gcs_categories_tl      gct,
+        fem_entities_attr      fea_secure,
+        gcs_data_type_codes_b  gdtcb,
+        gcs_data_type_codes_tl gdtctl,
+        gl_je_categories       gjc
+  WHERE GcsEntryHeadersEO.hierarchy_id = ght.hierarchy_id
+    AND ght.language = USERENV('LANG')
+    AND GcsEntryHeadersEO.entity_id = fet.entity_id
+    AND fet.language = USERENV('LANG')
+    AND GcsEntryHeadersEO.entry_type_code = 'MANUAL'
+    AND gct.category_code = gcb.category_code
+    AND gcb.category_type_code = 'CONSOLIDATION_RULE'
+    AND gcb.category_code <> 'ACQ_DISP'
+    AND gct.language = USERENV('LANG')
+    AND GcsEntryHeadersEO.category_code    = gcb.category_code
+    AND GcsEntryHeadersEO.start_cal_period_id = fcpt_start.cal_period_id
+    AND fcpt_start.language = USERENV('LANG')
+    AND GcsEntryHeadersEO.end_cal_period_id = fcpt_end.cal_period_id (+)
+    AND fcpt_end.language (+) = USERENV('LANG')
+    AND fea_secure.entity_id = fet.entity_id
+    AND fea_secure.attribute_id    = :1
+    AND fea_secure.version_id    = :2
+    AND ( fea_secure.dim_attribute_varchar_member = 'N'
+        OR EXISTS (SELECT 'X'
+                     FROM wf_local_user_roles      wlur,
+                          gcs_role_entity_relns grer
+                    WHERE grer.entity_id = fet.entity_id
+                      AND wlur.user_name = :3
+                      AND wlur.role_name = grer.role_name
+                      AND wlur.role_orig_system = grer.orig_system
+                      AND wlur.role_orig_system_id = grer.orig_system_id
+                      AND wlur.partition_id = grer.partition_id
+		      AND (sysdate BETWEEN wlur.START_DATE AND nvl(wlur.EXPIRATION_DATE,sysdate))
+            )
+       )
+    AND ghb.hierarchy_id = ght.hierarchy_id
+    AND (ghb.security_enabled_flag = 'N'
+        OR EXISTS (SELECT 'X'
+                     FROM wf_local_user_roles      wlur,
+                          gcs_role_hier_relns grhr
+                    WHERE wlur.user_name = :4
+                      AND wlur.role_name = grhr.role_name
+                      AND wlur.role_orig_system = grhr.orig_system
+                      AND wlur.role_orig_system_id = grhr.orig_system_id
+                      AND wlur.partition_id = grhr.partition_id
+                      AND grhr.hierarchy_id=ghb.hierarchy_id
+		      AND (sysdate BETWEEN wlur.START_DATE AND nvl(wlur.EXPIRATION_DATE,sysdate))
+            )
+       )
+    AND GcsEntryHeadersEO.BALANCE_TYPE_CODE = gdtcb.DATA_TYPE_CODE
+    AND gdtcb.data_type_id = gdtctl.data_type_id
+    AND gdtctl.LANGUAGE = USERENV('LANG')
+    AND gcb.gl_category_code = gjc.je_category_name (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="GcsEntryHeadersEO"
+      Entity="oracle.apps.gcs.schema.server.GcsEntryHeadersEO" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="EntryId"
+      IsNotNull="true"
+      EntityAttrName="EntryId"
+      EntityUsage="GcsEntryHeadersEO"
+      AliasName="ENTRY_ID"
+      ColumnType="$none$" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisabledFlag"
+      IsNotNull="true"
+      EntityAttrName="DisabledFlag"
+      EntityUsage="GcsEntryHeadersEO"
+      AliasName="DISABLED_FLAG"
+      ColumnType="$none$" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntryName"
+      IsNotNull="true"
+      EntityAttrName="EntryName"
+      EntityUsage="GcsEntryHeadersEO"
+      AliasName="ENTRY_NAME"
+      ColumnType="$none$" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Hierarchy"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="HIERARCHY"
+      ColumnType="VARCHAR2"
+      Expression="HIERARCHY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Entity"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="ENTITY"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Category"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartPeriod"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="START_PERIOD"
+      ColumnType="VARCHAR2"
+      Expression="START_PERIOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndPeriod"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="EndPeriod"
+      ColumnType="VARCHAR2"
+      Expression="EndPeriod"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessedRunName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PROCESSED_RUN_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PROCESSED_RUN_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisableSwitch"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="DISABLE_SWITCH"
+      ColumnType="VARCHAR2"
+      Expression="DISABLE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnabledFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateSwitch"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="UPDATE_SWITCH"
+      ColumnType="VARCHAR2"
+      Expression="UPDATE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BalanceType"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="BALANCE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="BALANCE_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserJeCategoryName"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="UserJeCategoryName"
+      ColumnType="VARCHAR2"
+      Expression="UserJeCategoryName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityCurrency"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EntityCurrency"
+      ColumnType="VARCHAR2"
+      Expression="EntityCurrency"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WritebackClickable"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      AliasName="WRITEBACK_CLICKABLE"
+      ColumnType="BOOLEAN"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WritebackSwitch"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      AliasName="WritebackSwitch"
+      ColumnType="VARCHAR2"
+      Expression="WritebackSwitch"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartCalPeriodId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="StartCalPeriodId"
+      ColumnType="VARCHAR2"
+      Expression="StartCalPeriodId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndCalPeriodId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="EndCalPeriodId"
+      ColumnType="VARCHAR2"
+      Expression="EndCalPeriodId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisabledCalPeriodId"
+      EntityAttrName="DisabledCalPeriodId"
+      EntityUsage="GcsEntryHeadersEO"
+      AliasName="DisabledCalPeriodId"
+      ColumnType="$none$" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisableIconFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryCode"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CategoryCode"
+      ColumnType="VARCHAR2"
+      Expression="CategoryCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HierarchyId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      AliasName="HierarchyId"
+      ColumnType="VARCHAR2"
+      Expression="HierarchyId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprovalSwitch"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      AliasName="ApprovalSwitch"
+      ColumnType="VARCHAR2"
+      Expression="ApprovalSwitch"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

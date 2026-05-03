@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: ReviewMessagesExpVO.xml 120.15 2007/05/10 07:05:35 ndoddi ship $-->
+
+<ViewObject
+   Name="ReviewMessagesExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.terms.server.ReviewMessagesExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+   select
+              review_messages_id, error_severity, lkps.meaning error_severity_meaning, message_name,
+		    OKC_TERMS_UTIL_PVT.get_message('OKC',message_name) message_meaning,
+		    revterms.action, lkpAction.meaning action_meaning,
+		    decode(revterms.object_type, 'SECTION', null, to_char(revterms.object_title)) clause_title,
+		    decode(revterms.object_type, 'SECTION', to_char(revterms.object_title), 'ARTICLE', to_char(parent.object_title)) section_title,
+		    decode(revterms.object_type, 'ARTICLE', revterms.object_text, 'SECTION', null) clause_text,
+		    0 as detail_flag, revmsg.review_upld_terms_id
+		    from okc_review_messages revmsg, 
+		         fnd_lookups lkps, 
+			    fnd_lookups lkpAction, 
+			    okc_review_upld_terms revterms, 
+			    okc_review_upld_terms parent
+		    where revmsg.error_severity = lkps.lookup_code
+		    and lkps.lookup_type = 'OKC_REVIEW_SEVERITY'
+		    and revmsg.review_upld_terms_id = revterms.review_upld_terms_id
+		    and lkpAction.lookup_type (+) = 'OKC_TERMS_UPLOAD_ACTIONS'
+		    and lkpAction.lookup_code (+) = revterms.action 
+		    and revterms.document_type = :document_type1
+		    and revterms.document_id = :document_id1
+		    and revterms.new_parent_id = parent.review_upld_terms_id
+		    and revmsg.variable_code is null
+		    UNION ALL 
+		    select review_messages_id, error_severity, lkps.meaning error_severity_meaning, message_name,
+                    decode(instr(message_name, '_KNW_'),
+                      0, OKC_TERMS_UTIL_PVT.get_message('OKC',message_name,'VARIABLE_NAME',bustl.variable_name), 
+		         OKC_TERMS_UTIL_PVT.get_message('OKC',message_name,'VARIABLE_NAME',bustl.variable_name, 'CURRENT_VALUE',
+                            decode( busb.variable_source, 
+                              'P', nvl((select udvpt.variable_value
+                                        from okc_terms_udv_with_procedure_t udvpt
+                                        where udvpt.cat_id = kvar.cat_id
+                                        and udvpt.variable_code = kvar.variable_code
+                                        and udvpt.doc_type = revterms.document_type
+                                        and udvpt.doc_id = revterms.document_id), ' ') ,
+                              nvl(kvar.variable_value,' ') )
+                            , nvl('NEW_VALUE',' '),revvar.variable_value)
+                    ) message_meaning,
+		    revterms.action, lkpAction.meaning action_meaning,
+		    decode(revterms.object_type, 'SECTION', null, to_char(revterms.object_title)) clause_title, 
+		    decode(revterms.object_type, 'SECTION', to_char(revterms.object_title), 'ARTICLE', to_char(parent.object_title)) section_title,
+		    decode(revterms.object_type, 'ARTICLE', revterms.object_text, 'SECTION', null) clause_text,
+		    0 as detail_flag, revmsg.review_upld_terms_id
+		    from okc_review_messages revmsg,
+		    fnd_lookups lkps,
+		    fnd_lookups lkpAction,
+		    okc_review_upld_terms revterms,
+		    okc_review_upld_terms parent , 
+		    okc_bus_variables_tl bustl ,
+		    okc_k_art_variables kvar ,
+		    okc_review_var_values revvar,
+		    okc_bus_variables_b busb
+		    where revmsg.error_severity = lkps.lookup_code
+		    and lkps.lookup_type = 'OKC_REVIEW_SEVERITY'
+		    and revmsg.review_upld_terms_id = revterms.review_upld_terms_id
+		    and lkpAction.lookup_type (+) = 'OKC_TERMS_UPLOAD_ACTIONS'
+		    and lkpAction.lookup_code (+) = revterms.action 
+		    and revterms.document_type = :document_type2
+		    and revterms.document_id = :document_id2
+		    and revterms.new_parent_id = parent.review_upld_terms_id
+		    and revmsg.variable_code is not null
+		    and revvar.changed <> 'A'
+		    and bustl.variable_code = revmsg.variable_code
+		    and bustl.language (+)= userenv('LANG')
+		    and (kvar.cat_id = revterms.object_id
+		    and kvar.variable_code  = revmsg.variable_code
+		    and revterms.review_upld_terms_id = revvar.review_upld_terms_id)
+		    and revvar.review_upld_terms_id  = revMSG.review_upld_terms_id
+		    and revvar.variable_code  = revmsg.variable_code 
+		    and revvar.old_review_upld_terms_id IS NULL
+		    and bustl.variable_code = busb.variable_code
+		    UNION ALL 
+		    select review_messages_id, error_severity, lkps.meaning error_severity_meaning, message_name,
+                    decode(instr(message_name, '_KNW_'),
+                      0, OKC_TERMS_UTIL_PVT.get_message('OKC',message_name,'VARIABLE_NAME',bustl.variable_name), 
+		         OKC_TERMS_UTIL_PVT.get_message('OKC',message_name,'VARIABLE_NAME',bustl.variable_name, 'CURRENT_VALUE',
+                            decode( busb.variable_source, 
+                              'P', nvl((select udvpt.variable_value
+                                        from okc_terms_udv_with_procedure_t udvpt
+                                        where udvpt.cat_id = kvar.cat_id
+                                        and udvpt.variable_code = kvar.variable_code
+                                        and udvpt.doc_type = revterms.document_type
+                                        and udvpt.doc_id = revterms.document_id), ' ') ,
+                              nvl(kvar.variable_value,' ') )
+                            , nvl('NEW_VALUE',' '),revvar.variable_value)
+                    ) message_meaning,
+		    revterms.action, lkpAction.meaning action_meaning,
+		    decode(revterms.object_type, 'SECTION', null, to_char(revterms.object_title)) clause_title, 
+		    decode(revterms.object_type, 'SECTION', to_char(revterms.object_title), 'ARTICLE', to_char(parent.object_title)) section_title,
+		    decode(revterms.object_type, 'ARTICLE', revterms.object_text, 'SECTION', null) clause_text,
+		    0 as detail_flag, revmsg.review_upld_terms_id
+		    from okc_review_messages revmsg,
+		    fnd_lookups lkps,
+		    fnd_lookups lkpAction,
+		    okc_review_upld_terms revterms,
+		    okc_review_upld_terms parent , 
+		    okc_bus_variables_tl bustl ,
+		    okc_k_art_variables kvar ,
+		    okc_review_var_values revvar,
+		    okc_bus_variables_b busb
+		    where revmsg.error_severity = lkps.lookup_code
+		    and lkps.lookup_type = 'OKC_REVIEW_SEVERITY'
+		    and revmsg.review_upld_terms_id = revterms.review_upld_terms_id
+		    and lkpAction.lookup_type (+) = 'OKC_TERMS_UPLOAD_ACTIONS'
+		    and lkpAction.lookup_code (+) = revterms.action 
+		    and revterms.document_type = :document_type3
+		    and revterms.document_id = :document_id3
+		    and parent.review_upld_terms_id = (select new_parent_id 
+		                                       from okc_review_upld_terms revparent
+									    where revparent.review_upld_terms_id = (select review_upld_terms_id from okc_review_var_values revparvar
+									                                            where revparvar.review_var_values_id = revvar.review_var_values_id))
+		    and revmsg.variable_code is not null
+		    and revvar.changed <> 'A'
+		    and bustl.variable_code = revmsg.variable_code
+		    and bustl.language (+)= userenv('LANG')
+		    and (kvar.cat_id = revterms.object_id
+		    and kvar.variable_code  = revmsg.variable_code
+		    and revterms.review_upld_terms_id = revvar.old_review_upld_terms_id)
+		    and revvar.old_review_upld_terms_id  = revMSG.review_upld_terms_id
+		    and revvar.variable_code  = revmsg.variable_code 
+		    and revvar.old_review_upld_terms_id IS NOT NULL
+		    and bustl.variable_code = busb.variable_code
+		    UNION ALL 
+		    select review_messages_id, error_severity, lkps.meaning error_severity_meaning, message_name,
+		    OKC_TERMS_UTIL_PVT.get_message('OKC',message_name,'VARIABLE_NAME',bustl.variable_name, 
+		    'NEW_VALUE',revvar.variable_value) message_meaning,
+		    revterms.action, lkpAction.meaning action_meaning,
+		    decode(revterms.object_type, 'SECTION', null, to_char(revterms.object_title)) clause_title,
+		    decode(revterms.object_type, 'SECTION', to_char(revterms.object_title), 'ARTICLE', to_char(parent.object_title)) section_title, 
+		    decode(revterms.object_type, 'ARTICLE', revterms.object_text, 'SECTION', null) clause_text,
+		    0 as detail_flag, revmsg.review_upld_terms_id
+		    from okc_review_messages revmsg,
+		    fnd_lookups lkps,
+		    fnd_lookups lkpAction,
+		    okc_review_upld_terms revterms,
+		    okc_review_upld_terms parent , 
+		    okc_bus_variables_tl bustl ,
+		    okc_review_var_values revvar
+		    where revmsg.error_severity = lkps.lookup_code
+		    and lkps.lookup_type = 'OKC_REVIEW_SEVERITY'
+		    and revmsg.review_upld_terms_id = revterms.review_upld_terms_id
+		    and lkpAction.lookup_type (+) = 'OKC_TERMS_UPLOAD_ACTIONS'
+		    and lkpAction.lookup_code (+) = revterms.action 
+		    and revterms.document_type = :document_type4
+		    and revterms.document_id = :document_id4
+		    and revterms.new_parent_id = parent.review_upld_terms_id
+		    and revmsg.variable_code is not null
+		    and revvar.changed = 'A'
+		    and bustl.variable_code = revmsg.variable_code
+		    and bustl.language (+)= userenv('LANG')
+		    and revvar.review_upld_terms_id  = revMSG.review_upld_terms_id
+		    and revvar.variable_code  = revmsg.variable_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ReviewMessagesId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVIEW_MESSAGES_ID"
+      ColumnType="VARCHAR2"
+      Expression="REVIEW_MESSAGES_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ErrorSeverity"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ERROR_SEVERITY"
+      ColumnType="VARCHAR2"
+      Expression="ERROR_SEVERITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ErrorSeverityMeaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ERROR_SEVERITY_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="ERROR_SEVERITY_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="MESSAGE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="MESSAGE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MessageMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="MESSAGE_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="MESSAGE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Action"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ACTION"
+      ColumnType="VARCHAR2"
+      Expression="ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionMeaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ACTION_MEANING"
+      ColumnType="VARCHAR2"
+      Expression="ACTION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ClauseTitle"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="CLAUSE_TITLE"
+      ColumnType="VARCHAR2"
+      Expression="CLAUSE_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SectionTitle"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="SECTION_TITLE"
+      ColumnType="VARCHAR2"
+      Expression="SECTION_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ClauseText"
+      IsPersistent="false"
+      Precision="4000"
+      Type="oracle.jbo.domain.ClobDomain"
+      AliasName="CLAUSE_TEXT"
+      ColumnType="CLOB"
+      Expression="CLAUSE_TEXT"
+      SQLType="CLOB" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.Boolean"
+      AliasName="DETAIL_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DETAIL_FLAG"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReviewUpldTermsId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVIEW_UPLD_TERMS_ID"
+      ColumnType="VARCHAR2"
+      Expression="REVIEW_UPLD_TERMS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

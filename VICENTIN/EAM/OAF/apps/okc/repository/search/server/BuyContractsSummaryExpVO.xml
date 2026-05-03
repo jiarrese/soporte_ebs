@@ -1,0 +1,343 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: BuyContractsSummaryExpVO.xml 120.14.12010000.2 2009/06/05 13:24:58 strivedi ship $-->
+
+<ViewObject
+   Name="BuyContractsSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.repository.search.server.BuyContractsSummaryExpVORowImpl"
+   ComponentClass="oracle.apps.okc.repository.search.server.BuyContractsSummaryExpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT /*+ CARDINALITY(@inner 0) */
+    x.doc_id
+    ,x.doc_version
+    ,x.doc_num
+    ,dt.name AS doc_type
+    ,l.meaning AS status
+    ,DECODE(x.is_internal,
+       'Y'                  
+       ,DECODE( 
+        (SELECT COUNT(*)  
+        FROM okc_rep_contract_parties p 
+        WHERE p.contract_id = x.doc_id 
+        AND p.party_role_code = 'SUPPLIER_ORG' 
+        AND ROWNUM < 3), 
+        0, NULL, 
+        1, (SELECT z.vendor_name 
+            FROM   okc_rep_contract_parties p,
+                   po_vendors z
+            WHERE  p.party_id = z.vendor_id
+            AND    p.contract_id = x.doc_id 
+            AND    p.party_role_code = 'SUPPLIER_ORG'),     
+        FND_MESSAGE.GET_STRING('OKC','OKC_REP_MULTIPLE_PARTIES')
+      ),
+      v.vendor_name) AS supplier     
+    ,o.name AS operating_unit
+    ,x.type_code  
+    ,ROWNUM AS row_num
+    ,'N' AS is_selected
+    ,x.org_id
+FROM 
+(
+SELECT /*+ QB_NAME(inner) */
+  h.contract_id AS doc_id
+  ,h.contract_version_num AS doc_version 
+  ,h.contract_number AS doc_num
+  ,h.org_id 
+  ,NULL AS vendor_id
+  ,h.contract_status_code AS status_code
+  ,'OKC_REP_CONTRACT_STATUSES' AS lookup_type
+  ,h.contract_type AS type_code
+  ,'Y' AS is_internal  
+  ,h.owner_id
+  ,h.use_acl_flag
+FROM 
+  okc_rep_contracts h
+WHERE 1=1
+AND  h.contract_number = :07                      --#RepBuyNumber 
+AND  UPPER(h.contract_name) LIKE UPPER(:08||'%')  --#RepBuyName
+AND  h.org_id = :10                               --#RepBuyOrgId
+AND EXISTS (                                      --#RepBuySupplierId
+  SELECT NULL                                     --#RepBuySupplierId
+  FROM   okc_rep_contract_parties p               --#RepBuySupplierId
+  WHERE  h.contract_id = p.contract_id            --#RepBuySupplierId
+  AND    p.party_role_code = 'SUPPLIER_ORG'       --#RepBuySupplierId
+  AND    p.party_id = :52)                        --#RepBuySupplierId 
+AND EXISTS (                                      --#RepBuySupplierId
+  SELECT NULL                                     --#RepBuySupplierId
+  FROM   okc_rep_contract_parties p               --#RepBuySupplierId
+  WHERE  h.contract_id = p.contract_id            --#RepBuySupplierId
+  AND    p.party_role_code = 'SUPPLIER_ORG'       --#RepBuySupplierId
+  AND    p.party_id = :52)                        --#RepBuySupplierId                   
+  UNION ALL
+SELECT 
+  h.auction_header_id AS doc_id
+  ,h.contract_version_num AS doc_version
+  ,h.document_number AS doc_num
+  ,h.org_id
+  ,NULL AS vendor_id
+  ,h.negotiation_status AS status_code 
+  ,'PON_AUCTION_STATUS' AS lookup_type 
+  ,CASE h.doctype_id
+       WHEN 1 THEN 'AUCTION'
+       WHEN 5 THEN 'RFQ'
+       WHEN 21 THEN 'RFI'  
+   END AS type_code
+  ,'N' AS is_internal 
+  ,NULL AS owner_id 
+  ,NULL AS use_acl_flag
+FROM 
+  pon_auction_headers_v h
+WHERE EXISTS(                                   
+  SELECT NULL                                 
+  FROM   okc_template_usages t                
+  WHERE  t.document_id = h.auction_header_id    
+  AND (t.document_type ='AUCTION'
+    OR t.document_type ='RFI'
+    OR t.document_type ='RFQ')) 
+AND  h.document_number = :01                             --#RepBuyNumber
+AND  UPPER(h.auction_title) LIKE UPPER(:02||'%')         --#RepBuyName
+AND  h.org_id = :03                                      --#RepBuyOrgId
+AND EXISTS(                                              --#RepBuySupplierId
+  SELECT NULL                                            --#RepBuySupplierId
+  FROM                                                   --#RepBuySupplierId
+    pon_bid_headers b                                    --#RepBuySupplierId
+  WHERE  b.auction_header_id = h.auction_header_id       --#RepBuySupplierId
+  AND  b.bid_status IN ('ACTIVE','DISQUALIFIED')         --#RepBuySupplierId
+  AND  b.vendor_id = :08)                                --#RepBuySupplierId
+    --SQL section boundary - $
+  UNION ALL
+SELECT 
+  h.po_header_id AS doc_id
+  ,h.revision_num AS doc_version
+  ,h.segment1 AS doc_num
+  ,h.org_id 
+  ,h.vendor_id
+  ,NVL(h.authorization_status, 'INCOMPLETE') AS status_code
+  ,'AUTHORIZATION STATUS' AS lookup_type
+  ,DECODE(h.type_lookup_code,
+    'BLANKET',  'PA_BLANKET', 
+    'CONTRACT', 'PA_CONTRACT', 
+    'STANDARD', 'PO_STANDARD' 
+    ) AS type_code
+  ,'N' AS is_internal  
+  ,NULL AS owner_id
+  ,NULL AS use_acl_flag
+FROM 
+    po_headers h
+WHERE EXISTS(                                           
+  SELECT NULL                                         
+  FROM   okc_template_usages t                        
+  WHERE  t.document_id = h.po_header_id                  
+  AND (t.document_type = 'PA_BLANKET'
+    OR t.document_type = 'PA_CONTRACT'
+    OR t.document_type = 'PO_STANDARD'))                        
+AND  h.segment1 = :01                                     --#RepBuyNumber
+AND  h.org_id = :02                                       --#RepBuyOrgId  
+AND  h.vendor_id = :03                                    --#RepBuySupplierId  
+    --SQL section boundary - $
+ORDER BY doc_num                                        
+) x                                                          
+  ,hr_all_organization_units_tl o                            
+  ,okc_bus_doc_types_tl dt
+  ,fnd_lookup_values l
+  ,po_vendors v
+WHERE o.language = USERENV('LANG')                           
+AND  x.org_id = o.organization_id 
+AND  dt.language = USERENV('LANG')
+AND  dt.document_type = x.type_code
+AND  l.language = USERENV('LANG') 
+AND  l.lookup_code = x.status_code
+AND  l.lookup_type = x.lookup_type
+AND  x.vendor_id = v.vendor_id(+)
+AND  (x.type_code NOT LIKE 'REP%'
+  OR (
+EXISTS(
+  SELECT NULL
+  FROM okc_bus_doc_types_b b
+  WHERE x.type_code = b.document_type
+  AND  b.document_type_class = 'REPOSITORY' 
+  AND b.intent = :01                                --#RepIntents 
+  AND INSTR( :01 , b.intent ) <> 0)                 --#IntentProfile
+  AND ( x.owner_id = :01                            --#UserId 
+   OR :01 = 1                                       --#IsAdmin
+   OR NVL(x.use_acl_flag, 'N') <> 'Y'
+   OR  ( x.use_acl_flag = 'Y'
+    AND OKC_REP_UTIL_PVT.has_contract_access(
+      x.doc_id, 'OKC_REP_AU_SELECT') = 'T'))  
+))
+/* 
+ number character is used to separate AND condition from search attribute
+ dollar character is used to separate SQL sections
+ bind variables have to be 2 character long (e.g. :01)
+*/
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DocId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_ID"
+      Expression="DOC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocVersion"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_VERSION"
+      Expression="DOC_VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocNum"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_NUM"
+      Expression="DOC_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE"
+      Expression="DOC_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATING_UNIT"
+      Expression="OPERATING_UNIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_CODE"
+      Expression="TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_NUM"
+      Expression="ROW_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsSelected"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_SELECTED"
+      Expression="IS_SELECTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RowNum" />
+   </AttrArray>
+</ViewObject>

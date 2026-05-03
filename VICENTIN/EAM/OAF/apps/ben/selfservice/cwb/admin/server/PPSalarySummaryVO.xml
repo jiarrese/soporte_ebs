@@ -1,0 +1,649 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PPSalarySummaryVO.xml 120.6.12010000.1 2008/07/29 05:17:26 appldev ship $ -->
+
+<ViewObject
+   Name="PPSalarySummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.admin.server.PPSalarySummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+ pay_basis_id,
+ max(basis_name) basis_name,
+ BASE_SAL_FREQ,
+ pay_ann_factor,
+ business_group_id,
+ max(bg_name) bg_name,
+ max(eligible_count),
+ max(paid_count),
+ max(BASE_SALARY_CURRENCY) BASE_SALARY_CURRENCY,
+ max(base_salary),
+ max(elig_salary),
+ max(cwb_amount),
+ max(adjusted_amount),
+ max(prev_sal),
+ max(posted_inc),
+ max(posted_dec),
+ max(new_sal),
+ max(exchange_rate),
+ max(corp_base_salary),
+ max(corp_elig_salary),
+ max(corp_cwb_amount),
+ max(corp_adjusted_amount),
+ max(corp_prev_sal),
+ max(corp_posted_inc),
+ max(corp_posted_dec),
+ max(corp_new_sal),
+ max(round((paid_count/eligible_count)*100,2)) percentage_of_elig_paid,
+ max(group_oipl_id)
+ from(
+select 
+  dtl.pay_basis_id
+ ,bases.name basis_name
+ ,dtl.BASE_SAL_FREQ
+ ,dtl.pay_ann_factor
+ ,dtl.business_group_id
+ ,busGroup.name bg_name 
+ ,count(*) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   order by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id) eligible_count 
+ ,count(decode(amount,0,null,amount)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   order by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id) paid_count
+ /*,count(*) over
+  (partition by dtl.business_group_id) bg_count*/
+ ,dtl.BASE_SALARY_CURRENCY
+ /*,status_cd */
+ 
+ ,sum(dtl.base_salary) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+  ) base_salary 
+ ,sum(dtl.elig_salary) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) elig_salary
+ ,sum(dtl.amount) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) cwb_amount
+   
+ ,sum(dtl.adjusted_amount) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) adjusted_amount 
+ ,sum(dtl.prev_sal) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) prev_sal     
+ ,nvl(sum((dtl.AMOUNT_POSTED+abs(dtl.AMOUNT_POSTED))/2) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) posted_inc 
+ ,nvl(sum((dtl.AMOUNT_POSTED-abs(dtl.AMOUNT_POSTED))/2) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) posted_dec
+ ,sum(dtl.new_sal) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) new_sal   /*
+ ,nvl(sum(AMOUNT_POSTED) over   
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY  
+   ),0) posted_sum */
+ ,dtl.exchange_rate         
+ ,sum(round(dtl.base_salary/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+  ) corp_base_salary  
+ ,sum(round(dtl.elig_salary/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_elig_salary
+ ,sum(round(dtl.amount/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) corp_cwb_amount   
+ ,sum(round(dtl.adjusted_amount/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+   ) corp_adjusted_amount  
+ ,sum(round(dtl.prev_sal/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_prev_sal    
+ ,nvl(sum(round(((dtl.AMOUNT_POSTED+abs(dtl.AMOUNT_POSTED))/2)/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) corp_posted_inc
+ ,nvl(sum(round(((dtl.AMOUNT_POSTED-abs(dtl.AMOUNT_POSTED))/2)/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) corp_posted_dec
+ ,sum(round(dtl.new_sal/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_new_sal
+ ,100 percentage_of_elig_paid
+ ,group_oipl_id   
+from 
+ ben_cwb_rpt_detail dtl
+,per_pay_bases bases
+,hr_all_organization_units_tl busGroup
+,ben_per_in_ler pil
+where benefit_action_id = :1
+and dtl.pay_basis_id is not null
+and bases.pay_basis_id = dtl.pay_basis_id
+and dtl.eligibility = 'Y'
+and busGroup.organization_id  = dtl.business_group_id 
+and busGroup.language =  userenv('LANG')
+and pil.per_in_ler_id = dtl.group_per_in_ler_id
+and (:2 is null or dtl.country_code = :3)           
+and (:4 is null or dtl.business_group_id = :5)
+and (:6 is null or exists ( select null
+                                        from ben_cwb_rpt_detail r
+                                        where r.benefit_action_id = dtl.benefit_action_id
+                                        and r.pl_id = :7 
+                                        and r.person_id = dtl.person_id))
+and (:8 is null or exists ( select null
+                                        from ben_cwb_rpt_detail rp
+                                        where benefit_action_id = dtl.benefit_action_id
+                                        and rp.eligibility = :9 
+                                        and rp.person_id = dtl.person_id))
+and (:10 is null or pil.per_in_ler_stat_cd = :11)
+and (:12 is null or dtl.currency = :13)
+/*
+exists ( select null
+                                        from ben_cwb_rpt_detail rep
+                                        where rep.benefit_action_id = dtl.benefit_action_id
+                                        and rep.currency = :13  
+										and rep.pay_basis_id is null
+										and rep.fte_factor is not null
+                                        and rep.person_id = dtl.person_id))
+										*/
+and (:14 is null or exists ( select null
+                                        from ben_cwb_rpt_detail repr
+                                        where repr.benefit_action_id = dtl.benefit_action_id
+                                        and repr.BASE_SAL_FREQ = :15 
+                                        and repr.person_id = dtl.person_id))
+and (:16 is null or dtl.status_cd = :17)
+order by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY
+)
+group by pay_basis_id,business_group_id,pay_ann_factor,BASE_SAL_FREQ,BASE_SALARY_CURRENCY,group_oipl_id
+
+union
+
+select
+ null pay_basis_id,
+ 'No Pay Basis' basis_name,
+ BASE_SAL_FREQ,
+ pay_ann_factor,
+ business_group_id,
+ max(bg_name) bg_name,
+ max(eligible_count),
+ max(paid_count),
+ max(BASE_SALARY_CURRENCY) BASE_SALARY_CURRENCY,
+ max(base_salary),
+ max(elig_salary),
+ max(cwb_amount),
+ max(adjusted_amount),
+ max(prev_sal),
+ max(posted_inc),
+ max(posted_dec),
+ max(new_sal),
+ max(exchange_rate),
+ max(corp_base_salary),
+ max(corp_elig_salary),
+ max(corp_cwb_amount),
+ max(corp_adjusted_amount),
+ max(corp_prev_sal),
+ max(corp_posted_inc),
+ max(corp_posted_dec),
+ max(corp_new_sal),
+ max(round((paid_count/eligible_count)*100,2)) percentage_of_elig_paid,
+ max(group_oipl_id)
+ from(
+select 
+  dtl.BASE_SAL_FREQ
+ ,dtl.pay_ann_factor
+ ,dtl.business_group_id
+ ,busGroup.name bg_name 
+ ,count(*) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   order by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id) eligible_count 
+ ,count(decode(amount,0,null,amount)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   order by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id) paid_count
+ /*,count(*) over
+  (partition by dtl.business_group_id) bg_count*/
+ ,dtl.BASE_SALARY_CURRENCY
+ /*,status_cd */
+ 
+ ,sum(dtl.base_salary) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+  ) base_salary 
+ ,sum(dtl.elig_salary) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) elig_salary
+ ,sum(dtl.amount) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) cwb_amount
+   
+ ,sum(dtl.adjusted_amount) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) adjusted_amount 
+ ,sum(dtl.prev_sal) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) prev_sal     
+ ,nvl(sum((dtl.AMOUNT_POSTED+abs(dtl.AMOUNT_POSTED))/2) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) posted_inc 
+ ,nvl(sum((dtl.AMOUNT_POSTED-abs(dtl.AMOUNT_POSTED))/2) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) posted_dec
+ ,sum(dtl.new_sal) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) new_sal   /*
+ ,nvl(sum(AMOUNT_POSTED) over   
+  (partition by dtl.pay_basis_id,dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY  
+   ),0) posted_sum */
+ ,dtl.exchange_rate         
+ ,sum(round(dtl.base_salary/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+  ) corp_base_salary  
+ ,sum(round(dtl.elig_salary/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_elig_salary
+ ,sum(round(dtl.amount/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id 
+   ) corp_cwb_amount   
+ ,sum(round(dtl.adjusted_amount/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id
+   ) corp_adjusted_amount  
+ ,sum(round(dtl.prev_sal/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_prev_sal    
+ ,nvl(sum(round(((dtl.AMOUNT_POSTED+abs(dtl.AMOUNT_POSTED))/2)/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) corp_posted_inc
+ ,nvl(sum(round(((dtl.AMOUNT_POSTED-abs(dtl.AMOUNT_POSTED))/2)/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ),0) corp_posted_dec
+ ,sum(round(dtl.new_sal/dtl.exchange_rate,dtl.uom_precision)) over 
+  (partition by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY,group_oipl_id  
+   ) corp_new_sal
+ ,100 percentage_of_elig_paid
+ ,group_oipl_id  
+from 
+ ben_cwb_rpt_detail dtl
+,hr_all_organization_units_tl busGroup
+,ben_per_in_ler pil
+where benefit_action_id = :18
+and dtl.pay_basis_id is null
+and dtl.eligibility = 'Y'
+and busGroup.organization_id  = dtl.business_group_id 
+and busGroup.language =  userenv('LANG')
+and pil.per_in_ler_id = dtl.group_per_in_ler_id
+and dtl.fte_factor is not null
+and (:19 is null or dtl.country_code = :20)           
+and (:21 is null or dtl.business_group_id = :22)
+and (:23 is null or exists ( select null
+                                        from ben_cwb_rpt_detail r
+                                        where r.benefit_action_id = dtl.benefit_action_id
+                                        and r.pl_id = :24 
+                                        and r.person_id = dtl.person_id))
+and (:25 is null or exists ( select null
+                                        from ben_cwb_rpt_detail rp
+                                        where benefit_action_id = dtl.benefit_action_id
+                                        and rp.eligibility = :26 
+                                        and rp.person_id = dtl.person_id))
+and (:27 is null or pil.per_in_ler_stat_cd = :28)
+and (:29 is null or dtl.currency = :30)
+/*exists ( select null
+                                        from ben_cwb_rpt_detail rep
+                                        where rep.benefit_action_id = dtl.benefit_action_id
+                                        and rep.currency = :30 
+										and rep.pay_basis_id is null
+										and rep.fte_factor is not null
+                                        and rep.person_id = dtl.person_id))
+										*/
+and (:31 is null or exists ( select null
+                                        from ben_cwb_rpt_detail repr
+                                        where repr.benefit_action_id = dtl.benefit_action_id
+                                        and repr.BASE_SAL_FREQ = :32 
+                                        and repr.person_id = dtl.person_id))
+and (:33 is null or dtl.status_cd = :34)
+order by dtl.business_group_id,dtl.pay_ann_factor,dtl.BASE_SAL_FREQ,dtl.BASE_SALARY_CURRENCY
+)
+group by business_group_id,pay_ann_factor,BASE_SAL_FREQ,BASE_SALARY_CURRENCY,group_oipl_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PayBasisId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAY_BASIS_ID"
+      ColumnType="NUMBER"
+      Expression="PAY_BASIS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasisName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="BASIS_NAME"
+      ColumnType="VARCHAR2"
+      Expression="BASIS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BaseSalFreq"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="BASE_SAL_FREQ"
+      ColumnType="VARCHAR2"
+      Expression="BASE_SAL_FREQ"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayAnnFactor"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAY_ANN_FACTOR"
+      ColumnType="NUMBER"
+      Expression="PAY_ANN_FACTOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BUSINESS_GROUP_ID"
+      ColumnType="NUMBER"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="BG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="BG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligibleCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIGIBLE_COUNT"
+      ColumnType="NUMBER"
+      Expression="ELIGIBLE_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaidCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAID_COUNT"
+      ColumnType="NUMBER"
+      Expression="PAID_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BaseSalaryCurrency"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="BASE_SALARY_CURRENCY"
+      ColumnType="VARCHAR2"
+      Expression="BASE_SALARY_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BaseSalary"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BASE_SALARY"
+      ColumnType="NUMBER"
+      Expression="BASE_SALARY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSalary"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ELIG_SALARY"
+      ColumnType="NUMBER"
+      Expression="ELIG_SALARY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CwbAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CWB_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="CWB_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ADJUSTED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="ADJUSTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrevSal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PREV_SAL"
+      ColumnType="NUMBER"
+      Expression="PREV_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PostedInc"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POSTED_INC"
+      ColumnType="NUMBER"
+      Expression="POSTED_INC"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PostedDec"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POSTED_DEC"
+      ColumnType="NUMBER"
+      Expression="POSTED_DEC"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NEW_SAL"
+      ColumnType="NUMBER"
+      Expression="NEW_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXCHANGE_RATE"
+      ColumnType="NUMBER"
+      Expression="EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpBaseSalary"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_BASE_SALARY"
+      ColumnType="NUMBER"
+      Expression="CORP_BASE_SALARY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpEligSalary"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_ELIG_SALARY"
+      ColumnType="NUMBER"
+      Expression="CORP_ELIG_SALARY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpCwbAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_CWB_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="CORP_CWB_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpAdjustedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_ADJUSTED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="CORP_ADJUSTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpPrevSal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_PREV_SAL"
+      ColumnType="NUMBER"
+      Expression="CORP_PREV_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpPostedInc"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_POSTED_INC"
+      ColumnType="NUMBER"
+      Expression="CORP_POSTED_INC"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpPostedDec"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_POSTED_DEC"
+      ColumnType="NUMBER"
+      Expression="CORP_POSTED_DEC"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CorpNewSal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CORP_NEW_SAL"
+      ColumnType="NUMBER"
+      Expression="CORP_NEW_SAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PercentageOfEligPaid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERCENTAGE_OF_ELIG_PAID"
+      ColumnType="NUMBER"
+      Expression="PERCENTAGE_OF_ELIG_PAID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupOiplId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GROUP_OIPL_ID"
+      ColumnType="NUMBER"
+      Expression="GROUP_OIPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

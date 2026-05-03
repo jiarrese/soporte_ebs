@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LearnerClassForumsVO.xml 120.4 2006/03/28 01:54 aabalakr noship $ -->
+
+<ViewObject
+   Name="LearnerClassForumsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+F.forum_id,
+FL.name,
+FL.description,
+F.start_date_active,
+F.end_date_active,
+OBJ.object_id,
+decode(F.allow_html_flag,'Y','RenderHTML','RenderText') Render_Message,
+dateQuery.last_post_date,
+nvl(cntQuery.message_count, 0) reply_count,
+nvl(threads.thread_count, 0) thread_count,
+ota_utility.get_lookup_meaning('YES_NO', F.auto_notification_flag, 800) Notification_Flag
+from OTA_FORUMS_B F,
+OTA_FORUMS_TL FL,
+OTA_FRM_OBJ_INCLUSIONS OBJ,
+OTA_EVENTS e,
+(
+select max(message.creation_date) last_post_date,
+message.forum_id
+from ota_forum_messages message,
+ota_forum_threads thread
+where message.forum_thread_id = thread.forum_thread_id
+group by message.forum_id
+)dateQuery,
+(
+select count(message_id) message_count, forum_id
+from
+(
+select message.forum_message_id message_id, 
+       message.forum_id forum_id
+from ota_forum_messages message,
+ota_forum_threads thread
+where message.forum_thread_id = thread.forum_thread_id
+and thread.private_thread_flag = 'N'
+UNION
+select message.forum_message_id message_id,
+      message.forum_id
+from ota_forum_messages message,
+ota_forum_threads thread,
+ota_pvt_frm_thread_users pvtusers
+where message.forum_thread_id = thread.forum_thread_id
+and thread.private_thread_flag = 'Y'
+and message.forum_thread_id = pvtusers.forum_thread_id
+and (pvtusers.person_id = :1 or pvtusers.contact_id = :2)
+and (message.message_scope = 'T'  
+  or (message.message_scope = 'U' and 
+       (message.person_id = :3 or message.target_person_id = :4)
+      or(message.contact_id = :5 or message.target_contact_id = :6)
+     )
+    )
+) group by forum_id
+)cntQuery,
+(select count(thread_id) thread_count, forum_id
+ from
+ (select fth.forum_thread_id thread_id, fth.forum_id
+   from ota_forum_threads fth
+  where fth.private_thread_flag = 'N'
+ UNION
+ select fth.forum_thread_id thread_id, fth.forum_id
+ from ota_forum_threads fth,
+      ota_pvt_frm_thread_users users
+ where fth.forum_thread_id = users.forum_thread_id
+ and (users.person_id = :7 or users.contact_id = :8)
+ )group by forum_id
+) threads
+where F.forum_id = FL.forum_id
+and FL.language = USERENV('LANG')
+and OBJ.forum_id = F.forum_id
+and OBJ.object_id = E.event_id
+and OBJ.object_type = 'E'
+and E.event_id = :9
+and trunc(sysdate) between 
+NVL(F.start_date_active, trunc(sysdate)) AND NVL(F.end_date_active, trunc(sysdate))
+and dateQuery.forum_id(+) = F.forum_id
+and cntQuery.forum_id(+) = F.forum_id
+and threads.forum_id(+) = F.forum_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ForumId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORUM_ID"
+      ColumnType="VARCHAR2"
+      Expression="FORUM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDateActive"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE_ACTIVE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE_ACTIVE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateActive"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE_ACTIVE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE_ACTIVE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderMessage"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="RENDER_MESSAGE"
+      ColumnType="VARCHAR2"
+      Expression="RENDER_MESSAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastPostDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_POST_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_POST_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReplyCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REPLY_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="REPLY_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ThreadCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="THREAD_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="THREAD_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NotificationFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="NOTIFICATION_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="NOTIFICATION_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

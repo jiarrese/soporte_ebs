@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding='ISO-8859-1'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!--$Header: ResOvercomDailyVO.xml 120.2 2005/06/12 04:02:24 appldev  $-->
+<ViewObject
+   Name="ResOvercomDailyVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.util.server.PAViewRowImpl"
+   ComponentClass="oracle.apps.pa.util.server.PAViewObjectImpl"
+   FetchMode="FETCH_AS_NEEDED" >
+   <SQLQuery><![CDATA[
+select distinct asgn.assignment_id,
+asgn.assignment_name,
+asgn.assignment_type,
+asgn.resource_id,
+asgn.project_id project_id,
+proj.name project_name,
+PA_PROJECTS_MAINT_UTILS.get_project_manager(asgn.project_id) conflict_proj_mgr_person_id,
+PA_PROJECTS_MAINT_UTILS.get_project_manager_name(asgn.project_id) conflict_proj_mgr_name,
+asgn.staffing_priority_code conflict_staff_priority_code,
+lup.meaning conflict_staff_priority,
+fi_overcom.overcom_count num_days_of_conflict,
+fi_overcom.min_item_date conflict_start_date,
+fi_overcom.max_item_date conflict_end_date
+from pa_assignment_conflict_hist hist,
+pa_project_assignments asgn,
+pa_projects_all proj,
+pa_lookups lup,
+(select /*+ index(fi,pa_forecast_items_n1) */ distinct count(*) overcom_count,
+ min(fi.item_date) min_item_date,
+ max(fi.item_date) max_item_date,
+ fi.assignment_id
+ from pa_forecast_items fi, pa_assignment_conflict_hist hist1,
+(select resource_id,
+ sum(item_quantity) assigned_quantity,
+ item_date,
+ delete_flag
+ from
+ (select fi1.resource_id,
+  fi1.item_quantity,
+  fi1.item_date,
+  fi1.delete_flag
+  from pa_forecast_items fi1, pa_project_assignments asgn, pa_schedules sch, pa_project_statuses a, pa_project_statuses b
+  where (fi1.assignment_id = (:1)
+      or fi1.assignment_id in
+      (select conflict_assignment_id
+       from pa_assignment_conflict_hist
+       where assignment_id = (:2)
+       and conflict_group_id = (:3)
+       and self_conflict_flag = 'N'
+       and intra_txn_conflict_flag = 'Y'))
+  and fi1.assignment_id = asgn.assignment_id
+  and asgn.assignment_id = sch.assignment_id
+  and asgn.apprvl_status_code NOT IN ('ASGMT_APPRVL_APPROVED', 'ASGMT_APPRVL_REJECTED')
+  and fi1.item_date between sch.start_date and sch.end_date
+  and sch.status_code = a.project_status_code
+  and a.wf_success_status_code = b.project_status_code
+  and b.project_system_status_code = 'STAFFED_ASGMT_CONF'
+  and fi1.forecast_item_type = 'A'
+  UNION ALL
+  select fi2.resource_id,
+  item_quantity,
+  fi2.item_date,
+  fi2.delete_flag
+  from pa_forecast_items fi2, pa_project_assignments asgn, pa_assignment_conflict_hist hist
+  where fi2.assignment_id = asgn.assignment_id
+  and fi2.assignment_id = hist.conflict_assignment_id
+  and hist.assignment_id = (:4)
+  and hist.conflict_group_id = (:5)
+  and hist.self_conflict_flag = 'N'
+  and fi2.asgmt_sys_status_code = 'STAFFED_ASGMT_CONF'
+  and ((asgn.apprvl_status_code in ('ASGMT_APPRVL_APPROVED', 'ASGMT_APPRVL_REJECTED') and hist.intra_txn_conflict_flag = 'Y')
+        or hist.intra_txn_conflict_flag = 'N')
+  and fi2.forecast_item_type = 'A'
+  UNION ALL
+  select fi2.resource_id,
+  item_quantity,
+  fi2.item_date,
+  fi2.delete_flag
+  from pa_forecast_items fi2, pa_project_assignments asgn
+  where fi2.assignment_id = (:6)
+  and fi2.assignment_id = asgn.assignment_id
+  and fi2.asgmt_sys_status_code = 'STAFFED_ASGMT_CONF'
+  and asgn.apprvl_status_code in ('ASGMT_APPRVL_APPROVED', 'ASGMT_APPRVL_REJECTED')
+  and fi2.forecast_item_type = 'A'
+  )
+  group by resource_id, item_date, delete_flag
+)FI_ASSIGNED,
+(select resource_id,
+      capacity_quantity,
+      item_date,
+      delete_flag
+      from pa_forecast_items
+      where forecast_item_type = 'U') FI_CAPACITY
+where hist1.assignment_id = (:7)
+and hist1.conflict_group_id = (:8)
+and hist1.conflict_assignment_id = fi.assignment_id
+and fi.resource_id = (:9)
+and fi.resource_id = fi_assigned.resource_id
+and fi_assigned.resource_id = fi_capacity.resource_id
+and fi.delete_flag = 'N'
+and fi.delete_flag = fi_assigned.delete_flag
+and fi_assigned.delete_flag = fi_capacity.delete_flag
+and fi.item_date BETWEEN (:10) AND (:11)
+and fi.item_date = fi_assigned.item_date
+and fi_assigned.item_date = fi_capacity.item_date
+and ((fi_assigned.assigned_quantity-fi_capacity.capacity_quantity*((:12)+100)/100 >= 0 and (:13) > 0)
+   or(fi_assigned.assigned_quantity-fi_capacity.capacity_quantity > 0 and (:14) = 0))
+group by fi.assignment_id
+) FI_OVERCOM
+where hist.assignment_id = (:15)
+and hist.conflict_group_id = (:16)
+and hist.conflict_assignment_id = asgn.assignment_id
+and hist.self_conflict_flag = 'N'
+and asgn.assignment_id = fi_overcom.assignment_id(+)
+and asgn.project_id = proj.project_id
+and lup.lookup_type(+) = 'STAFFING_PRIORITY_CODE'
+and lup.lookup_code(+) = asgn.staffing_priority_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_codeGenFlag" Value="4" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.pa.util.server.PAViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.pa.util.server.PAViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="ASSIGNMENT_ID"
+      SQLType="NUMERIC"
+      AliasName="ASSIGNMENT_ID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="ASSIGNMENT_NAME"
+      SQLType="VARCHAR"
+      Precision="80"
+      AliasName="ASSIGNMENT_NAME" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="ASSIGNMENT_TYPE"
+      SQLType="VARCHAR"
+      Precision="30"
+      AliasName="ASSIGNMENT_TYPE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC"
+      AliasName="RESOURCE_ID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="PROJECT_ID"
+      SQLType="NUMERIC"
+      AliasName="PROJECT_ID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="PROJECT_NAME"
+      SQLType="VARCHAR"
+      Precision="30"
+      AliasName="PROJECT_NAME" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictProjMgrPersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="CONFLICT_PROJ_MGR_PERSON_ID"
+      SQLType="NUMERIC"
+      AliasName="CONFLICT_PROJ_MGR_PERSON_ID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictProjMgrName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="CONFLICT_PROJ_MGR_NAME"
+      SQLType="VARCHAR"
+      Precision="4000"
+      AliasName="CONFLICT_PROJ_MGR_NAME" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictStaffPriorityCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="CONFLICT_STAFF_PRIORITY_CODE"
+      SQLType="VARCHAR"
+      Precision="30"
+      AliasName="CONFLICT_STAFF_PRIORITY_CODE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictStaffPriority"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      Expression="CONFLICT_STAFF_PRIORITY"
+      SQLType="VARCHAR"
+      Precision="80"
+      AliasName="CONFLICT_STAFF_PRIORITY" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumDaysOfConflict"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="NUM_DAYS_OF_CONFLICT"
+      SQLType="NUMERIC"
+      AliasName="NUM_DAYS_OF_CONFLICT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      Expression="CONFLICT_START_DATE"
+      SQLType="TIMESTAMP"
+      AliasName="CONFLICT_START_DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConflictEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      Expression="CONFLICT_END_DATE"
+      SQLType="TIMESTAMP"
+      AliasName="CONFLICT_END_DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>
+ 

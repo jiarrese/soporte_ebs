@@ -1,0 +1,569 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AdSubmittedApplicationsVO.xml 120.8 2005/11/02 19:31:32 anwest noship $ -->
+
+<ViewObject
+   Name="AdSubmittedApplicationsVO"
+   OrderBy="adm_cal_start_date, response_due_date"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.igs.admissions.components.server.AdSubmittedApplicationsVORowImpl"
+   ComponentClass="oracle.apps.igs.admissions.components.server.AdSubmittedApplicationsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT iaaa.application_id application_id, ipva.title program,
+       icia1.description term, iaos.description decision,
+       iaors.description offer_response, iacc.description SOURCE,
+       iapaia.offer_response_dt response_due_date,
+       UPPER
+          (igs_ad_gen_002.admp_get_fee_status (iaaa.person_id,
+                                               iaaa.admission_appl_number
+                                              )
+          ) fee_status,
+       (SELECT 'X'
+          FROM igs_ad_prcs_cat_step_all iapcsa1
+         WHERE iapcsa1.admission_cat =
+                                 iaaa.admission_cat
+           AND iapcsa1.s_admission_process_type =
+                                                 iaaa.s_admission_process_type
+           AND iapcsa1.s_admission_step_type = 'RESPOND'
+           AND iapcsa1.step_group_type = 'RESPONSE') respond_a_p_c_step_exists,
+       (SELECT 'X'
+          FROM igs_ad_prcs_cat_step_all iapcsa2
+         WHERE iapcsa2.admission_cat =
+                                iaaa.admission_cat
+           AND iapcsa2.s_admission_process_type =
+                                                 iaaa.s_admission_process_type
+           AND iapcsa2.s_admission_step_type = 'WITHDRAW'
+           AND iapcsa2.step_group_type = 'OUTCOME')
+                                                   withdraw_a_p_c_step_exists,
+       igs_ad_gen_002.res_pending_fee_status
+                                      (iaaa.application_id)
+                                                           pending_fee_status,
+       DECODE
+          (igs_ad_gen_002.Is_EntQualCode_Allowed (iapaia.person_id,
+                                                  iapaia.admission_appl_number,
+                                                  iapaia.nominated_course_cd,
+                                                  iapaia.sequence_number
+                                                 ),
+           'Y', 'UPDATEQUALCODE',
+           NULL
+          ) ent_qual_cd_allowed,
+       DECODE
+          (igs_ad_gen_002.is_app_inst_complete (iapaia.person_id,
+                                                iapaia.admission_appl_number,
+                                                iapaia.nominated_course_cd,
+                                                iapaia.sequence_number
+                                               ),
+           'N', 'INCOMPLETE',
+           NULL
+          ) appl_inst_complete,
+       DECODE
+                 (igs_ad_gen_002.is_inst_recon_allowed (iapaia.person_id,
+                                                        iapaia.admission_appl_number,
+                                                        iapaia.nominated_course_cd,
+                                                        iapaia.sequence_number
+                                                       ),
+                  'Y', 'RECONSIDER',
+                  NULL
+          ) reconsider_allowed,
+       (SELECT description
+          FROM igs_ad_ou_stat
+         WHERE s_adm_outcome_status = 'PENDING'
+           AND system_default_ind = 'Y'
+           AND closed_ind = 'N') default_pending_desc,
+       igs_ca_compute_da_val_pkg.cal_da_elt_val
+                     ('OFFER_REL',
+                      iaaa.adm_cal_type,
+                      iaaa.adm_ci_sequence_number,
+                      ipva.responsible_org_unit_cd,
+                      ipva.course_type,
+                      iapaia.nominated_course_cd || '/' || iapaia.crv_version_number,
+                      iaaa.application_type
+                     ) controlled_release_date_offer,
+       igs_ca_compute_da_val_pkg.cal_da_elt_val
+                     ('OTHER_REL',
+                      iaaa.adm_cal_type,
+                      iaaa.adm_ci_sequence_number,
+                      ipva.responsible_org_unit_cd,
+                      ipva.course_type,
+                      iapaia.nominated_course_cd || '/' || iapaia.crv_version_number,
+                      iaaa.application_type
+                     ) controlled_release_date_other,
+       iapaia.ROWID iapaia_row_id, icia1.start_dt adm_cal_start_date,
+       icia2.start_dt acad_cal_start_date, icia2.end_dt acad_cal_end_date,
+       iaos.s_adm_outcome_status, iaors.s_adm_offer_resp_status,
+       iaaa.s_admission_process_type, iaaa.admission_cat,
+       iapaia.admission_appl_number, iapaia.nominated_course_cd,
+       iapaia.sequence_number, iapaia.def_term_adm_appl_num,
+       iapaia.def_appl_sequence_num
+  FROM igs_ad_appl_all iaaa,
+       igs_ad_ps_appl_inst_all iapaia,
+       igs_ca_inst_all icia1,
+       igs_ca_inst_all icia2,
+       igs_ps_ver_all ipva,
+       igs_ad_ou_stat iaos,
+       igs_ad_ofr_resp_stat iaors,
+       igs_ad_code_classes iacc
+ WHERE iaaa.person_id = :1
+   AND iaaa.person_id = iapaia.person_id
+   AND iaaa.admission_appl_number = iapaia.admission_appl_number
+   AND iaaa.adm_cal_type = iapaia.adm_cal_type
+   AND iaaa.adm_ci_sequence_number = iapaia.adm_ci_sequence_number
+   AND iaaa.adm_cal_type = icia1.cal_type
+   AND iaaa.adm_ci_sequence_number = icia1.sequence_number
+   AND iaaa.acad_cal_type = icia2.cal_type
+   AND iaaa.acad_ci_sequence_number = icia2.sequence_number
+   AND iapaia.nominated_course_cd = ipva.course_cd
+   AND iapaia.crv_version_number = ipva.version_number
+   AND iapaia.adm_outcome_status = iaos.adm_outcome_status
+   AND iapaia.adm_offer_resp_status = iaors.adm_offer_resp_status
+   AND iapaia.app_source_id = iacc.code_id(+)
+   AND iapaia.appl_inst_status IS NULL
+   AND iacc.CLASS(+) = 'SYS_APPL_SOURCE'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="APPLICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Program"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="90"
+      Type="java.lang.String"
+      AliasName="PROGRAM"
+      ColumnType="VARCHAR2"
+      Expression="PROGRAM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Term"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TERM"
+      ColumnType="VARCHAR2"
+      Expression="TERM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Decision"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="DECISION"
+      ColumnType="VARCHAR2"
+      Expression="DECISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferResponse"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="OFFER_RESPONSE"
+      ColumnType="VARCHAR2"
+      Expression="OFFER_RESPONSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Source"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SOURCE"
+      ColumnType="VARCHAR2"
+      Expression="SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResponseDueDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="RESPONSE_DUE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="RESPONSE_DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FeeStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="FEE_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="FEE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RespondAPCStepExists"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="RESPOND_A_P_C_STEP_EXISTS"
+      ColumnType="VARCHAR2"
+      Expression="RESPOND_A_P_C_STEP_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WithdrawAPCStepExists"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="WITHDRAW_A_P_C_STEP_EXISTS"
+      ColumnType="VARCHAR2"
+      Expression="WITHDRAW_A_P_C_STEP_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingFeeStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PENDING_FEE_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="PENDING_FEE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntQualCdAllowed"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="ENT_QUAL_CD_ALLOWED"
+      ColumnType="VARCHAR2"
+      Expression="ENT_QUAL_CD_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplInstComplete"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="APPL_INST_COMPLETE"
+      ColumnType="VARCHAR2"
+      Expression="APPL_INST_COMPLETE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReconsiderAllowed"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="RECONSIDER_ALLOWED"
+      ColumnType="VARCHAR2"
+      Expression="RECONSIDER_ALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultPendingDesc"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="DEFAULT_PENDING_DESC"
+      ColumnType="VARCHAR2"
+      Expression="DEFAULT_PENDING_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlledReleaseDateOffer"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CONTROLLED_RELEASE_DATE_OFFER"
+      ColumnType="VARCHAR2"
+      Expression="CONTROLLED_RELEASE_DATE_OFFER"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlledReleaseDateOther"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="CONTROLLED_RELEASE_DATE_OTHER"
+      ColumnType="VARCHAR2"
+      Expression="CONTROLLED_RELEASE_DATE_OTHER"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IapaiaRowId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.RowID"
+      AliasName="IAPAIA_ROW_ID"
+      ColumnType="ROWID"
+      Expression="IAPAIA_ROW_ID"
+      SQLType="ROWID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdmCalStartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ADM_CAL_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ADM_CAL_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcadCalStartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ACAD_CAL_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ACAD_CAL_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcadCalEndDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ACAD_CAL_END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ACAD_CAL_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SAdmOutcomeStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="S_ADM_OUTCOME_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="S_ADM_OUTCOME_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SAdmOfferRespStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="S_ADM_OFFER_RESP_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="S_ADM_OFFER_RESP_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SAdmissionProcessType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="S_ADMISSION_PROCESS_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="S_ADMISSION_PROCESS_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdmissionCat"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="ADMISSION_CAT"
+      ColumnType="VARCHAR2"
+      Expression="ADMISSION_CAT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdmissionApplNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="2"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ADMISSION_APPL_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ADMISSION_APPL_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NominatedCourseCd"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="6"
+      Type="java.lang.String"
+      AliasName="NOMINATED_COURSE_CD"
+      ColumnType="VARCHAR2"
+      Expression="NOMINATED_COURSE_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SequenceNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="6"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SEQUENCE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefTermAdmApplNum"
+      IsPersistent="false"
+      Precision="2"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DEF_TERM_ADM_APPL_NUM"
+      ColumnType="VARCHAR2"
+      Expression="DEF_TERM_ADM_APPL_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefApplSequenceNum"
+      IsPersistent="false"
+      Precision="6"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DEF_APPL_SEQUENCE_NUM"
+      ColumnType="VARCHAR2"
+      Expression="DEF_APPL_SEQUENCE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplActionSW"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedFeeStatus"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationStatus"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedResponseDueDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="DATE" >
+   </ViewAttribute>
+</ViewObject>

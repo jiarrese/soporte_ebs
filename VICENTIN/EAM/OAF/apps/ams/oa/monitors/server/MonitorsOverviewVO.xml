@@ -1,0 +1,570 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MonitorsOverviewVO.xml 120.11 2006/07/20 12:34:42 srivikri noship $ -->
+
+<ViewObject
+   Name="MonitorsOverviewVO"
+   OrderBy="LAST_UPDATE_DATE DESC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ams.oa.monitors.server.MonitorsOverviewVORowImpl"
+   ComponentClass="oracle.apps.ams.oa.monitors.server.MonitorsOverviewVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+  initiative.name as initiative_name,
+  res_tl.RESOURCE_NAME as coordinator_name,
+  res.SOURCE_EMAIL as coordinator_email,
+  initiative.monitor_name as monitor_name,
+  initiative.monitor_status as monitor_status,
+  decode(trig_chks.chk1_source_code_metric_type,  'FORECAST',  func_forecasted_value,  func_actual_value)as current_value,
+  decode(initiative.repeat_frequency_type ,  'NONE',  '',  fnd_message.get_string('AMS',  'AMS_TRIG_REPEAT_STR')|| ' ' || initiative.repeat_every_x_frequency || '  ' ||  lookup1.meaning )as monitor_frequencey,
+  trig_res.trigger_finish_time as last_run_date_time,
+  trig_res.chk1_checked_value as last_checked_value,
+  lookup.meaning  as comparison,
+  trig_res.chk2_checked_value as trigger_value,
+  trig_res.trigger_finish_time as last_triggered,
+  initiative.monitor_id as monitor_id,
+  initiative.trigger_created_for_id as trigger_created_for_id,
+  initiative.arc_trigger_created_for as arc_trigger_created_for,
+  initiative.delete_flag as delete_flag,
+  trig_chks.trigger_check_id,
+  initiative.trig_from_date as trig_from_date,
+  initiative.trig_to_date as trig_to_date,
+  initiative.created_by as created_by,
+  initiative.last_update_date as last_update_date,
+  initiative.custom_setup_id as custom_setup_id,
+  initiative.type_code as type_code,
+  initiative.trigger_ovn as trigger_ovn,
+  trig_chks.object_version_number as trig_chk_ovn,
+  initiative.timezone_code,
+  initiative.status_code as status_code,
+  lookup2.meaning as condition_type,
+  metr.metrics_name as metric_name
+from  
+  ams_trigger_checks trig_chks,
+  ams_trigger_results trig_res,
+  fnd_lookup_values lookup,
+  fnd_lookup_values lookup1,
+  ams_act_metrics_all met, 
+  (select  decode(rollup_type,'RCAM','RCAM','CAMP') object_type, b.campaign_id object_id, tl.campaign_name name,
+           b.media_type_code type_code , b.owner_user_id coordinator_id, tl.description description,  b.custom_setup_id,
+           trig_tl.trigger_name as monitor_name,  trig_b.triggered_status as monitor_status,
+           trig_b.repeat_frequency_type,  trig_b.trigger_id as monitor_id,
+           trig_b.trigger_created_for_id as trigger_created_for_id,
+           trig_b.arc_trigger_created_for as arc_trigger_created_for,
+           decode(trig_b.process_id, null, 'Y', 'N') as delete_flag,
+           trig_b.start_date_time trig_from_date,
+           trig_b.repeat_stop_date_time trig_to_date,
+           trig_b.created_by created_by,
+           trig_b.last_update_date last_update_date,
+           trig_b.object_version_number as trigger_ovn,
+           trig_b.repeat_every_x_frequency,
+           tz.timezone_code,
+           decode(trig_b.process_id, null, 'INACTIVE', 'ACTIVE') as status_code, trig_b.triggering_type as triggering_type
+    from  AMS_CAMPAIGNS_ALL_TL Tl, AMS_CAMPAIGNS_ALL_B B,     
+    ams_triggers trig_b, ams_triggers_tl trig_tl, fnd_timezones_b tz
+    where
+          trig_b.usage = :1 --'MONITOR'
+          and b.campaign_id = trig_b.trigger_created_for_id
+          and decode(rollup_type,'RCAM','RCAM','CAMP') = trig_b.arc_trigger_created_for
+          and tz.upgrade_tz_id = trig_b.timezone_id
+          and B.CAMPAIGN_ID = Tl.CAMPAIGN_ID and Tl.LANGUAGE = userenv('LANG')
+          and trig_b.trigger_id = trig_tl.trigger_id AND trig_tl.language = USERENV('LANG')
+    union all
+    select  'CSCH' object_type, chls.schedule_id object_id, tl.schedule_name, chls.activity_type_code,
+            chls.owner_user_id coordinator_id,tl.description description, chls.custom_setup_id,
+             trig_tl.trigger_name as monitor_name,  trig_b.triggered_status as monitor_status,
+             trig_b.repeat_frequency_type ,
+             trig_b.trigger_id as monitor_id,  trig_b.trigger_created_for_id as trigger_created_for_id,
+             trig_b.arc_trigger_created_for as arc_trigger_created_for,
+             decode(trig_b.process_id, null, 'Y', 'N') as delete_flag,           
+             trig_b.start_date_time trig_from_date,  trig_b.repeat_stop_date_time trig_to_date,
+             trig_b.created_by created_by,  trig_b.last_update_date last_update_date,
+             trig_b.object_version_number as trigger_ovn,    trig_b.repeat_every_x_frequency, tz.timezone_code,
+           decode(trig_b.process_id, null, 'INACTIVE', 'ACTIVE') as status_code, trig_b.triggering_type as triggering_type
+    from  ams_campaign_schedules_b chls, ams_campaign_schedules_tl tl  ,
+    ams_triggers trig_b, ams_triggers_tl trig_tl, fnd_timezones_b tz
+    where
+        trig_b.usage = :2 --'MONITOR'
+        and chls.schedule_id = trig_b.trigger_created_for_id
+        and 'CSCH' = trig_b.arc_trigger_created_for 
+        and tz.upgrade_tz_id = trig_b.timezone_id
+        and trig_b.trigger_id = trig_tl.trigger_id AND trig_tl.language = USERENV('LANG')
+        and chls.schedule_iD = tl.schedule_id AND tl.LANGUAGE = userenv('LANG')  
+    union all
+    select  'EVEH' object_type, eveh.event_header_id object_id, tl.event_header_name, eveh.event_type_code type_code,
+             eveh.owner_user_id coordinator_id, tl.description description,eveh.setup_type_id,
+             trig_tl.trigger_name as monitor_name,  trig.triggered_status as monitor_status,
+             trig.repeat_frequency_type ,
+             trig.trigger_id as monitor_id,  trig.trigger_created_for_id as trigger_created_for_id,
+             trig.arc_trigger_created_for as arc_trigger_created_for,
+             decode(trig.process_id, null, 'Y', 'N') as delete_flag,
+             trig.start_date_time trig_from_date,  trig.repeat_stop_date_time trig_to_date,
+             trig.created_by created_by,  trig.last_update_date last_update_date,
+             trig.object_version_number as trigger_ovn,    trig.repeat_every_x_frequency, tz.timezone_code,
+           decode(trig.process_id, null, 'INACTIVE', 'ACTIVE') as status_code, trig.triggering_type as triggering_type
+    from AMS_EVENT_HEADERS_ALL_B eveh, AMS_EVENT_HEADERS_ALL_TL tl , ams_triggers trig, ams_triggers_tl trig_tl, fnd_timezones_b tz
+    where
+        trig.usage = :3 --'MONITOR'
+        and eveh.event_header_id = trig.trigger_created_for_id 
+        and 'EVEH' = trig.arc_trigger_created_for
+        and tz.upgrade_tz_id = trig.timezone_id
+        and trig.trigger_id = trig_tl.trigger_id AND trig_tl.language = USERENV('LANG')
+        and eveh.EVENT_HEADER_ID=TL.EVENT_HEADER_ID AND TL.LANGUAGE = userenv('LANG')  
+    union all
+    select eve.event_object_type object_type, eve.event_offer_id object_id, tl.event_offer_name, eve.event_type_code type_code,
+         eve.owner_user_id coordinator_id,tl.description description,  eve.setup_type_id,
+             trig_tl.trigger_name as monitor_name,  trig.triggered_status as monitor_status,
+             trig.repeat_frequency_type ,
+             trig.trigger_id as monitor_id,  trig.trigger_created_for_id as trigger_created_for_id,
+             trig.arc_trigger_created_for as arc_trigger_created_for,
+             decode(trig.process_id, null, 'Y', 'N') as delete_flag,
+             trig.start_date_time trig_from_date,  trig.repeat_stop_date_time trig_to_date,
+             trig.created_by created_by,  trig.last_update_date last_update_date,
+             trig.object_version_number as trigger_ovn,    trig.repeat_every_x_frequency, tz.timezone_code,
+           decode(trig.process_id, null, 'INACTIVE', 'ACTIVE') as status_code, trig.triggering_type as triggering_type
+    from  AMS_EVENT_OFFERS_ALL_B eve, AMS_EVENT_OFFERS_ALL_TL Tl , ams_triggers trig, ams_triggers_tl trig_tl, fnd_timezones_b tz
+    where
+        trig.usage = :4 --'MONITOR'
+        and  eve.event_offer_id = trig.trigger_created_for_id
+        and  event_object_type = trig.arc_trigger_created_for
+        and tz.upgrade_tz_id = trig.timezone_id
+        and trig.trigger_id = trig_tl.trigger_id AND trig_tl.language = USERENV('LANG')
+        and eve.EVENT_OFFER_ID=Tl.EVENT_OFFER_ID and Tl.LANGUAGE = userenv('LANG')
+ ) initiative,
+  jtf_rs_resource_extns res, jtf_rs_resource_extns_tl res_tl ,
+  ams_metrics_all_tl metr,
+  fnd_lookup_values lookup2
+where
+  initiative.monitor_id = trig_chks.trigger_id
+  and lookup.lookup_type = :5 --'AMS_TRIG_OPERATORS'
+  and lookup.lookup_code = trig_chks.chk1_to_chk2_operator_type
+  and lookup1.lookup_type = :6 --'AMS_TRIGGER_FREQUENCY_TYPE'
+  and lookup1.lookup_code =  initiative.repeat_frequency_type
+  and met.activity_metric_id = trig_chks.chk1_source_code_metric_id
+  and res.resource_id = initiative.coordinator_id
+  and initiative.monitor_id = trig_res.trigger_result_for_id(+)
+  and trig_res.arc_trigger_result_for(+) = :7 --'TRIG'
+  and trig_res.process_success_flag(+) = :8 --'Y'
+  and met.metric_id = metr.metric_id
+  and metr.language = userenv('LANG')
+  and lookup2.lookup_type = 'AMS_MONITOR_COMPARISON'
+  and lookup2.lookup_code = initiative.triggering_type
+  and (trig_res.trigger_finish_time = (
+      select max(trigger_finish_time)
+      from ams_trigger_results 
+      where trigger_result_for_id = initiative.monitor_id and
+      process_success_flag =:9 --'Y'
+  ) or not exists(select 1 from ams_trigger_results
+   where trigger_result_for_id = initiative.monitor_id))
+  and  (res.resource_id > 0 AND res.resource_id = res_TL.resource_id AND res_TL.language = USERENV('LANG')
+      AND (res.category = 'EMPLOYEE' OR res.category = 'PARTNER' OR res.category = 'PARTY'))
+  and (lookup.language = USERENV('LANG') AND lookup.view_application_id = 530 AND lookup.security_group_id = 0)
+  and (lookup1.language = USERENV('LANG') AND lookup1.view_application_id = 530 AND lookup1.security_group_id = 0)
+  and (lookup2.language = USERENV('LANG') AND lookup2.view_application_id = 530 AND lookup2.security_group_id = 0)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InitiativeName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="INITIATIVE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="INITIATIVE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoordinatorName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="COORDINATOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="COORDINATOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoordinatorEmail"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="COORDINATOR_EMAIL"
+      ColumnType="VARCHAR2"
+      Expression="COORDINATOR_EMAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MonitorName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="120"
+      Type="java.lang.String"
+      AliasName="MONITOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="MONITOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="120" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MonitorStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="MONITOR_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="MONITOR_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentValue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENT_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MonitorFrequencey"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="MONITOR_FREQUENCEY"
+      ColumnType="VARCHAR2"
+      Expression="MONITOR_FREQUENCEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastRunDateTime"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_RUN_DATE_TIME"
+      ColumnType="VARCHAR2"
+      Expression="LAST_RUN_DATE_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastCheckedValue"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LAST_CHECKED_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_CHECKED_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comparison"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="COMPARISON"
+      ColumnType="VARCHAR2"
+      Expression="COMPARISON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TriggerValue"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRIGGER_VALUE"
+      ColumnType="VARCHAR2"
+      Expression="TRIGGER_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastTriggered"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_TRIGGERED"
+      ColumnType="VARCHAR2"
+      Expression="LAST_TRIGGERED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MonitorId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MONITOR_ID"
+      ColumnType="VARCHAR2"
+      Expression="MONITOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TriggerCreatedForId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRIGGER_CREATED_FOR_ID"
+      ColumnType="VARCHAR2"
+      Expression="TRIGGER_CREATED_FOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArcTriggerCreatedFor"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ARC_TRIGGER_CREATED_FOR"
+      ColumnType="VARCHAR2"
+      Expression="ARC_TRIGGER_CREATED_FOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DELETE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DELETE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TriggerCheckId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRIGGER_CHECK_ID"
+      ColumnType="VARCHAR2"
+      Expression="TRIGGER_CHECK_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrigFromDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TRIG_FROM_DATE"
+      ColumnType="VARCHAR2"
+      Expression="TRIG_FROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrigToDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TRIG_TO_DATE"
+      ColumnType="VARCHAR2"
+      Expression="TRIG_TO_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CREATED_BY"
+      ColumnType="VARCHAR2"
+      Expression="CREATED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomSetupId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOM_SETUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOM_SETUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageURI"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdditionalInfo"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="Type_Code"
+      ColumnType="VARCHAR2"
+      Expression="Type_Code"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TriggerOvn"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="Trigger_Ovn"
+      ColumnType="NUMBER"
+      Expression="Trigger_Ovn"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrigChkOvn"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="Trig_Chk_Ovn"
+      ColumnType="NUMBER"
+      Expression="Trig_Chk_Ovn"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HiddenBaseQuery"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimezoneCode"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="Timezone_Code"
+      ColumnType="VARCHAR2"
+      Expression="Timezone_Code"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      AliasName="Status_Code"
+      ColumnType="VARCHAR2"
+      Expression="Status_Code"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="Condition_Type"
+      ColumnType="VARCHAR2"
+      Expression="Condition_Type"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MetricName"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      AliasName="Metric_Name"
+      ColumnType="VARCHAR2"
+      Expression="Metric_Name"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

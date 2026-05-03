@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!-- dbdrv: none -->
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TotalAgingBucketVO.xml 120.2.12010000.2 2010/02/04 12:42:17 nkanchan ship $ -->
+
+<ViewObject
+   Name="TotalAgingBucketVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ar.irec.accountDetails.server.TotalAgingBucketVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select SUM_AMOUNT_DUE_REMAINING,
+       currency_code || ' ' || to_char(SUM_AMOUNT_DUE_REMAINING,
+                                       fnd_currency_cache.get_format_mask(currency_code, 30))
+       AS BUCKET_TOTAL_FORMATTED,
+       (select trim(ar_aging_bucket_lines_tl.Report_Heading1 || ' ' ||
+        ar_aging_bucket_lines_tl.Report_Heading2) || ': ' as displayed_field
+        from ar_aging_buckets, ar_aging_bucket_lines, ar_aging_bucket_lines_tl
+        where ar_aging_buckets.aging_bucket_id = to_number(:1) AND
+        ar_aging_bucket_lines.aging_bucket_id = ar_aging_buckets.aging_bucket_id AND
+        ar_aging_bucket_lines_tl.aging_bucket_line_id = ar_aging_bucket_lines.aging_bucket_line_id AND
+        ar_aging_bucket_lines_tl.language = FND_GLOBAL.CURRENT_LANGUAGE() AND
+        (ar_aging_bucket_lines.type = :2 or ( ar_aging_bucket_lines.days_start = :3
+		    AND ar_aging_bucket_lines.days_to = :4)
+         )) AS BUCKET_TITLE
+       from (SELECT nvl(SUM (amount_due_remaining), 0) AS SUM_AMOUNT_DUE_REMAINING,
+      :5 as currency_code
+        FROM AR_PAYMENT_SCHEDULES ArPaymentSchedules, ra_customer_trx ct
+        WHERE  customer_id = :6 AND
+           ( :7 IS NULL OR :8 = customer_site_use_id ) AND
+             ArPaymentSchedules.invoice_currency_code = :9 AND
+             status = 'OP' AND
+           ( class = 'INV' OR class = 'GUAR' OR class = 'CB' OR class = 'DM' OR class = 'DEP' ) AND
+           ( :10 is not null OR
+              ( due_date - trunc(sysdate) <= - (:11) AND
+                due_date - trunc(sysdate) >= - ( :12 )) ) AND
+           ( :13 is null OR ArPaymentSchedules.amount_in_dispute <> 0 ) AND
+           ( :14 is null OR ArPaymentSchedules.amount_adjusted_pending <> 0 ) AND
+           ( :15 is null OR ( ArpaymentSchedules.amount_in_dispute <> 0
+                               OR ArPaymentSchedules.amount_adjusted_pending <> 0 ))
+           AND ArPaymentSchedules.customer_trx_id = ct.customer_trx_id(+)
+           AND(TRUNC(ArPaymentSchedules.trx_date)) >= trunc(decode( nvl(FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'), 0), 0, ArPaymentSchedules.trx_date, (sysdate-FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'))))
+           AND ct.printing_option =  decode(nvl(FND_PROFILE.VALUE('ARI_FILTER_DONOTPRINT_TRX'), 'NOT'), 'Y', 'PRI', ct.printing_option))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SumAmountDueRemaining"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUM_AMOUNT_DUE_REMAINING"
+      ColumnType="NUMBER"
+      Expression="SUM_AMOUNT_DUE_REMAINING"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BucketTotalFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="BUCKET_TOTAL_FORMATTED"
+      ColumnType="VARCHAR2"
+      Expression="BUCKET_TOTAL_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BucketTitle"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="31"
+      Type="java.lang.String"
+      AliasName="BUCKET_TITLE"
+      ColumnType="VARCHAR2"
+      Expression="BUCKET_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="31" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

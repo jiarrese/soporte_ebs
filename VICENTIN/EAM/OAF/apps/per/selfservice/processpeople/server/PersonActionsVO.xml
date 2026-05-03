@@ -1,0 +1,541 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PersonActionsVO.xml 120.3 2008/04/24 06:57:00 ckondapi noship $ -->
+
+<ViewObject
+   Name="PersonActionsVO"
+   OrderBy="ENTRY_SEQUENCE"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.selfservice.processpeople.server.PersonActionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT fff.function_id,
+       fff.function_name, 
+       DECODE(fml.prompt,NULL,fff.user_function_name,fml.prompt) AS action, 
+       fme.entry_sequence,
+       fff.parameters,
+       TRUNC(SYSDATE) AS today,
+       GREATEST(paf.effective_start_date,TRUNC(SYSDATE)) AS latest_assignment_date,
+       paf.effective_start_date AS assignment_start_date,
+       paf.assignment_id AS assignment_id,
+       fff.web_html_call,
+       null status,
+       TRUNC(SYSDATE) AS date_started,
+       paf.assignment_number,
+pqh_ss_utility.get_Reporting_Group_id(fff.function_name,paf.business_group_id) AS reporting_group_id,
+       paf.business_group_id AS business_group_id
+FROM fnd_menus fm,
+     fnd_menu_entries fme,
+     fnd_menu_entries_tl fml,
+     fnd_form_functions_vl fff,
+     per_all_assignments_f paf
+WHERE fm.menu_name = :1 
+  AND fm.menu_id = fme.menu_id
+  AND fme.menu_id = fml.menu_id
+  AND fme.entry_sequence = fml.entry_sequence
+  AND fme.grant_flag = 'Y'
+  AND fml.language = userenv('LANG')
+  and fml.prompt is not null 
+  AND fme.function_id = fff.function_id
+  AND (:2 IS NULL OR :3 = fff.function_name)
+  AND paf.person_id = :4
+  AND paf.assignment_id = :5
+  AND paf.primary_flag in (:6 , :7)
+  and paf.assignment_type in ('E', 'C')
+  AND TO_CHAR(paf.effective_start_date,'YYYYMMDD')||paf.ROWID IN 
+         (SELECT MAX(TO_CHAR(paf2.effective_start_date,'YYYYMMDD')||paf2.ROWID)
+   	   		FROM per_all_assignments_f paf2,
+                       per_assignment_status_types past
+           WHERE paf2.assignment_id = paf.assignment_id
+             AND paf2.primary_flag in (:8 , :9)
+             and paf2.assignment_type in ('E', 'C')
+             and paf2.ASSIGNMENT_STATUS_TYPE_ID = past.ASSIGNMENT_STATUS_TYPE_ID
+             and past.PER_SYSTEM_STATUS NOT IN ('TERM_ASSIGN', 'END'))
+  AND NOT EXISTS (
+                  SELECT NULL
+      	  		 	   FROM fnd_resp_functions fr,
+          				      fnd_form_functions ff
+                  WHERE fr.responsibility_id = :10
+                    AND fr.action_id = ff.function_id
+                    AND fr.rule_type = 'F'
+                    AND fr.application_id = :11
+                    AND ff.function_id = fff.function_id
+                 )
+  AND EXISTS (SELECT NULL
+              FROM fnd_menu_entries fme2
+              WHERE fme2.menu_id = fm.menu_id
+              CONNECT BY PRIOR fme2.sub_menu_id = fme2.menu_id
+              START WITH fme2.menu_id = (SELECT fm.menu_id
+                                         FROM
+                                              fnd_responsibility fr,
+                                              fnd_menus fm
+                                         WHERE fr.menu_id = fm.menu_id
+                      AND fr.responsibility_id = :12
+                      AND fr.application_id = :13))
+  AND ( :14 = 'Y' or :15 is not null or 
+             ( not exists (
+                       SELECT null
+                       FROM hr_api_transactions 
+                       WHERE 
+                          status in ( 'S','W','C','RI','RIS')
+                          AND creator_person_id = :16
+                          AND selected_person_id = :17
+                          AND assignment_id = :18
+                          AND transaction_id not in ( nvl(:19,-1),-1)
+                          AND instr(parameters,'pProcessName='||process_name)<>0  
+                          AND instr(parameters,'pItemType='||item_type)<>0  
+                       )
+                 and not exists (
+                       SELECT null
+                       FROM fnd_form_functions actff, ben_rptg_grp rgrp,
+                                  BEN_POPL_RPTG_GRP_F prg, ben_pl_f pl, 
+                                  hr_api_transactions sub
+                       WHERE 
+                          sub.status in ( 'S','W','C','RI','RIS')
+                          AND actff.function_name = rgrp.function_code
+                          AND rgrp.rptg_grp_id = prg.rptg_grp_id
+                          and prg.pl_id = pl.pl_id
+                          and pl.pl_id = sub.plan_id
+                          and sub.transaction_effective_date between pl.effective_start_date and pl.effective_end_date
+                          and sub.transaction_effective_date between prg.effective_start_date and prg.effective_end_date
+                          AND sub.creator_person_id = :20
+                          AND sub.selected_person_id = :21
+                          AND sub.assignment_id = :22
+                          AND actff.function_id = fff.function_id  
+                       )
+                 )
+       )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FunctionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="FUNCTION_ID"
+      ColumnType="VARCHAR2"
+      Expression="FUNCTION_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="480"
+      Type="java.lang.String"
+      AliasName="FUNCTION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="FUNCTION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Action"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ACTION"
+      ColumnType="VARCHAR2"
+      Expression="ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntrySequence"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENTRY_SEQUENCE"
+      ColumnType="VARCHAR2"
+      Expression="ENTRY_SEQUENCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parameters"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="PARAMETERS"
+      ColumnType="VARCHAR2"
+      Expression="PARAMETERS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Today"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TODAY"
+      ColumnType="VARCHAR2"
+      Expression="TODAY"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestAssignmentDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LATEST_ASSIGNMENT_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LATEST_ASSIGNMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ASSIGNMENT_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WebHtmlCall"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="WEB_HTML_CALL"
+      ColumnType="VARCHAR2"
+      Expression="WEB_HTML_CALL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateStarted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DATE_STARTED"
+      ColumnType="VARCHAR2"
+      Expression="DATE_STARTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportingGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="REPORTING_GROUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="REPORTING_GROUP_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      AliasName="BUSINESS_GROUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ProcessName"
+      ColumnType="VARCHAR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessHTMLCall"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="ProcessHTMLCall"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="ActionLink"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionSelection"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ActionSelection"
+      ColumnType="VARCHAR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EFFECTIVE_DATE"
+      ColumnType="DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultEffectiveDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DEFAULT_EFFECTIVE_DATE"
+      ColumnType="DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDateSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="EFFECTIVE_DATE_SWITCH"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingItemKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PENDING_ITEM_KEY"
+      ColumnType="VARCHAR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PLSQLPending"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PLSQL_PENDING"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_TYPE"
+      ColumnType="VARCHAR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_KEY"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="TRANSACTION_ID"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RgEligibility"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="RG_ELIGIBILITY"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RgEligibilityFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="RG_ELIGIBILITY_FLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionNotes"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="ACTION_NOTES"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionAvailable"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.Boolean"
+      AliasName="ACTION_AVAILABLE"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PENDING_FLAG"
+      ColumnType="VARCHAR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDateOption"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="EFFECTIVE_DATE_OPTION"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="PLAN_ID"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnEffectiveDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TXN_EFFECTIVE_DATE"
+      ColumnType="VARCHAR2"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectionDisabledFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>
+

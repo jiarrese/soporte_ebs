@@ -1,0 +1,265 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: TermsDocActionListVO.xml 120.12 2006/06/29 06:43:38 ssivarap noship $
+
+ **********************************************************************************
+  * HISTORY
+  * VNANJANG   2003, 2004 Intial Version and maintenance
+  * VNANJANG  01-Aug-2005 Modified query, added additional bind parameters for
+  *                       MS Word 2 Way Sync Changes 
+  *
+  *
+  **********************************************************************************
+		-->
+
+<ViewObject
+   Name="TermsDocActionListVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.poplist.server.TermsDocActionListVORowImpl"
+   ComponentClass="oracle.apps.okc.poplist.server.TermsDocActionListVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+    lkp.lookup_code, 
+    doc.document_type, 
+    lkp.meaning, 
+    usg.std_user, 
+    usg.non_std_user, 
+    usg.has_amendments 
+    from    
+        (select 
+            lookup_type, 
+            lookup_code, 
+            enabled_flag, 
+            start_date_active, 
+            end_date_active, 
+            tag, 
+            meaning 
+        from 
+            fnd_lookup_values 
+        where 
+            language = userenv('LANG') 
+            AND    enabled_flag = 'Y' 
+            AND    SYSDATE BETWEEN start_date_active AND nvl(end_date_active,SYSDATE) 
+            and lookup_type like 'OKC_TERMS_AUTH_ACTIONS%' 
+            and lookup_type =  'OKC_TERMS_AUTH_ACTIONS_'|| :doc_mode
+        ) lkp, 
+        (select 
+            document_type, 
+            doc_preview_function, 
+            enable_amend_summary_yn, 
+            enable_attachments_yn, 
+            show_preview_btn_yn, 
+            enable_attached_doc_flag, 
+            variable_resolution_am 
+        from 
+            okc_bus_doc_types_b 
+        where 
+            document_type = :doc_type
+        ) doc, 
+        (select 
+            document_type, 
+            document_id, 
+            template_id, 
+            contract_source_code, 
+            lock_terms_flag, 
+            enable_reporting_flag, 
+            :is_std_user std_user, 
+            :is_non_std_user non_std_user, 
+            okc_terms_util_pvt.has_amendments(document_id,document_type,:doc_version) 
+            has_Amendments, 
+            okc_terms_util_pvt.has_uploaded_terms(document_type,document_id) 
+            has_uploaded_terms 
+        from 
+            okc_template_usages 
+        where 
+            document_id = :doc_id 
+            and document_type = :doc_type
+        ) usg 
+WHERE 
+        doc.document_type = usg.document_type 
+AND    (
+          ( doc.document_type IN ('OKC_BUY','OKC_SELL','OKO') AND 
+            lkp.lookup_code = 'CHECK_ART_UPD'
+          ) 
+                           OR 
+          ( 
+            doc.document_type NOT IN ('OKC_BUY','OKC_SELL','OKO') 
+                           AND 
+          DECODE(
+                  lkp.lookup_code,
+                  'PREVIEW',
+                      DECODE(
+                             DECODE(doc.doc_preview_function,NULL,'N','Y'), 
+                             'Y',NVL(doc.show_preview_btn_yn,'Y'),'N'
+                            ), 
+                   'REMOVE_TERMS',
+                      DECODE(usg.std_user,'Y', usg.non_std_user,'N'), 
+                   'UPDATE_SOURCE', 
+                      DECODE(usg.contract_source_code,
+                          'ATTACHED', 
+                             DECODE(usg.std_user,'Y', 
+                                    usg.non_std_user,'N'),'Y'), 
+                    'VIEW_AMEND',
+                       decode(lkp.lookup_type, 
+                               'OKC_TERMS_AUTH_ACTIONS_AMEND',
+                                NVL(DOC.ENABLE_AMEND_SUMMARY_YN,'N'), 
+                               'OKC_TERMS_AUTH_ACTIONS_VIEW', 
+                                decode(usg.has_amendments, 
+                                'Y', NVL(doc.enable_amend_summary_yn,'N'), 'N')
+                             ), 
+                     'MANAGE_K_DOCS',NVL(DOC.ENABLE_ATTACHMENTS_YN,'N'), 
+                     'DOWNLOAD', DECODE(NVL(doc.enable_attached_doc_flag,'Y'), 
+                                 'Y',DECODE(usg.CONTRACT_SOURCE_CODE, 
+                                     'STRUCTURED', 'Y', 'N'), 
+                                 'Y', 'Y', 'N', 'N'), 
+			   'RESUME_CTRT_UPLOAD', 
+                                DECODE(usg.std_user, 
+                                 'Y', 
+                                   decode(usg.non_std_user, 
+                                     'Y', decode(has_uploaded_terms,
+                                                   'Y', 'Y', 'N'),'N')
+                                    , 'N'), 
+                      'UPLOAD',
+                               DECODE(usg.std_user, 
+                                'Y', 
+                                   decode(usg.non_std_user, 
+                                     'Y', decode(has_uploaded_terms,
+                                                   'Y', 'N', 'Y'),'N')
+                                    , 'N'),
+                      'LOCK_CONTRACT',DECODE(usg.LOCK_TERMS_FLAG,'Y','N','Y') , 
+                      'UNLOCK_CONTRACT',
+                          DECODE(has_uploaded_terms,'Y','N',
+                                DECODE(usg.LOCK_TERMS_FLAG,'Y','Y','N')
+                                ), 
+                      'REVIEW_DEV_REP',
+                          DECODE(doc.variable_resolution_AM,NULL,'N','Y')
+                          ,'Y') = 'Y') 
+) 
+AND ( (lkp.lookup_type = 'OKC_TERMS_AUTH_ACTIONS_AMEND' 
+           AND (
+                    (lkp.lookup_code='UPDATE_SOURCE' 
+                                AND 
+                     DECODE(usg.std_user,'Y', usg.non_std_user,'N') = 'Y') 
+                                OR 
+                    (lkp.lookup_code <> 'UPDATE_SOURCE')
+                ) 
+      ) OR 
+      (lkp.lookup_type <> 'OKC_TERMS_AUTH_ACTIONS_AMEND')
+    ) 
+AND ( 
+       (usg.contract_source_code = 'STRUCTURED') 
+               OR 
+         (
+           (usg.contract_source_code = 'ATTACHED' AND 
+            lkp.lookup_code NOT IN 
+                 ('CHECK_ART_UPD','REVIEW_DEV_REP','UPD_VAR_VALUES','DOWNLOAD')
+           )
+         ) 
+         OR (usg.contract_source_code = 'ATTACHED' AND 
+               USG.ENABLE_REPORTING_FLAG = 'Y'
+            ) 
+    ) 
+AND ( ( doc.variable_resolution_am IS NULL
+        AND lkp.lookup_code NOT IN
+                          ('DOWNLOAD','REVIEW_DEV_REP','RESUME_CTRT_UPLOAD',
+                            'UNLOCK_CONTRACT','LOCK_CONTRACT','UPLOAD'))
+       OR (doc.variable_resolution_am IS NOT NULL)
+    )
+AND (
+      ( nvl(usg.LOCK_TERMS_FLAG,'N') = 'Y' 
+         AND lkp.lookup_code NOT IN 
+             ('CHECK_ART_UPD','LOCK_CONTRACT','REMOVE_TERMS','UPDATE_SOURCE')
+      ) 
+      OR 
+      (nvl(usg.LOCK_TERMS_FLAG,'N') = 'N'
+      )
+    ) 
+ORDER BY lkp.tag
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LookupCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP_CODE"
+      Expression="LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENTTYPE"
+      Expression="DocumentType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StdUser"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STD_USER"
+      Expression="STD_USER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonStdUser"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NON_STD_USER"
+      Expression="NON_STD_USER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HasAmendments"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HAS_AMENDMENTS"
+      Expression="HAS_AMENDMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

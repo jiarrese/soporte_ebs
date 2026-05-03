@@ -1,0 +1,565 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InventoryItemsForOspVO.xml 120.8 2008/05/14 14:21:13 mpothuku ship $ -->
+
+<ViewObject
+   Name="InventoryItemsForOspVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ahl.osp.server.InventoryItemsForOspVORowImpl"
+   ComponentClass="oracle.apps.ahl.osp.server.InventoryItemsForOspVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT hou.name inv_org_name,
+     mtlinv.inv_org_id,
+     mtlinv.subinventory,
+     mtlinv.serial_number,
+     mtlinv.item_number || ' ' || decode(nvl(
+    (SELECT SUM(nvl(ospl.inventory_item_quantity,    0))
+     FROM ahl_osp_order_lines ospl,    ahl_osp_orders_b osp,    oe_order_lines_all oel
+     WHERE ospl.osp_order_id = osp.osp_order_id
+     AND oel.line_id(+) = ospl.oe_ship_line_id
+     AND osp.status_code <> 'CLOSED'
+     AND osp.osp_order_id <> :2
+     AND ospl.status_code IS NULL
+     AND ospl.inventory_org_id = mtlinv.inv_org_id
+     AND ospl.inventory_item_id = mtlinv.item_id
+     AND(mtlinv.subinventory IS NULL OR ospl.sub_inventory = mtlinv.subinventory)
+     AND(mtlinv.serial_number IS NULL OR ospl.serial_number = mtlinv.serial_number)
+     AND(mtlinv.lot_number IS NULL OR ospl.lot_number = mtlinv.lot_number)
+     AND(ospl.oe_ship_line_id IS NULL OR oel.line_id IS NULL OR(nvl(oel.cancelled_flag,    'N') = 'Y'
+     AND nvl(flow_status_code,    'XXX') = 'CANCELLED'))),    0),
+       0,
+       '',
+       '#') inv_item_number_concat,
+     mtlinv.item_id inv_item_id,
+     mtlinv.lot_number,
+     mtlinv.instance_id,
+     mtlinv.item_description,
+     decode(mtlinv.instance_id,NULL,'N',
+       decode
+       (
+       (SELECT 1 from dual where exists
+        (SELECT 1
+           FROM ahl_unit_effectivities_b
+          WHERE csi_item_instance_id = mtlinv.instance_id
+            AND cs_incident_id IS NOT NULL
+            AND status_code IS NULL
+         )
+        ),
+       NULL,
+       'N',
+       'Y')) show_non_routine,
+     mtlinv.service_quantity || mtlinv.inventory_item_uom onhand_quantity,
+     mtlinv.condition_id,
+     mtlinv.condition,
+     mtlinv.show_detail,
+     mtlinv.service_quantity,
+     mtlinv.edit_quantity,
+     isirv.service_item_id,
+    (SELECT concatenated_segments
+     FROM mtl_system_items_kfv msik
+     WHERE msik.inventory_item_id = isirv.service_item_id
+     AND msik.organization_id = isirv.inv_org_id) service_item_number,
+     decode(mtlinv.instance_id,NULL,NULL,
+       (SELECT mtlt.reason_name removal_reason
+         FROM ahl_part_changes pch,
+           mtl_transaction_reasons mtlt
+         WHERE mtlt.reason_id = pch.removal_reason_id
+         AND pch.part_change_id =
+          (SELECT MAX(part_change_id)
+           FROM ahl_part_changes
+           WHERE removal_date =
+            (SELECT MAX(removal_date)
+             FROM ahl_part_changes
+             WHERE removed_instance_id = mtlinv.instance_id)
+          AND removed_instance_id = mtlinv.instance_id)
+        ))removal_reason,
+     'N' item_selector_flag,
+     'Y' shipment_selector_flag,
+     mtlinv.item_identifier,
+     mtlinv.control_flag,
+     mtlinv.inventory_item_uom,
+     decode(isirv.service_item_id,    NULL,    'SvcSetupNo',    'SvcSetupYes') svc_setup_exists,
+     mtlinv.item_number inv_item_number
+   FROM
+    (SELECT mtl.organization_id inv_org_id,
+       mtls.current_subinventory_code subinventory,
+       mtls.serial_number,
+       mtl.concatenated_segments item_number,
+       mtl.inventory_item_id item_id,
+       mtls.lot_number,
+       (select instance_id
+          from csi_item_instances csi
+         where mtls.inventory_item_id = csi.inventory_item_id
+           AND mtls.serial_number = csi.serial_number
+        ) instance_id,
+       mtl.description item_description,
+       mms.status_id condition_id,
+       mms.status_code condition,
+       'N' show_detail,
+       1 service_quantity,
+       'ReadOnly' edit_quantity,
+       'N' item_selector_flag,
+       'Y' shipment_selector_flag,
+       mtl.organization_id || '_' || mtls.current_subinventory_code || '_' || mtl.inventory_item_id || '_' || mtls.serial_number || '_' || mtls.lot_number item_identifier,
+       'SERIAL' control_flag,
+       mtl.primary_uom_code inventory_item_uom
+     FROM mtl_serial_numbers mtls,
+       mtl_system_items_kfv mtl,
+       mtl_material_statuses_tl mms,
+       mtl_secondary_inventories msi
+     WHERE mtls.inventory_item_id = mtl.inventory_item_id
+     AND mtls.current_organization_id = mtl.organization_id
+     AND mtls.current_status = 3
+     AND mtls.current_subinventory_code = msi.secondary_inventory_name(+)
+     AND mtls.current_organization_id = msi.organization_id(+)
+     AND mms.status_id(+) = msi.status_id
+     AND mms.LANGUAGE(+) = userenv('LANG')
+     AND NOT EXISTS
+      (SELECT 'X'
+       FROM ahl_osp_order_lines ospl,
+         ahl_osp_orders_b osp,
+         oe_order_lines_all oelship
+       WHERE ospl.osp_order_id = osp.osp_order_id
+       AND osp.status_code <> 'CLOSED'
+       AND oelship.line_id = ospl.oe_ship_line_id
+       AND(nvl(oelship.cancelled_flag,    'N') <> 'Y' OR nvl(oelship.flow_status_code,    'XXX') <> 'CANCELLED')
+       AND(oelship.open_flag <> 'N' OR nvl(oelship.flow_status_code,    'XXX') <> 'CLOSED')
+       AND ospl.inventory_item_id = mtl.inventory_item_id
+       AND ospl.inventory_org_id = mtls.current_organization_id
+       AND nvl(ospl.lot_number,    'XXX') = nvl(mtls.lot_number,    'XXX')
+       AND nvl(ospl.serial_number,    'XXX') = nvl(mtls.serial_number,    'XXX')
+       AND osp.osp_order_id <> :1)
+    UNION ALL
+     SELECT mtl.organization_id inv_org_id,
+       mtlq.subinventory_code subinventory,
+       NULL serial_number,
+       mtl.concatenated_segments item_number,
+       mtl.inventory_item_id item_id,
+       mtlq.lot_number,
+       NULL instance_id,
+       mtl.description item_description,
+       mms.status_id condition_id,
+       mms.status_code condition,
+       'N' show_detail,
+       ahl_osp_queries_pvt.get_onhand_quantity(mtl.organization_id,    mtlq.subinventory_code,    mtl.inventory_item_id,    mtlq.lot_number) service_quantity,
+       'Edit' edit_quantity,
+       'N' item_selector_flag,
+       'Y' shipment_selector_flag,
+       mtl.organization_id || '_' || mtlsi.secondary_inventory_name || '_' || mtl.inventory_item_id || '_' || '' || '_' || mtlq.lot_number item_identifier,
+       'NOT' control_flag,
+       mtl.primary_uom_code inventory_item_uom
+     FROM mtl_system_items_kfv mtl,
+       mtl_onhand_quantities_detail mtlq,
+       mtl_material_statuses_tl mms,
+       mtl_secondary_inventories mtlsi
+     WHERE mtl.serial_number_control_code NOT IN(2,    5,    6)
+     AND mtlsi.secondary_inventory_name = mtlq.subinventory_code
+     AND mtlsi.organization_id = mtlq.organization_id
+     AND mtl.organization_id = mtlq.organization_id
+     AND mtl.inventory_item_id = mtlq.inventory_item_id
+     AND mms.status_id(+) = mtlsi.status_id
+     AND mms.LANGUAGE(+) = userenv('LANG')
+     GROUP BY mtl.organization_id,
+       mtlq.subinventory_code,
+       mtl.concatenated_segments,
+       mtl.inventory_item_id,
+       mtlq.lot_number,
+       mtl.description,
+       mms.status_id,
+       mms.status_code,
+       mtl.primary_uom_code,
+       mtl.organization_id || '_' || mtlsi.secondary_inventory_name || '_' || mtl.inventory_item_id || '_' || '' || '_' || mtlq.lot_number)
+  mtlinv,
+      (SELECT mp.organization_id,
+       decode(
+      (SELECT fpg.multi_org_flag
+       FROM fnd_product_groups fpg),
+         'Y',
+         to_number(hoi2.org_information3),
+         to_number(NULL))
+    operating_unit
+     FROM hr_organization_information hoi1,
+       hr_organization_information hoi2,
+       mtl_parameters mp
+     WHERE hoi1.organization_id = hoi2.organization_id
+     AND hoi1.organization_id = mp.organization_id
+     AND hoi1.org_information1 = 'INV'
+     AND hoi1.org_information2 = 'Y'
+     AND hoi1.org_information_context = 'CLASS'
+     AND hoi2.org_information_context = 'Accounting Information')
+  org,
+     hr_all_organization_units hou,
+      (SELECT inv_org_id,
+       inv_item_id,
+       service_item_id,
+       rank
+     FROM ahl_inv_service_item_rels
+     WHERE TRUNC(sysdate) BETWEEN TRUNC(nvl(active_start_date,    sysdate))
+     AND TRUNC(nvl(active_end_date,    sysdate)))
+  isirv
+   WHERE mtlinv.inv_org_id = org.organization_id
+   AND org.organization_id = hou.organization_id
+   AND nvl(org.operating_unit,    mo_global.get_current_org_id()) = mo_global.get_current_org_id()
+   AND isirv.inv_item_id(+) = mtlinv.item_id
+   AND isirv.inv_org_id(+) = mtlinv.inv_org_id
+   AND nvl(isirv.rank,    0) =
+    (SELECT nvl(MIN(rank),    0)
+     FROM ahl_inv_service_item_rels isir
+     WHERE isir.inv_item_id = mtlinv.item_id
+     AND isir.inv_org_id = mtlinv.inv_org_id
+     AND TRUNC(sysdate) BETWEEN TRUNC(nvl(isir.active_start_date,    sysdate))
+     AND TRUNC(nvl(isir.active_end_date,    sysdate)))
+  AND mtlinv.service_quantity > 0
+   ORDER BY hou.name,
+     mtlinv.subinventory,
+     mtlinv.item_number,
+     mtlinv.lot_number,
+     mtlinv.serial_number
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InvOrgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INV_ORG_NAME"
+      Expression="INV_ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvOrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INV_ORG_ID"
+      Expression="INV_ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Subinventory"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBINVENTORY"
+      Expression="SUBINVENTORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SerialNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERIAL_NUMBER"
+      Expression="SERIAL_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvItemNumberConcat"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INV_ITEM_NUMBER_CONCAT"
+      Expression="INV_ITEM_NUMBER_CONCAT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INV_ITEM_ID"
+      Expression="INV_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT_NUMBER"
+      Expression="LOT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowNonRoutine"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHOW_NON_ROUTINE"
+      Expression="SHOW_NON_ROUTINE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OnhandQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ONHAND_QUANTITY"
+      Expression="ONHAND_QUANTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION_ID"
+      Expression="CONDITION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Condition"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION"
+      Expression="CONDITION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowDetail"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHOW_DETAIL"
+      Expression="SHOW_DETAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_QUANTITY"
+      Expression="SERVICE_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EditQuantity"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EDIT_QUANTITY"
+      Expression="EDIT_QUANTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_ID"
+      Expression="SERVICE_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_NUMBER"
+      Expression="SERVICE_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemovalReason"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMOVAL_REASON"
+      Expression="REMOVAL_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemSelectorFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_SELECTOR_FLAG"
+      Expression="ITEM_SELECTOR_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentSelectorFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_SELECTOR_FLAG"
+      Expression="SHIPMENT_SELECTOR_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemIdentifier"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_IDENTIFIER"
+      Expression="ITEM_IDENTIFIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlFlag"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTROL_FLAG"
+      Expression="CONTROL_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemUom"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM_UOM"
+      Expression="INVENTORY_ITEM_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SvcSetupExists"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SVC_SETUP_EXISTS"
+      Expression="SVC_SETUP_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INV_ITEM_NUMBER"
+      Expression="INV_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ItemIdentifier" />
+   </AttrArray>
+</ViewObject>

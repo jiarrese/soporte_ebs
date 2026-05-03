@@ -1,0 +1,278 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: VSInvoiceSearchExpVO.xml 120.8.12010000.2 2009/06/22 13:44:11 nikshah ship $ -->
+
+<ViewObject
+   Name="VSInvoiceSearchExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.selfservice.vendor.customer.server.VSInvoiceSearchExpVORowImpl"
+   ComponentClass="oracle.apps.okl.selfservice.vendor.customer.server.VSInvoiceSearchExpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT distinct cnr.id invoice_id,
+  cnr.consolidated_invoice_number invoice_number,
+  cnr.org_id,
+  cnr.date_consolidated invoice_date,
+  cnr.due_date due_date,
+  cnr.currency_code currency,
+  nvl(cnr.amount,   0) invoice_amount,
+  hca.account_number account_number,
+  SUM(nvl(aps.amount_due_remaining,   cnr.amount)) outstanding_balance,
+  decode(SUM(nvl(aps.amount_due_remaining,   cnr.amount)),   0,   'DisableMakePayment',   'EnableMakePayment') make_payment,
+  'Y' IS_CONSL_INVOICE
+FROM okl_cnsld_ar_hdrs_all_b cnr,
+  okl_cnsld_ar_lines_b lln,
+  okl_cnsld_ar_strms_b lsm,
+  ar_payment_schedules_all aps,
+  okc_k_headers_all_b CHR,
+  okl_k_headers khr,
+  okc_k_headers_all_b chrp,
+  okc_k_party_roles_b kpr,
+  hz_cust_accounts hca,
+  okc_k_lines_tl lines,
+  okl_strm_type_v stb,
+  fnd_lookups lkup
+WHERE lln.cnr_id = cnr.id
+ AND lsm.lln_id = lln.id
+ AND aps.customer_trx_id = lsm.receivables_invoice_id
+ AND lsm.khr_id = CHR.id
+ AND CHR.scs_code = 'LEASE'
+ AND hca.cust_account_id = CHR.cust_acct_id
+ AND CHR.id = khr.id
+ AND khr.khr_id = chrp.id
+ AND chrp.scs_code = 'PROGRAM'
+ AND chrp.sts_code IN('ACTIVE',   'TERMINATED')
+ AND kpr.rle_code = 'OKL_VENDOR'
+ AND kpr.chr_id = chrp.id
+ AND lines.id = lsm.kle_id
+ AND lines.LANGUAGE = userenv('LANG')
+ AND lsm.sty_id = stb.id
+ AND lkup.lookup_code = stb.stream_type_purpose
+ AND lkup.lookup_type = 'OKL_STREAM_TYPE_PURPOSE'
+ AND kpr.object1_id1 = :1
+ AND chr.contract_number LIKE :2
+ AND lines.name LIKE :3
+ AND lkup.meaning LIKE :4
+GROUP BY cnr.id,
+  cnr.consolidated_invoice_number,
+  cnr.org_id,
+  cnr.date_consolidated,
+  cnr.due_date,
+  cnr.currency_code,
+  cnr.amount,
+  hca.account_number
+UNION
+SELECT DISTINCT cust.customer_trx_id invoice_id,
+  cust.trx_number invoice_number,
+  cust.org_id,
+  aps.trx_date invoice_date,
+  aps.due_date due_date,
+  aps.invoice_currency_code currency,
+  nvl(aps.amount_due_original,   0) invoice_amount,
+  hca.account_number account_number,
+  nvl(aps.amount_due_remaining,   0) outstanding_balance,
+  decode(nvl(aps.amount_due_remaining,   0),   0,   'DisableMakePayment',   'EnableMakePayment') make_payment,
+  'N' IS_CONSL_INVOICE
+
+FROM ar_payment_schedules_all aps,
+  ra_customer_trx_all cust,
+  ra_customer_trx_lines_all cust_lines,
+  okc_k_headers_all_b CHR,
+  okl_k_headers khr,
+  okc_k_headers_all_b chrp,
+  okc_k_party_roles_b kpr,
+  hz_cust_accounts hca,
+  okl_txd_ar_ln_dtls_b txd,
+  okc_k_lines_tl lines,
+  okl_strm_type_v stb,
+  fnd_lookups lkup
+WHERE cust.customer_trx_id = cust_lines.customer_trx_id
+ AND aps.customer_trx_id = cust.customer_trx_id
+ AND hca.cust_account_id = cust.bill_to_customer_id
+ AND cust_lines.interface_line_attribute1 IS NULL
+ AND cust_lines.line_type = 'LINE'
+ AND cust_lines.interface_line_context = 'OKL_CONTRACTS'
+ AND aps.class IN('INV',   'CM')
+ AND aps.customer_id = hca.cust_account_id
+ AND txd.id = cust_lines.interface_line_attribute14
+ AND txd.khr_id = CHR.id
+ AND CHR.scs_code = 'LEASE'
+ AND hca.cust_account_id = CHR.cust_acct_id
+ AND CHR.id = khr.id
+ AND khr.khr_id = chrp.id
+ AND chrp.scs_code = 'PROGRAM'
+ AND chrp.sts_code IN('ACTIVE',   'TERMINATED')
+ AND kpr.rle_code = 'OKL_VENDOR'
+ AND kpr.chr_id = chrp.id
+ AND txd.kle_id = lines.id
+ AND lines.LANGUAGE = userenv('LANG')
+ AND txd.sty_id = stb.id
+ AND lkup.lookup_code = stb.stream_type_purpose
+ AND lkup.lookup_type = 'OKL_STREAM_TYPE_PURPOSE'
+ AND kpr.object1_id1 = :5
+ AND cust_lines.interface_line_attribute6 LIKE :6
+ AND lines.name LIKE :7
+ AND lkup.meaning LIKE :8
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InvoiceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_ID"
+      Expression="INVOICE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_NUMBER"
+      Expression="INVOICE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_DATE"
+      Expression="INVOICE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Scale="3"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_AMOUNT"
+      Expression="INVOICE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCOUNT_NUMBER"
+      Expression="ACCOUNT_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutstandingBalance"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OUTSTANDING_BALANCE"
+      Expression="OUTSTANDING_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MakePayment"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAKE_PAYMENT"
+      Expression="MAKE_PAYMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsConslInvoice"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_CONSL_INVOICE"
+      Expression="IS_CONSL_INVOICE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

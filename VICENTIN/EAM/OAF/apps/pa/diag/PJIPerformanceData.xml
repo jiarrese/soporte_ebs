@@ -1,0 +1,1662 @@
+<!-- 
+/*===========================================================================+
+ |      Copyright (c) 2006 Oracle Corporation, Redwood Shores, CA, USA       |
+ |                         All rights reserved.                              |
+ +===========================================================================+
+ |  PJIPerformanceData                                                       |
+ |  This test is a combination of PJISC002 PJISC005 PJISC006 PJISC007        |
+ |  and PJISC008                                                             |
+ |  ER: Bug  9244642                                                         |
+ |                                                                           |
+ | HISTORY                                                                   |
+ | 22-Jan-2007 kmaddi    Created.                                            |
+ | 27-Feb-2007 nkapling  Commented call to ListImpOptions , bug   5904685    |
+ +===========================================================================
+ | R12 HISTORY                                                               |
+ |                                                                           |
+ | 23-May-2007    Lamalviy    Created for R12.                               |
+ | 04-Jun-2007    kmaddi      Commented lines for testing need to reevert    |
+ |                            once the  issue with  FNDUtility is resolved.  |
+ | 20-Oct-2007    anuragar    Bug 6488400 Changed the XML to suit new format |
+ | 10-Nov-2007    vbkumar     Bug 6618183: Removed the extra tmp.PERIOD_TYPE |
+ |                               _ID pit condition in PJI_FP_XBS_ACCUM_F     | 
+ | 02-Feb-2010    alumpe      12.1.3 changes. Convert to native XML          |
+ |                            execution. Add pjisc006,7,8 and other details  |
+ |                            See bug 9244642
+ +===========================================================================*/
+ $Header: PJIPerformanceData.xml 120.3.12010000.4 2010/04/15 11:42:12 paljain ship $
+ -->
+<XMLTest xmlns="http://oracle.com/support/diag/XMLDiagTest"
+         file-name="PJIPerformanceData.xml" file-version="120.3.12010000.3"
+         compatible-with="XMLEngine" compatible-with-version="3.6"
+         compatible-with-od="12.1" sensitivity="Low">
+		 
+  <header>
+    <groups>
+      <group appShortName="PA" name="Performance Reporting"/>
+    </groups>
+    <testName>Performance Reporting Data Collection</testName>
+    <rupLevels min-rup="12.1.2"/>
+    <validApplications>
+      <application appId="275"/>
+      <application appId="8402"/>
+    </validApplications>
+    <classNames>
+      <className name="oracle.apps.fnd.oam.diagnostics.report.util.DBUtility"/>
+      <className name="oracle.apps.fnd.oam.diagnostics.report.util.FNDUtility"/>
+      <className name="oracle.apps.izu.xmlengine.XMLEngine"/>
+      <className name="oracle.apps.pa.diag.PAUtility2"/>
+      <className name="oracle.apps.fun.diag.moac.MOACOrgLov"/>
+      <className name="oracle.apps.fun.diag.moac.MOACUtility"/>
+    </classNames>
+    <description>This data collection test collects Projects Intelligence and 
+      Performance Reporting data.
+    </description>
+    <usageDescription>The output of this test will assist with evaluating and debugging 
+      issues encountered in Projects Intelligence and Projects Performance
+      Reporting.
+    </usageDescription>
+    <inputParameters>
+      
+<!-- Responsibility/OU parameters are no longer required will set the OU
+     context based on the project selected, also replacing the existing
+     LOV with a SQL based LOV,as the existing LOV is dependent on the 
+     pre 12.1 API's.
+     
+      <inputParam dataType="BigDecimal" name="responsibilityId"
+                  displayName="Responsibility ID"
+                  lovClass="oracle.apps.jtf.regress.qatool.base.ResponsibilityLov"
+                  required="true">
+        <inputDescription>Responsibility ID</inputDescription>
+        <sql name="SQL_isResponsibilityValid" fatalResult="0">
+          <statement>
+            select 1 from fnd_responsibility
+            where application_id in (275,8402)
+            and   responsibility_id = :1
+          </statement>   
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$responsibilityId"/>  
+        </sql>
+      </inputParam>
+      
+      <inputParam dataType="String" name="operatingUnit"
+                  displayName="Operating Unit Id"
+                  lovClass="oracle.apps.fun.diag.moac.MOACOrgLov"
+                  required="true">
+        <inputDescription>Operating Unit (required)</inputDescription>
+        <sql name="SQL_isOperatingUnitValid" fatalResult="false">
+          <statement>select 1 from HR_OPERATING_UNITS where organization_id = :1</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$operatingUnit"/>
+        </sql>
+      </inputParam>
+
+      <inputParam dataType="String" name="projectNumber"
+                  displayName="Project Number"
+                  lovClass="oracle.apps.pa.diag.PAProjectNumberLov" 
+                  required="true">
+        <inputDescription>Project Number (required)</inputDescription>
+        <api name="API_isProjectNumberValid" fatalResult="false">
+          <method>oracle.apps.pa.diag.PAUtility.isProjectNumberValid</method>
+          <apiParam paramNumber="1" dataType="Report">report</apiParam>
+          <apiParam paramNumber="2" dataType="String" value="$projectNumber"/>
+        </api>
+      </inputParam>
+-->
+      <inputParam name="projectNumber" 
+                  dataType="String" 
+                  displayName="Project Number" 
+                  required="true">
+        <inputDescription>Use the list of values to select a valid project</inputDescription>
+        <inputLov name="SQL_PROJ_LOV" filterDescription="Project Number or Name">
+          <sql name="SQL_PROJ">
+            <statement>
+              SELECT  p.segment1 "Project Number", p.name "Project Name", 
+                      p.description "Description", p.org_id "OU Org ID", 
+                      t.project_type_class_code "Type"
+              FROM    PA_PROJECTS_ALL p
+              ,       PA_PROJECT_TYPES_ALL t
+              WHERE   p.project_type = t.project_type
+              AND     ( UPPER(p.segment1) like UPPER(:1)
+                        OR UPPER(p.name) like UPPER(:2) )
+              AND     p.org_id = t.org_id
+              AND     p.template_flag &lt;&gt; 'Y'
+              ORDER BY p.segment1
+             </statement>
+            <sqlParam bindTo="1" dataType="String" value="$projectNumber" filter="true"/>
+            <sqlParam bindTo="2" dataType="String" value="$projectNumber" filter="true"/>          
+          </sql>
+        </inputLov>
+        <sql fatalResult="0" name="SQL_IS_PROJ_VALID">
+          <statement>
+            SELECT 1 FROM pa_projects_all
+            WHERE  segment1 = :1
+            AND    template_flag != 'Y'
+          </statement>
+        <sqlParam bindTo="1" dataType="String" value="$projectNumber"/>  
+      </sql>
+      </inputParam>
+    </inputParameters>
+  </header>
+  
+  <!-- Get project ID and OU -->
+  <sql name="SQL_PROJECT_DATA" store="true" display="false">
+    <statement>
+      SELECT project_id, org_id 
+      FROM PA_PROJECTS_ALL 
+      WHERE segment1 = :1
+    </statement>
+    <sqlParam dataType="String" bindTo="1" value="$projectNumber"/>
+    <storeColumn dataType="number" name="project_id"/>
+    <storeColumn dataType="number" name="org_id"/>
+  </sql>
+
+  <!-- Set the org_id context -->
+  <if test="$SQL_PROJECT_DATA.org_id = null">
+    <then>
+      <api name="MOAC_SET_ORG_99">
+        <method>oracle.apps.fun.diag.moac.MOACUtility.setSingleOrgContext</method>
+        <apiParam paramNumber="1" dataType="Connection" value="$CONTEXT.connection"/>
+        <apiParam paramNumber="2" dataType="BigDecimal">-99</apiParam>
+      </api>
+    </then>
+  <else>
+    <section>
+      <title>Operating Unit</title>
+      <api name="MOAC_GET_ORG_NAME">
+        <method>oracle.apps.fun.diag.moac.MOACUtility.getOrganizationName</method>
+        <apiParam paramNumber="1" dataType="Connection"
+            value="$CONTEXT.connection"/>
+        <apiParam paramNumber="2" dataType="BigDecimal"
+            value="$SQL_PROJECT_DATA.org_id"/>
+      </api>
+      <message>Operating Unit Name =<get value="$MOAC_GET_ORG_NAME"/></message>
+      <api name="MOAC_SET_ORG">
+        <method>oracle.apps.fun.diag.moac.MOACUtility.setSingleOrgContext</method>
+        <apiParam paramNumber="1" dataType="Connection"
+            value="$CONTEXT.connection"/>
+        <apiParam paramNumber="2" dataType="BigDecimal"
+            value="$SQL_PROJECT_DATA.org_id"/>
+      </api>
+    </section>
+  </else>
+  </if>
+  
+  <api name="API_PRODUCT_STATUS">
+    <method>oracle.apps.fnd.oam.diagnostics.report.util.FNDUtility.getProductStatus</method>
+    <apiParam paramNumber="1" dataType="oracle.apps.fnd.oam.diagnostics.report.ReportContext" 
+        value="$CONTEXT.ReportContext"/>
+    <apiParam paramNumber="2" dataType="int[]">275,8721,101,8402,8404,800,200,777,712</apiParam>
+    <notes></notes>
+  </api>
+
+  <section>
+    <title>Project Data</title>
+    <sql name="SQL_PROJECT">
+      <statement>
+        SELECT * FROM PA_PROJECTS_ALL 
+        WHERE   project_id = :1</statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+
+  <section>
+    <title>Global Currency Setup</title>
+    <sql name="GLOBAL_CURRENCY_PROFILES">
+      <statement>
+      SELECT  ot.user_profile_option_name "PROFILE",
+              v.profile_option_value "VALUE"
+      FROM    fnd_profile_options_tl ot ,
+              fnd_profile_option_values v, 
+              fnd_profile_options o
+      WHERE   v.profile_option_id = o.profile_option_id
+      AND     ot.profile_option_name = o.profile_option_name
+      AND     o.profile_option_name in ('BIS_PRIMARY_CURRENCY_CODE','BIS_SECONDARY_CURRENCY_CODE')
+      AND     ot.language = 'US'
+      ORDER BY ot.user_profile_option_name;
+      </statement>
+    </sql>
+  </section>
+
+  <section> <!-- pjisc002.sql section -->
+    <title>Configuration and Summarization History</title>
+    <description> This section reports configuration and process history information </description>
+
+    <sql name="SQL_PJI_SYSTEM_CONFIG_HIST" maxDisplayRows="500">
+      <statement>
+        SELECT Main_Request_Id, Request_Id, Process_Name,  Run_Type,
+               User_Name, rtrim(Parameters) Parameters, 
+               to_char(start_date,'YYYY/MM/DD HH24:MI:SS') Start_date,
+               to_char(end_date,'YYYY/MM/DD HH24:MI:SS') End_Date, 
+               Config_Proj_Perf_Flag, Config_Cost_Flag Config_Profit_Flag, 
+               Config_Util_Flag
+        FROM PJI_SYSTEM_CONFIG_HIST
+        ORDER BY START_DATE DESC;
+      </statement>
+      <tableHeading>PJI_SYSTEM_CONFIG_HIST</tableHeading>
+    </sql>
+
+    <sql name="SQL_FND_CONC_REQ_SUMMARY_V" maxDisplayRows="500">
+      <statement>
+        SELECT  request_id,
+                substr(requestor, 1, 10)  USER_ID,
+                substr(user_concurrent_program_name, 1, 30) CONC_PROGRAM_NAME,
+                rtrim(argument_text)  REQUEST_PARAMETERS,
+                to_char(actual_start_date,'YYYY/MM/DD HH24:MI:SS') START_DATE,
+                to_char(actual_completion_date,'YYYY/MM/DD HH24:MI:SS') COMPLETION_DATE,
+                completion_text,
+                status_code "STATUS"
+        FROM    FND_CONC_REQ_SUMMARY_V
+        WHERE   USER_CONCURRENT_PROGRAM_NAME in
+                  ( 'Load Project Intelligence Data',
+                    'Update Project Intelligence Data',
+                    'Refresh Project Resource Management Data',
+                    'Refresh Project Financial Data',
+                    'Process Project Resource Management Data',
+                    'Process Project Financial Data',
+                    'Truncate PJI Summary Tables',
+                    'Materialized View Refresh Utility',
+                    'PRC: Load Project and Resource Base Summaries',
+                    'PRC: Update Project and Resource Base Summaries',
+                    'PRC: Refresh Project and Resource Base Summaries',
+                    'PRC: Process Project Financial Data',
+                    'PRC: Delete Project Intelligence and Performance Reporting Data',
+                    'PRC: Load Project Intelligence Data',
+                    'PRC: Update Project Intelligence Data',
+                    'PRC: Refresh Project Intelligence Data',
+                    'PRC: Process Project Resource Management Data',
+                    'PRC: Delete Project Intelligence Data',
+                    'PRC: Load Project Performance Data',
+                    'PRC: Update Project Performance Data',
+                    'PRC: Refresh Project Performance Data',
+                    'PRC: Process Resource Breakdown Structure Updates',
+                    'PRC: Delete Project Performance Data',
+                    'PRC: Process Structure Updates',
+                    'Process Project Summary Updates')
+        ORDER BY  actual_start_date desc, actual_completion_date;
+      </statement>
+      <tableHeading>FND_CONC_REQ_SUMMARY_V</tableHeading>
+    </sql>
+
+
+    <sql name="SQL_PJI_SYSTEM_PARAMETERS">
+      <statement>SELECT * FROM PJI_SYSTEM_PARAMETERS ORDER BY NAME, VALUE;</statement>
+      <tableHeading>PJI_SYSTEM_PARAMETERS</tableHeading>
+    </sql>
+
+    <sql name="SQL_PJI_SYSTEM_PRC_HIST">
+      <statement>
+          SELECT  process_name , step_seq , step_status , step_name ,
+                  to_char(START_DATE, 'DDTH HH24:MI:SS') START_DATE ,
+                  to_char(END_DATE, 'DDTH HH24:MI:SS') END_DATE ,
+                  round((to_number(to_char(END_DATE, 'DD')) * 24 * 60 +
+                    to_number(to_char(END_DATE, 'HH24')) * 60 +
+                    to_number(to_char(END_DATE, 'MI')) +
+                    to_number(to_char(END_DATE, 'SS')) / 60) -
+                    (to_number(to_char(START_DATE, 'DD')) * 24 * 60 +
+                    to_number(to_char(START_DATE, 'HH24')) * 60 +
+                    to_number(to_char(START_DATE, 'MI')) +
+                    to_number(to_char(START_DATE, 'SS')) / 60), 1) ELAPSED_MINUTES
+          FROM    pji_system_prc_status
+          WHERE   step_seq between 0 and 10000
+          ORDER BY process_name, step_seq;
+      </statement>
+      <tableHeading>PJI_SYSTEM_PRC_HIST</tableHeading>
+    </sql>
+
+    <sql name="SQL_PJI_PJP_PROJ_BATCH_MAP">
+      <statement>
+          SELECT * 
+          FROM pji_pjp_proj_batch_map
+          ORDER BY worker_id, project_id;
+      </statement>
+       <tableHeading>PJI_PJP_PROJ_BATCH_MAP</tableHeading>
+    </sql>
+  </section>  <!-- pjisc002.sql -->
+  
+  <section> <!-- pjisc006 section -->
+    <title>Period and Date Validations for Cost and Commitment Data</title>
+    <description>
+      This section contains checks for actual and commitment dates for which there is no corresponding periods in Enterprise, GL, or PA calendars.
+    </description>
+    <sql name="SQL_MISSING_PER_ACTUALS">
+      <statement>
+      SELECT ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(prvdr_gl_time_id,'J') "Resource GL Transaction Date",
+               decode(dngl.dangling_prvdr_en_time_flag,'Y','Yes',NULL) "Res GL Outside Enterprise Cal",
+               decode(dngl.dangling_prvdr_gl_time_flag,'Y','Yes',NULL) "Res GL Outside GL Cal",
+               to_date(prvdr_pa_time_id,'J') "Resource PA Transaction Date",
+               decode(dngl.dangling_prvdr_pa_time_flag,'Y','Yes',NULL) "Res PA Outside PA Cal",
+               to_date(recvr_gl_time_id,'J') "Project GL Transaction Date",
+               decode(dngl.dangling_recvr_en_time_flag,'Y','Yes',NULL) "Prj GL Outside Enterprise Cal",
+               decode(dngl.dangling_recvr_gl_time_flag,'Y','Yes',NULL) "Prj GL Outside GL Cal",
+               to_date(recvr_pa_time_id,'J') "Project PA Transaction Date",
+               decode(dngl.dangling_recvr_pa_time_flag,'Y','Yes',NULL) "Proj PA Outside PA Cal",
+               to_date(expenditure_item_time_id,'J') "Expenditure Item Date",
+               decode(dngl.dangling_exp_en_time_flag,'Y','Yes',NULL) "EI Date Outside Enterprise Cal",
+               decode(dngl.dangling_exp_gl_time_flag,'Y','Yes',NULL) "EI Date Outside GL Cal",
+               decode(dngl.dangling_exp_pa_time_flag,'Y','Yes',NULL) "EI Date Outside PA Cal",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue   "Revenue",
+               txn_raw_cost  "Raw Cost",
+               txn_brdn_cost "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+          WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+            AND dngl.task_id = pt.task_id(+)
+            AND dngl.project_org_id = horg1.organization_id
+            AND dngl.record_type = 'A'
+            AND dngl.project_organization_id = horg2.organization_id
+            AND (dngl.dangling_prvdr_en_time_flag = 'Y'
+            OR   dngl.dangling_prvdr_gl_time_flag = 'Y'
+            OR   dngl.dangling_prvdr_pa_time_flag = 'Y'
+            OR   dngl.dangling_recvr_en_time_flag = 'Y'
+            OR   dngl.dangling_recvr_gl_time_flag = 'Y'
+            OR   dngl.dangling_recvr_pa_time_flag = 'Y'
+            OR   dngl.dangling_exp_en_time_flag = 'Y'
+            OR   dngl.dangling_exp_gl_time_flag = 'Y'
+            OR   dngl.dangling_exp_pa_time_flag = 'Y'   );
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Actuals: Missing Periods</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PER_ACTUALS._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Actual transactions exist with missing periods</issue>
+          <action> [A] If the transaction date is correct, then define a period for that date. [B] If the transaction date is incorrect , then correct the date.
+          </action>
+        </message>
+      </then>
+    </if>
+    
+    <sql name="SQL_MISSING_PERIODS_COM_RES_GL_ENT_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,
+                  'I','Invoice',
+                  'P','Purchase Order',
+                  'R','Requisition Order',
+                  'O','Other',NULL) "Transaction Source",
+                pct.cmt_number "CMT Number",
+                pct.cmt_line_number "CMT Line Number",
+                ppa.segment1 "Project Number",
+                horg1.name "Operating Unit",
+                horg2.name "Organization",
+                pt.task_name "Task",
+                dngl.expenditure_type "Expenditure Type",
+                dngl.expenditure_category "Expenditure Category",
+                dngl.revenue_category "Revenue Category",
+                dngl.system_linkage_function "System Linkage Function",
+                to_date(prvdr_gl_time_id,'J') "Resource GL Transaction Date",
+                dngl.txn_currency_code "Transaction Currency",
+                ppa.project_currency_code "Project Currency",
+                ppa.projfunc_currency_code "Project Functional Currency",
+                txn_revenue "Revenue",
+                txn_raw_cost       "Raw Cost",
+                txn_brdn_cost      "Burdened Cost"
+        FROM    pji_fm_dngl_fin dngl,
+                pa_commitment_txns pct,
+                pa_projects_all ppa,
+                pa_tasks pt,
+                hr_all_organization_units horg1,
+                hr_all_organization_units horg2
+        WHERE   ppa.project_id = :1
+        AND     dngl.project_id = ppa.project_id
+        AND     dngl.task_id = pt.task_id(+)
+        AND     dngl.project_org_id = horg1.organization_id
+        AND     dngl.project_organization_id = horg2.organization_id
+        AND     dngl.record_type = 'M'
+        AND     dngl.project_id = pct.project_id
+        AND     dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+        AND     dngl.TASK_ID = pct.task_id
+        AND     nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+        AND     nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+        AND     nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+        AND     nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+        AND     nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+        AND     nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+        AND     nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+        AND     nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+        AND     to_date(dngl.prvdr_gl_time_id,'J') = 
+                    NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+        AND     dngl.dangling_prvdr_en_time_flag = 'Y'; 
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Resource GL Date/Enterprise Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_RES_GL_ENT_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Resource GL dates exist with missing periods in the Enterprise calendar</issue>
+          <action>[A] If the resource GL date is correct, then define a period for that date in the Enterprise calendar. [B] If the resource GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+
+    <sql name="SQL_MISSING_PERIODS_COM_RES_GL_GL_CAL">
+      <statement>
+        SELECT  decode(CMT_RECORD_TYPE,
+                    'I','Invoice',
+                    'P','Purchase Order',
+                    'R','Requisition Order',
+                    'O','Other',
+                    NULL) "Transaction Source",
+                pct.cmt_number "CMT Number",
+                pct.cmt_line_number "CMT Line Number",
+                ppa.segment1 "Project Number",
+                horg1.name "Operating Unit",
+                horg2.name "Organization",
+                pt.task_name "Task",
+                dngl.expenditure_type "Expenditure Type",
+                dngl.expenditure_category "Expenditure Category",
+                dngl.revenue_category "Revenue Category",
+                dngl.system_linkage_function "System Linkage Function",
+                to_date(prvdr_gl_time_id,'J') "Resource GL Transaction Date",
+                dngl.txn_currency_code "Transaction Currency",
+                ppa.project_currency_code "Project Currency",
+                ppa.projfunc_currency_code "Project Functional Currency",
+                txn_revenue "Revenue",
+                txn_raw_cost       "Raw Cost",
+                txn_brdn_cost      "Burdened Cost"
+        FROM    pji_fm_dngl_fin dngl,
+                pa_commitment_txns pct,
+                pa_projects_all ppa,
+                pa_tasks pt,
+                hr_all_organization_units horg1,
+                hr_all_organization_units horg2
+        WHERE   ppa.project_id = :1
+        AND     dngl.project_id = ppa.project_id
+        AND     dngl.task_id = pt.task_id(+)
+        AND     dngl.project_org_id = horg1.organization_id
+        AND     dngl.project_organization_id = horg2.organization_id
+        AND     dngl.record_type = 'M'
+        AND     dngl.project_id = pct.project_id
+        AND     dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+        AND     dngl.TASK_ID = pct.task_id
+        AND     nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+        AND     nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+        AND     nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+        AND     nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+        AND     nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+        AND     nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+        AND     nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+        AND     nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+        AND     to_date(dngl.prvdr_gl_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+        AND     dngl.dangling_prvdr_gl_time_flag = 'Y'; 
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Resource GL Date/GL Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_RES_GL_GL_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment resource GL dates exist with missing periods in the GL calendar</issue>
+          <action>[A] If the resource GL date is correct, then define a period for that date in the GL calendar. [B] If the resource GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+      
+    <sql name="SQL_MISSING_PERIODS_COM_RES_PA_PA_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,
+                   'I','Invoice',
+                   'P','Purchase Order',
+                   'R','Requisition Order',
+                   'O','Other',
+                   NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(prvdr_pa_time_id,'J') "Resource PA Transaction Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.prvdr_pa_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+           AND dngl.dangling_prvdr_pa_time_flag = 'Y';
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Resource PA Transaction Date/PA Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_RES_PA_PA_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment resource PA dates exist with missing periods in the PA calendar</issue>
+          <action>[A] If the resource PA date is correct, then define a period for that date in the PA calendar. [B] If the resource PA transaction date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+      
+    <sql name="SQL_MISSING_PERIODS_COM_PROJ_GL_ENT_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,'I','Invoice','P','Purchase Order','R','Requisition Order','O','Other',NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(recvr_gl_time_id,'J') "Project GL Transaction Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.recvr_gl_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+           AND dngl.dangling_recvr_en_time_flag = 'Y';    
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Project GL Date/Enterprise Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_PROJ_GL_ENT_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment project GL dates exist with missing periods in the Enterprise calendar</issue>
+          <action>[A] If the project GL date is correct, then define a period for that date in the Enterprise calendar. [B] If the project GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+      
+    <sql name="SQL_MISSING_PERIODS_COM_PROJ_GL_GL_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,'I','Invoice','P','Purchase Order','R','Requisition Order','O','Other',NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(recvr_gl_time_id,'J') "Project GL Transaction Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.recvr_gl_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+           AND dngl.dangling_recvr_gl_time_flag = 'Y';   
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Project GL Date/GL Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_PROJ_GL_GL_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment project GL dates exist with missing periods in the GL calendar</issue>
+          <action>[A] If the project GL date is correct, then define a period for that date in the GL calendar. [B] If the project GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+    
+    <sql name="SQL_MISSING_PERIODS_COM_PROJ_PA_PA_CAL">
+      <statement>
+         SELECT decode(CMT_RECORD_TYPE,'I','Invoice','P','Purchase Order','R','Requisition Order','O','Other',NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(recvr_pa_time_id,'J') "Project PA Transaction Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.recvr_pa_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))   
+           AND dngl.dangling_recvr_pa_time_flag = 'Y';
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Project PA Date/PA Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_PROJ_PA_PA_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment project PA dates exist with missing periods in the PA calendar</issue>
+          <action>[A] If the project PA date is correct, then define a period for that date in the PA calendar. [B] If the project PA date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+
+    <sql name="SQL_MISSING_PERIODS_COM_EI_ENT_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,'I','Invoice','P','Purchase Order','R','Requisition Order','O','Other',NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(expenditure_item_time_id,'J') "Expenditure Item Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.expenditure_item_time_id,'J') = pct.EXPENDITURE_ITEM_DATE   
+           AND dngl.dangling_exp_en_time_flag = 'Y'; 
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Expenditure Item Date/Enterprise Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_EI_ENT_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment expenditure item dates exist with missing periods in the Enterprise calendar</issue>
+          <action>[A] If the expenditure item date is correct, then define a period for that date in the Enterprise calendar. [B] If the expenditure item date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+
+    <sql name="SQL_MISSING_PERIODS_COM_EI_GL_CAL">
+      <statement>
+        SELECT decode(CMT_RECORD_TYPE,'I','Invoice','P','Purchase Order','R','Requisition Order','O','Other',NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(expenditure_item_time_id,'J') "Expenditure Item Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.expenditure_item_time_id,'J') = pct.EXPENDITURE_ITEM_DATE   
+           AND dngl.dangling_exp_gl_time_flag = 'Y';  
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Expenditure Item Date/GL Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_EI_GL_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment expenditure item dates exist with missing periods in the GL calendar</issue>
+          <action>[A] If the expenditure item date is correct, then define a period for that date in the GL calendar. [B] If the expenditure item date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+      
+    <sql name="SQL_MISSING_PERIODS_COM_EI_PA_CAL">
+      <statement>
+         SELECT decode(CMT_RECORD_TYPE,
+                  'I','Invoice',
+                  'P','Purchase Order',
+                  'R','Requisition Order',
+                  'O','Other',
+                  NULL) "Transaction Source",
+               pct.cmt_number "CMT Number",
+               pct.cmt_line_number "CMT Line Number",
+               ppa.segment1 "Project Number",
+               horg1.name "Operating Unit",
+               horg2.name "Organization",
+               pt.task_name "Task",
+               dngl.expenditure_type "Expenditure Type",
+               dngl.expenditure_category "Expenditure Category",
+               dngl.revenue_category "Revenue Category",
+               dngl.system_linkage_function "System Linkage Function",
+               to_date(expenditure_item_time_id,'J') "Expenditure Item Date",
+               dngl.txn_currency_code "Transaction Currency",
+               ppa.project_currency_code "Project Currency",
+               ppa.projfunc_currency_code "Project Functional Currency",
+               txn_revenue "Revenue",
+               txn_raw_cost       "Raw Cost",
+               txn_brdn_cost      "Burdened Cost"
+          FROM pji_fm_dngl_fin dngl,
+               pa_commitment_txns pct,
+               pa_projects_all ppa,
+               pa_tasks pt,
+               hr_all_organization_units horg1,
+               hr_all_organization_units horg2
+         WHERE ppa.project_id = :1
+           AND dngl.project_id = ppa.project_id
+           AND dngl.task_id = pt.task_id(+)
+           AND dngl.project_org_id = horg1.organization_id
+           AND dngl.project_organization_id = horg2.organization_id
+           AND dngl.record_type = 'M'
+           AND dngl.project_id = pct.project_id
+           AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+           AND dngl.TASK_ID = pct.task_id
+           AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+           AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+           AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+           AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+           AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+           AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+           AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+           AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+           AND to_date(dngl.expenditure_item_time_id,'J') = pct.EXPENDITURE_ITEM_DATE   
+           AND dngl.dangling_exp_pa_time_flag = 'Y';     
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Periods for Expenditure Item Date/PA Calendar</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_COM_EI_PA_CAL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment expenditure item dates exist with missing periods in the PA calendar</issue>
+          <action>[A] If the expenditure item date is correct, then define a period for that date in the PA calendar. [B] If the expenditure item date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>   
+      
+  </section> <!-- pjisc006.sql -->
+
+  <section> <!-- pjisc007.sql section -->
+    <title>Conversion Rate Validations for Cost and Commitment Data</title>
+    <description>This section will validate that primary and secondary global currency conversion rates exist for actual and commitment GL and PA dates
+    </description>
+    <sql name="SQL_MISSING_CONV_RT_ACTUALS">
+      <statement>
+           SELECT ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             dngl.expenditure_type "Expenditure Type",
+             dngl.expenditure_category "Expenditure Category",
+             dngl.revenue_category "Revenue Category",
+             dngl.system_linkage_function "System Linkage Function",
+             to_date(recvr_gl_time_id,'J') "GL Transaction Date",
+             decode(dngl.dangling_recvr_gl_rate_flag,'Y','Yes',NULL) "GL-Missing Primary Rate",
+             decode(dngl.dangling_recvr_gl_rate2_flag,'Y','Yes',NULL) "GL-Missing Secondary Rate",
+             to_date(recvr_pa_time_id,'J') "PA Transaction Date",
+             decode(dngl.dangling_recvr_pa_rate_flag,'Y','Yes',NULL) "PA-Missing Primary Rate",
+             decode(dngl.dangling_recvr_pa_rate2_flag,'Y','Yes',NULL) "PA-Missing Secondary Rate",
+             to_date(expenditure_item_time_id,'J') "Expenditure Item Date",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_raw_cost       "Raw Cost",
+             txn_brdn_cost      "Burdened Cost"	   
+        FROM pji_fm_dngl_fin           dngl,
+             pa_projects_all           ppa,
+             pa_tasks                  pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id       = :1
+         AND dngl.project_id      = ppa.project_id
+         AND dngl.task_id         = pt.task_id(+)
+         AND dngl.project_org_id  = horg1.organization_id
+         AND dngl.project_organization_id = horg2.organization_id
+         AND dngl.RECORD_TYPE     = 'A'
+         AND (dngl.dangling_recvr_gl_rate_flag  = 'Y'
+           OR dngl.dangling_recvr_pa_rate_flag  = 'Y'
+           OR dngl.dangling_recvr_gl_rate2_flag = 'Y'
+           OR dngl.dangling_recvr_pa_rate2_flag = 'Y');
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Actuals: Missing Conversion Rates</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_CONV_RT_ACTUALS._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Actual transaction dates exist with missing conversion rates</issue>
+          <action>[A] If the transaction date is correct, then define a conversion rate for that date. [B] If the transaction date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>
+    
+    <sql name="SQL_MISSING_PRIMARY_CONV_RT_COM_GL">
+      <statement>
+      SELECT decode(CMT_RECORD_TYPE,
+               'I','Invoice',
+               'P','Purchase Order',
+               'R','Requisition Order',
+               'O','Other',NULL) "Transaction Source",
+             pct.cmt_number "CMT Number",
+             pct.cmt_line_number "CMT Line Number",
+             ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             dngl.expenditure_type "Expenditure Type",
+             dngl.expenditure_category "Expenditure Category",
+             dngl.revenue_category "Revenue Category",
+             dngl.system_linkage_function "System Linkage Function",
+             to_date(recvr_gl_time_id,'J') "GL Transaction Date",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_raw_cost       "Raw Cost",
+             txn_brdn_cost      "Burdened Cost"	   
+        FROM pji_fm_dngl_fin           dngl,
+               pa_commitment_txns        pct,
+             pa_projects_all           ppa,
+             pa_tasks                  pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id                   = :1
+         AND dngl.project_id                  = ppa.project_id
+         AND dngl.task_id                     = pt.task_id(+)
+         AND dngl.project_org_id              = horg1.organization_id
+         AND dngl.project_organization_id     = horg2.organization_id
+         AND dngl.record_type = 'M'
+         AND dngl.project_id = pct.project_id
+         AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+         AND dngl.TASK_ID = pct.task_id
+         AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+         AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+         AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+         AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+         AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+         AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+         AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+         AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+         AND to_date(dngl.recvr_gl_time_id,'J') = 
+              NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))
+         AND dngl.dangling_recvr_gl_rate_flag  = 'Y';
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Primary Global Currency Conversion Rates for GL Date</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PRIMARY_CONV_RT_COM_GL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment GL dates exist with missing conversion rates</issue>
+          <action>[A] If the GL date is correct, then define a primary conversion rate for that date. [B] If the GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>  
+
+    <sql name="SQL_MISSING_PRIMARY_CONV_RT_COM_PA">
+      <statement>
+      SELECT decode(CMT_RECORD_TYPE,
+              'I','Invoice',
+              'P','Purchase Order',
+              'R','Requisition Order',
+              'O','Other',NULL) "Transaction Source",
+             pct.cmt_number "CMT Number",
+             pct.cmt_line_number "CMT Line Number",
+             ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             dngl.expenditure_type "Expenditure Type",
+             dngl.expenditure_category "Expenditure Category",
+             dngl.revenue_category "Revenue Category",
+             dngl.system_linkage_function "System Linkage Function",
+             to_date(recvr_pa_time_id,'J') "PA Transaction Date",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_raw_cost       "Raw Cost",
+             txn_brdn_cost      "Burdened Cost"	   
+        FROM pji_fm_dngl_fin           dngl,
+             pa_commitment_txns        pct,
+             pa_projects_all           ppa,
+             pa_tasks                  pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id                   = :1
+         AND dngl.project_id                  = ppa.project_id
+         AND dngl.task_id                     = pt.task_id(+)
+         AND dngl.project_org_id              = horg1.organization_id
+         AND dngl.project_organization_id     = horg2.organization_id
+         AND dngl.record_type = 'M'
+         AND dngl.project_id = pct.project_id
+         AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+         AND dngl.TASK_ID = pct.task_id
+         AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+         AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+         AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+         AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+         AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+         AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+         AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+         AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+         AND to_date(dngl.recvr_pa_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))
+         AND dngl.dangling_recvr_pa_rate_flag  = 'Y'; 
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Primary Global Currency Conversion Rates for PA Date</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PRIMARY_CONV_RT_COM_PA._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment PA dates exist with missing conversion rates</issue>
+          <action>[A] If the PA date is correct, then define a primary conversion rate for that date. [B] If the PA date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>  
+
+    <sql name="SQL_MISSING_SECONDARY_CONV_RT_COM_GL">
+      <statement>
+      SELECT decode(CMT_RECORD_TYPE,
+              'I','Invoice',
+              'P','Purchase Order',
+              'R','Requisition Order',
+              'O','Other',NULL) "Transaction Source",
+             pct.cmt_number "CMT Number",
+             pct.cmt_line_number "CMT Line Number",
+             ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             dngl.expenditure_type "Expenditure Type",
+             dngl.expenditure_category "Expenditure Category",
+             dngl.revenue_category "Revenue Category",
+             dngl.system_linkage_function "System Linkage Function",
+             to_date(recvr_gl_time_id,'J') "GL Transaction Date",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_raw_cost       "Raw Cost",
+             txn_brdn_cost      "Burdened Cost"	   
+        FROM pji_fm_dngl_fin           dngl,
+             pa_commitment_txns        pct,
+             pa_projects_all           ppa,
+             pa_tasks                  pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id                   = :1
+         AND dngl.project_id                  = ppa.project_id
+         AND dngl.task_id                     = pt.task_id(+)
+         AND dngl.project_org_id              = horg1.organization_id
+         AND dngl.project_organization_id     = horg2.organization_id
+         AND dngl.record_type = 'M'
+         AND dngl.project_id = pct.project_id
+         AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+         AND dngl.TASK_ID = pct.task_id
+         AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+         AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+         AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+         AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+         AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+         AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+         AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+         AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+         AND to_date(dngl.recvr_gl_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))
+         AND dngl.dangling_recvr_gl_rate2_flag  = 'Y';  
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Secondary Global Currency Conversion Rates for GL Date</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_SECONDARY_CONV_RT_COM_GL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment GL dates exist with missing secondary conversion rates</issue>
+          <action>[A] If the GL date is correct, then define a secondary conversion rate for that date. [B] If the GL date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>   
+ 
+    <sql name="SQL_MISSING_SECONDARY_CONV_RT_COM_PA">
+      <statement>
+      SELECT decode(CMT_RECORD_TYPE,
+              'I','Invoice',
+              'P','Purchase Order',
+              'R','Requisition Order',
+              'O','Other',NULL) "Transaction Source",
+             pct.cmt_number "CMT Number",
+             pct.cmt_line_number "CMT Line Number",
+             ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             dngl.expenditure_type "Expenditure Type",
+             dngl.expenditure_category "Expenditure Category",
+             dngl.revenue_category "Revenue Category",
+             dngl.system_linkage_function "System Linkage Function",
+             to_date(recvr_pa_time_id,'J') "PA Transaction Date",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_raw_cost       "Raw Cost",
+             txn_brdn_cost      "Burdened Cost"	   
+        FROM pji_fm_dngl_fin           dngl,
+             pa_commitment_txns        pct,
+             pa_projects_all           ppa,
+             pa_tasks                  pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id                   = :1
+         AND dngl.project_id                  = ppa.project_id
+         AND dngl.task_id                     = pt.task_id(+)
+         AND dngl.project_org_id              = horg1.organization_id
+         AND dngl.project_organization_id     = horg2.organization_id
+         AND dngl.record_type = 'M'
+         AND dngl.project_id = pct.project_id
+         AND dngl.EXPENDITURE_ORGANIZATION_ID = pct.ORGANIZATION_ID
+         AND dngl.TASK_ID = pct.task_id
+         AND nvl(dngl.vendor_id,-99) = nvl(pct.vendor_id,-99)
+         AND nvl(dngl.EXPENDITURE_TYPE,'XXX') = nvl(pct.EXPENDITURE_TYPE,'XXX')
+         AND nvl(dngl.EXPENDITURE_CATEGORY,'XXX') = nvl(pct.EXPENDITURE_CATEGORY,'XXX')
+         AND nvl(dngl.REVENUE_CATEGORY,'XXX') = nvl(pct.REVENUE_CATEGORY,'XXX')
+         AND nvl(dngl.BOM_LABOR_RESOURCE_ID,-99) = nvl(pct.BOM_LABOR_RESOURCE_ID,-99)
+         AND nvl(dngl.BOM_EQUIPMENT_RESOURCE_ID,-99) = nvl(pct.BOM_EQUIPMENT_RESOURCE_ID,-99)
+         AND nvl(dngl.INVENTORY_ITEM_ID,-99) = nvl(pct.INVENTORY_ITEM_ID,-99)
+         AND nvl(dngl.SYSTEM_LINKAGE_FUNCTION,'XXX') = nvl(pct.SYSTEM_LINKAGE_FUNCTION,'XXX')
+         AND to_date(dngl.recvr_pa_time_id,'J') = NVL(CMT_PROMISED_DATE,NVL(CMT_NEED_BY_DATE,EXPENDITURE_ITEM_DATE))
+         AND dngl.dangling_recvr_pa_rate2_flag  = 'Y';   
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Commitments: Missing Secondary Global Currency Conversion Rates for PA Date</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_SECONDARY_CONV_RT_COM_PA._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Commitment PA dates exist with missing secondary conversion rates</issue>
+          <action>[A] If the PA date is correct, then define a secondary conversion rate for that date. [B] If the PA date is incorrect, then correct the date. 
+          </action>
+        </message>
+      </then>
+    </if>  
+ 
+  </section> <!-- pjisc007.sql -->
+  
+  <section> <!-- pjisc008.sql section -->
+    <title>Validations for Billing Activity Data</title>
+    <description>This section will validate period and conversion rates exist for PA and GL dates associated with Billing, Revenue, and Funding activities.
+    </description>
+ 
+     <sql name="SQL_MISSING_CONV_RT_BILL">
+      <statement>
+      SELECT ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             to_date(gl_time_id,'J') "GL Transaction Date",
+             decode(dngl.dangling_gl_rate_flag,'Y','Yes',NULL) "GL-Missing Primary Rate",
+             decode(dngl.dangling_gl_rate2_flag,'Y','Yes',NULL) "GL-Missing Secondary Rate",
+             to_date(pa_time_id,'J') "PA Transaction Date",
+             decode(dngl.dangling_pa_rate_flag,'Y','Yes',NULL) "PA-Missing Primary Rate",
+             decode(dngl.dangling_pa_rate2_flag,'Y','Yes',NULL) "PA-Missing Secondary Rate",            
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_funding "Funding",
+             txn_initial_funding_amount "Initial Funding Amount",
+             txn_additional_funding_amount "Additional Funding Amount",
+             txn_cancelled_funding_amount "Cancelled Funding Amount",
+             txn_funding_adjustment_amount "Funding Adjustment Amount",
+             txn_revenue_writeoff "Revenue Writeoff",
+             txn_ar_invoice_amount "AR Invoice Amount",
+             txn_ar_cash_applied_amount "AR Cash Applied Amount",
+             txn_ar_invoice_writeoff_amount "AR Invoice Writeoff Amount",
+             txn_ar_credit_memo_amount "AR Credit Memo Amount",
+             txn_unbilled_receivables "Unbilled Receivables",
+             txn_unearned_revenue "Unearned Revenue",
+             txn_ar_unappr_invoice_amount "AR Unapproved Invoice Amount",
+             txn_ar_appr_invoice_amount "AR Approved Invoice Amount",
+             txn_ar_amount_due "AR Amount Due",
+             txn_ar_amount_overdue "AR Amount OverDue"
+        FROM pji_fm_dngl_act dngl,
+             pa_projects_all ppa,
+             pa_tasks pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id  = :1
+         AND dngl.project_id = ppa.project_id
+         AND dngl.task_id = pt.task_id(+)
+         AND dngl.project_org_id = horg1.organization_id
+         AND dngl.project_organization_id = horg2.organization_id
+         AND (dngl.dangling_gl_rate_flag = 'Y'
+         OR    dngl.dangling_pa_rate_flag = 'Y'
+         OR    dngl.dangling_gl_rate2_flag = 'Y'
+         OR    dngl.dangling_pa_rate2_flag = 'Y');
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Missing Conversion Rates for Billing Activities</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_CONV_RT_BILL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Dates exist with missing conversion rates</issue>
+          <action>[A] If the indicated date is correct, then define the appropriate conversion rates for that date. [B] If the dates are incorrect, then correct the dates. 
+          </action>
+        </message>
+      </then>
+    </if>   
+    
+    <sql name="SQL_MISSING_PERIODS_BILL">
+      <statement>
+      SELECT ppa.segment1 "Project Number",
+             horg1.name "Operating Unit",
+             horg2.name "Organization",
+             pt.task_name "Task",
+             to_date(gl_time_id,'J') "GL Transaction Date",
+             decode(dngl.dangling_en_time_flag,'Y','Yes',NULL) "GL Date Outside Enterprise Cal",
+             decode(dngl.dangling_gl_time_flag,'Y','Yes',NULL) "GL Date Outside GL Cal", 
+             to_date(pa_time_id,'J') "PA Transaction Date",
+             decode(dngl.dangling_pa_time_flag,'Y','Yes',NULL) "PA Date  Outside PA Cal",
+             dngl.txn_currency_code "Transaction Currency",
+             ppa.project_currency_code "Project Currency",
+             ppa.projfunc_currency_code "Project Functional Currency",
+             txn_revenue "Revenue",
+             txn_funding "Funding",
+             txn_initial_funding_amount "Initial Funding Amount",
+             txn_additional_funding_amount "Additional Funding Amount",
+             txn_cancelled_funding_amount "Cancelled Funding Amount",
+             txn_funding_adjustment_amount "Funding Adjustment Amount",
+             txn_revenue_writeoff "Revenue Writeoff",
+             txn_ar_invoice_amount "AR Invoice Amount",
+             txn_ar_cash_applied_amount "AR Cash Applied Amount",
+             txn_ar_invoice_writeoff_amount "AR Invoice Writeoff Amount",
+             txn_ar_credit_memo_amount "AR Credit Memo Amount",
+             txn_unbilled_receivables "Unbilled Receivables",
+             txn_unearned_revenue "Unearned Revenue",
+             txn_ar_unappr_invoice_amount "AR Unapproved Invoice Amount",
+             txn_ar_appr_invoice_amount "AR Approved Invoice Amount",
+             txn_ar_amount_due "AR Amount Due",
+             txn_ar_amount_overdue "AR Amount OverDue"
+      FROM   pji_fm_dngl_act dngl,
+             pa_projects_all ppa,
+             pa_tasks pt,
+             hr_all_organization_units horg1,
+             hr_all_organization_units horg2
+       WHERE ppa.project_id = :1
+         AND dngl.project_id = ppa.project_id
+         AND dngl.task_id = pt.task_id(+)
+         AND dngl.project_org_id = horg1.organization_id
+         AND dngl.project_organization_id = horg2.organization_id
+         AND (dngl.dangling_en_time_flag = 'Y'
+         OR    dngl.dangling_gl_time_flag = 'Y'
+         OR    dngl.dangling_pa_time_flag = 'Y');
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Missing Periods for Billing Activities</tableHeading>
+    </sql>
+    <if test="$SQL_MISSING_PERIODS_BILL._RowCount != 0">
+      <then>
+        <message type="warning">
+          <issue>Dates exist with missing periods</issue>
+          <action>[A] If the indicated date is correct, then define the appropriate periods to include that date. [B] If the dates are incorrect, then correct the dates. 
+          </action>
+        </message>
+      </then>
+    </if> 
+  </section> <!-- pjisc008.sql -->
+
+  <section>
+    <title>PJI_PJP_WBS_HEADER</title>
+    <sql name="SQL_PJI_PJP_WBS_HEADER">
+      <statement>SELECT * FROM PJI_PJP_WBS_HEADER WHERE project_id = :1</statement>
+      <sqlParam dataType="BigDecimal" bindTo="1"
+                value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+  <section>
+    <title>PJI_PJP_RBS_HEADER</title>
+    <sql name="SQL_PJI_PJP_RBS_HEADER">
+      <statement>SELECT * FROM PJI_PJP_RBS_HEADER WHERE project_id = :1</statement>
+      <sqlParam dataType="BigDecimal" bindTo="1"
+                value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+  
+  
+  <section>
+    <title>Project RBS Setup</title>
+    <sql name="PROJ_RBS_HEADERS">
+      <statement>
+        SELECT  a.project_id "Project ID", 
+                a.rbs_header_id "RBS Header ID",
+		h.name "RBS Name",
+		a.rbs_version_id "RBS Version ID",
+		a.reporting_usage_flag "Reporting Usage Flag",
+		a.primary_reporting_rbs_flag  "Primary Reporting RBS Flag",
+                a.assignment_status "Assignment Status"
+	FROM    PA_RBS_PRJ_ASSIGNMENTS a,
+                PA_RBS_HEADERS_TL h 
+	WHERE   a.project_id = :1
+	AND     h.rbs_header_id = a.rbs_header_id
+	AND     h.LANGUAGE = 'US'
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>Project RBS Assignments</tableHeading>
+    </sql>
+    <sql name="RBS_VERSION_DETAILS">
+      <statement>
+        SELECT  rbs_header_id "RBS Header ID",
+                rbs_version_id "RBS Version ID",
+                current_reporting_flag "Current Reporting Flag",
+                status_code "Status Code",
+		version_start_date "Version Start Date",
+		version_end_date  "Version End Date"
+	FROM    PA_RBS_VERSIONS_B 
+	WHERE   RBS_HEADER_ID IN (
+                    SELECT  rbs_header_id 
+                    FROM    PA_RBS_PRJ_ASSIGNMENTS 
+                    WHERE   project_id = :1) 
+        ORDER BY rbs_header_id,rbs_version_id;
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_PROJECT_DATA.project_id"/>
+      <tableHeading>RBS Version Details</tableHeading>
+    </sql>
+    
+<!--    <sql name="RBS_SETUP">
+      <statement>
+              SELECT prj_asgnmnt.rbs_header_id "RBS Header ID",
+                rbs_hdr.name "RBS Name",
+                prj_asgnmnt.rbs_version_id "Assignment RBS Version",
+                prj_asgnmnt.reporting_usage_flag "Reporting Usage Flag",
+                prj_asgnmnt.primary_reporting_rbs_flag  "Primary Reporting RBS Flag",
+                rbs_cur.rbs_version_id "Current RBS Version",
+                rbs_cur.version_start_date "Current Version Start Date",
+                rbs_cur.version_end_date "Current Version End Date",
+                rbs_wrk.rbs_version_id "Working RBS Version",
+                rbs_wrk.version_start_date "Working Version Start Date",
+                rbs_wrk.version_end_date "Working Version End Date"
+        FROM PA_RBS_PRJ_ASSIGNMENTS prj_asgnmnt,
+             PA_RBS_HEADERS_TL rbs_hdr,
+             PA_RBS_VERSIONS_B rbs_cur,
+             PA_RBS_VERSIONS_B rbs_wrk
+        WHERE prj_asgnmnt.project_id = :1
+        AND rbs_hdr.rbs_header_id = prj_asgnmnt.rbs_header_id
+        AND rbs_hdr.LANGUAGE = 'US'
+        AND rbs_cur.rbs_header_id (+) = rbs_hdr.rbs_header_id
+        AND rbs_cur.current_reporting_flag (+) = 'Y'
+        AND rbs_cur.status_code (+) = 'FROZEN'
+        AND rbs_wrk.rbs_header_id (+) = rbs_hdr.rbs_header_id
+        AND rbs_wrk.status_code (+) = 'WORKING'
+        </statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+-->
+  </section>
+  
+  
+  <section>
+    <title>PA_PROJ_FP_OPTIONS</title>
+    <sql name="SQL_PA_PROJ_FP_OPTIONS">
+      <statement>SELECT * FROM PA_PROJ_FP_OPTIONS WHERE PROJECT_ID = :1</statement>
+      <sqlParam dataType="BigDecimal" bindTo="1"
+                value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+  <section>
+    <title>PJI_FP_XBS_ACCUM_F</title>
+    <sql name="SQL_PJI_FP_XBS_ACCUM_F" maxDisplayRows="100">
+      <statement>
+        SELECT  tmp.PLAN_VERSION_ID pvi,
+                tmp.PLAN_TYPE_ID pti , SUBSTR(tmp.PROJECT_ELEMENT_ID, 1, 10)
+                pei , tmp.TIME_ID ti , tmp.CALENDAR_TYPE ct ,
+                tmp.RBS_ELEMENT_ID rei, tmp.RBS_VERSION_ID rvi ,
+                tmp.RBS_AGGR_LEVEL ral, tmp.WBS_ROLLUP_FLAG wrf,
+                tmp.PRG_ROLLUP_FLAG prf , tmp.CURR_RECORD_TYPE_ID crti,
+                tmp.CURRENCY_CODE cc , tmp.brdn_cost bc, tmp.act_brdn_cost abc,
+                tmp.etc_brdn_cost ebc , tmp.labor_hrs lh, tmp.act_labor_hrs
+                alh, tmp.etc_labor_hrs elh , tmp.equipment_hours eh,
+                tmp.act_equip_hrs aeh, tmp.etc_equip_hrs eeh 
+        FROM    PJI_FP_XBS_ACCUM_F tmp 
+        WHERE   tmp.project_id = :1 
+        AND     bitand(tmp.curr_record_type_id, 28) &gt; 0 
+        AND     rownum &lt;=500
+        ORDER BY pvi, rvi, ti, wrf, ral, pei, rei, cc
+      </statement>
+      <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+  
+  <section>
+    <title>Structure Level Fact Data</title>
+    <section>
+      <title>Workplan</title>
+      <sql name="SQL_PJI_FP_XBS_ACCUM_F_WP" maxDisplayRows="1000" store="false">
+        <statement>
+          SELECT  f.* 
+          FROM    pji_fp_xbs_accum_f f,
+                  pa_projects_all p
+          WHERE   f.project_id         = :1
+          AND     f.project_element_id =
+                    pa_project_structure_utils.get_fin_structure_id(f.project_id)
+          AND     f.calendar_type      = 'A'
+          AND     f.time_id            = -1
+          AND     f.rbs_aggr_level     = 'T'
+          AND     f.wbs_rollup_flag    = 'Y'
+          AND     f.prg_rollup_flag    = 'N'
+          AND     f.rbs_version_id     = -1
+          AND     f.plan_type_id       = 10
+          AND     bitand(f.curr_record_type_id,8) = 8
+          AND     f.currency_code      = p.projfunc_currency_code
+          AND     f.project_id         = p.project_id
+          ORDER BY f.plan_version_id
+        </statement>
+        <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      </sql>
+    </section>
+  
+    <section>
+      <title>Financial Plan (Original and Current Baseline)</title>
+      <sql name="SQL_PJI_FP_XBS_ACCUM_F_FP" maxDisplayRows="1000" store="false">
+        <statement>
+          SELECT  f.* 
+          FROM    pji_fp_xbs_accum_f f,
+                  pa_projects_all p
+          WHERE   f.project_id         = :1
+          AND     f.project_element_id = 
+                      pa_project_structure_utils.get_fin_structure_id(f.project_id)
+          AND     f.calendar_type      = 'A'
+          AND     f.time_id            = -1
+          AND     f.rbs_aggr_level     = 'T'
+          AND     f.wbs_rollup_flag    = 'Y'
+          AND     f.prg_rollup_flag    = 'N'
+          AND     f.rbs_version_id     = -1
+          AND     f.currency_code      = p.projfunc_currency_code
+          AND     bitand(f.curr_record_type_id,8) = 8
+          AND     f.project_id         = p.project_id
+          AND     f.plan_type_id       IN (
+              SELECT b.fin_plan_type_id
+              FROM   pa_budget_versions b
+              WHERE  b.project_id = f.project_id)
+          AND     f.plan_type_id NOT   IN (-1,10) 
+          AND     f.plan_version_id    IN (-3,-4) 
+          ORDER BY f.plan_type_id, f.plan_version_id
+        </statement>
+        <sqlParam dataType="BigDecimal" bindTo="1" value="$SQL_PROJECT_DATA.project_id"/>
+      </sql>
+    </section>  
+  </section>
+  
+  <section>
+    <title>PA_XBS_DENORM</title>
+    <sql name="SQL_PA_XBS_DENORM">
+      <statement>SELECT xbs.* FROM PA_XBS_DENORM xbs WHERE 1=1 AND
+                 (xbs.sup_project_id, xbs.struct_version_id) IN (SELECT
+                 project_id, project_structure_version_id FROM
+                 PA_BUDGET_VERSIONS bv WHERE 1=1 AND (
+                 bv.project_structure_version_id =
+                 Pa_Project_Structure_Utils.GET_FIN_STRUC_VER_ID(bv.project_id))
+                 AND bv.wp_version_flag = 'Y' AND bv.project_id = :1 )</statement>
+      <sqlParam dataType="BigDecimal" bindTo="1"
+                value="$SQL_PROJECT_DATA.project_id"/>
+    </sql>
+  </section>
+  <section>
+    <title>PJI_ORG_EXTR_INFO</title>
+    <sql name="SQL_PJI_ORG_EXTR_INFO">
+      <statement>SELECT * FROM PJI_ORG_EXTR_INFO</statement>
+    </sql>
+  </section>
+  <section>
+    <title>Budget Information</title>
+    <api name="getBudgetsUIC">
+      <method>oracle.apps.pa.diag.PAUtility2.getBudgetsUIC</method>
+      <apiParam dataType="oracle.apps.fnd.oam.diagnostics.report.ReportContext" 
+          paramNumber="1" value="$CONTEXT.ReportContext"/>
+      <apiParam dataType="Connection" paramNumber="2" value="$CONTEXT.connection" />
+      <apiParam dataType="BigDecimal" paramNumber="3" value="$SQL_PROJECT_DATA.project_id" />
+      <apiParam dataType="String" paramNumber="4"></apiParam>
+      <notes></notes>
+    </api>
+    <section>
+      <title>Budget Lines</title>
+      <sql name="SQL_PA_BUDGET_LINES" maxDisplayRows="400">
+          <statement>
+          SELECT  bl.* 
+          FROM    PA_BUDGET_LINES bl , 
+                  PA_BUDGET_VERSIONS bv
+          WHERE   bl.budget_version_id = bv.budget_version_id 
+          AND     bv.project_id = :1
+          ORDER BY bl.resource_assignment_id, bl.start_date
+          </statement>
+          <sqlParam dataType="BigDecimal" bindTo="1"
+              value="$SQL_PROJECT_DATA.project_id"/>
+          <tableHeading>PA_BUDGET_LINES</tableHeading>
+      </sql>
+    </section>
+  </section>
+  <section>
+    <title>Reporting Project Status Controls</title>
+    <sql name="SQL_PA_PROJECT_STATUS_CONTROLS">
+      <statement>
+      SELECT  DISTINCT
+              s.project_status_name "Status Name",
+              s.project_status_code "Status Code",
+              s.project_system_status_code "System Status",
+              s.start_date_active "Status Start Date",
+              s.end_date_active   "Status End Date",
+              sc.enabled_flag "Status Reporting Enabled Flag",
+              sc.start_date_active "Control Start Date",
+              sc.end_date_active   "Control End Date"
+      FROM   pa_project_status_controls sc,
+             pa_project_statuses s
+      WHERE  sc.action_code= 'STATUS_REPORTING'
+      AND    sc.status_type = 'PROJECT'
+      AND    sc.project_status_code = s.project_status_code
+      ORDER BY s.project_status_name
+      </statement>
+    </sql>
+  </section>
+
+  <api name="getInvalidObjects">
+    <method>oracle.apps.fnd.oam.diagnostics.report.util.DBUtility.getInvalidObjects</method>
+    <apiParam dataType="oracle.apps.fnd.oam.diagnostics.report.ReportContext" 
+        paramNumber="1" value="$CONTEXT.ReportContext"/>
+    <apiParam dataType="String" paramNumber="2">Invalid Projects Objects</apiParam>
+    <apiParam dataType="String[]" paramNumber="3">PA_,PJI_</apiParam>
+    <apiParam dataType="String[]" paramNumber="4">PACKAGE,PACKAGE BODY,VIEW,MATERIALIZED VIEW</apiParam>
+  </api>
+  
+  <api name="getProductProfiles">
+    <method>oracle.apps.fnd.oam.diagnostics.report.util.FNDUtility.getProductProfiles</method>
+      <apiParam  dataType="oracle.apps.fnd.oam.diagnostics.report.ReportContext" 
+          paramNumber="1" value="$CONTEXT.ReportContext" />
+     <apiParam dataType="String" paramNumber="2">Profile Options</apiParam>
+     <apiParam dataType="int" paramNumber="3">275</apiParam>
+    <notes></notes>
+  </api>
+
+  <api name="getPackageVersionsUIC">
+    <method>oracle.apps.pa.diag.PAUtility2.getPackageVersionsUIC</method>
+    <apiParam dataType="oracle.apps.fnd.oam.diagnostics.report.ReportContext" paramNumber="1"
+        value="$CONTEXT.ReportContext"/>
+    <apiParam dataType="Connection" paramNumber="2" value="$CONTEXT.connection" />
+    <apiParam dataType="String" paramNumber="3">Projects Package Versions</apiParam>
+    <apiParam dataType="String[]" paramNumber="4">
+        PJI_PROCESS_UTIL,PA_PROGRESS_PUB,PA_PROGRESS_UTILS,
+        PA_TASK_ASSIGNMENTS_PVT,PA_RBS_MAPPING,PA_RESOURCE_MAPPING,PA_PROJ_TASK_STRUC_PUB,
+        PA_TASK_PUB1,PA_PROJECT_STRUCTURE_PVT1</apiParam>
+    <apiParam dataType="String[]" paramNumber="5">PJI_FM%,PJI_PJP%,PA_FP%,PJI_PROCESS%</apiParam>
+    <notes/>
+  </api>
+    
+  
+</XMLTest>
+
+
+
+
+

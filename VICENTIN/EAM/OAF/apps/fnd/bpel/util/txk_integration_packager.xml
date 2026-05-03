@@ -1,0 +1,615 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--  $Header: txk_integration_packager.xml 120.0.12010000.13 2010/04/20 11:28:01 mmanku noship $ -->
+<project name="EBS_Technology_Integration_Packager_For_Generic_Integration" default="init">
+
+	<description>Script to the package the EBS Content for Generic_Integration</description> 
+
+	<!-- Set all the required property variables from env 	-->
+
+	<property environment="env"/>
+	<property name="jarsrc" value="${env.APPL_TOP}" />
+	<property name="xmlsrc" value="${env.JAVA_TOP}/oracle/apps" />
+	<property name="zipdestdir" value="${env.APPLRGF}/TXK" />
+	<property name="zipbasedir" value="${env.APPLRGF}/TXK/bpelpayload" />
+	<property name="FMWNodeName" value="fmwnodename" />
+	<property name="FMWIpAddress" value="fmwipaddress" />
+	<property name="EBSDBuser" value="apps" />
+	<property name="DBC_COMMAND" value="CREATE" />
+	<property name="Integration" value="all" />
+	<property name="Partial_AntFile" value="default" />
+	<property name="Partial_PropertiesFile" value="default" />
+	<property name="Partial_TargetDir" value="Partial" />
+	<property name="driverFile" value="default" />
+	<property name="patchDir" value="default" />
+	
+	<target name="init" depends="checkenv">
+		<antcall target="${Integration}"/>
+		<antcall target="zipPayload"/>
+		<echo message="Bpel Payload is archived at ${zipdestdir}/EBS_BPEL_payload.zip" />
+	</target>
+
+	<!-- Executes all the targets -->
+	
+	<target name="all">
+		<antcall target="bpel"/>
+		<antcall target="fndext"/>
+		<echo>END OF EXECUTING ALL</echo>
+	</target>
+
+	<!-- Packages all the bpel related files. -->
+		
+	<target name="bpel">
+		<antcall target="stdBpel"/>
+		<antcall target="dppBpel"/>
+		<echo>END OF EXECUTING ALL</echo>
+	</target>
+
+	<!-- Packages all the standard bpel related files -->
+		
+	<target name="stdBpel"> 
+		<antcall target="copyJarsFromProdTop"/>
+		<antcall target="copyFilesFromJavaTop"/>
+		<antcall target="copyFNDFilesFromJavaTop"/>
+		<antcall target="copyFNDFilesFromPatch115bin"/>
+		<antcall target="copyFNDBpelClassFilesFromJavaTop"/>		
+		<antcall target="fndds"/>
+		<antcall target="fndext"/>
+		<echo>END OF EXECUTING BPEL</echo>
+	</target>
+
+	<!-- Packages all the standard bpel 11g related files -->
+
+	<target name="bpel11g">
+			<antcall target="copy11gSarsFromProdTop"/>
+			<antcall target="copy11gEarsFromDppTop"/>
+			<antcall target="copyFNDFilesFromJavaTop"/>
+			<antcall target="dbc"/>
+			<!--<antcall target="fndext"/>-->
+			<antcall target="delete10gBpelFNDFiles"/>
+			<echo>END OF EXECUTING BPEL</echo>
+	</target>
+
+
+	<!-- Packages fndds.jar and generates dbc file -->
+		
+	<target name="fndds" depends="checkFnddsExists">
+		<antcall target="copyfnddsjar"/>
+		<antcall target="dbc"/>
+		<echo>END OF EXECUTING FNDFS</echo>
+	</target>
+
+	<!-- Generates dbc file and package it -->
+		
+	<target name="dbc" depends="checkFnddsExists,checkgenDBCEqualNoExits" unless="check.genDBC.No">
+		<antcall target="copyDBC"/>
+		<echo>END OF EXECUTING dbc</echo>
+	</target>
+
+	<!-- Pacakges fndext.jar  -->
+		
+	<target name="fndext">
+		<antcall target="copyfndextjar"/>
+		<echo>END OF EXECUTING fndext</echo>
+	</target>
+
+	<!-- Driver File based packager -->
+		
+	<target name="driverFile">
+		<antcall target="all"/>
+		<antcall target="unzipPatchZipFile"/>
+		<antcall target="deloldfiles"/>
+		<echo>END OF EXECUTING DRIVER FILE</echo>
+	</target>
+	
+	<!-- Unzip  j<patchno>_<product>.zip to ${patchDir}/unzipDirectory -->
+		
+	<target name="unzipPatchZipFile" depends="checkPatchDir,checkDriverFile">
+		<unzip dest="${patchDir}/unzipDirectory">
+		<fileset dir="${patchDir}">
+			<include name="**/*.zip"/>
+		</fileset>
+		</unzip>
+		<echo>Unzip Java Patch zip file</echo>
+	</target>
+	
+	<!-- Deletes old files from the destination directory -->
+	
+	<target name="deloldfiles">
+        <java classname="oracle.apps.fnd.txk.bpel.DriverFileBasedPackager" fork="yes" failonerror="true">
+            <arg value="${dest}"/>
+            <arg value="${patchDir}"/>
+            <arg value="${driverFile}"/>			
+            <classpath>
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+        </java>
+	</target>
+
+
+	<!-- Copy all the files in $APPL_TOP/<prod>/12.0.0/patch/115/jar/(bpel|soa|esb)
+				to $APPLRGF/TXK/bpelpayload/appsutil/bpel/<prod>
+			  Exclude files from DPP	
+	-->
+
+	<target name="copyJarsFromProdTop">
+		<copy todir="${dest}">
+		  <fileset dir="${jarsrc}">
+			<exclude name="**/dpp/**"/>
+
+			<include name="**/patch/115/jar/bpel/*.*" />
+			<include name="**/patch/115/jar/soa/*.*" />
+			<include name="**/patch/115/jar/esb/*.*" />
+		  </fileset>
+		  <mapper>
+	          <regexpmapper from="(.*?)/.*?/patch/115/jar/.*?/(.*\..*)" to="\1/\2" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+
+	<!-- Copy *.class,*.properties,*.xml files in $JAVA_TOP/oracle/apps/<prod>/(bpel|soa|esb)/util
+				to $APPLRGF/TXK/bpelpayload/appsutil/bpel/<prod>
+			  Exclude files from FND,DPP	
+	-->
+
+	<target name="copyFilesFromJavaTop">
+		<copy todir="${dest}">
+		  <fileset dir="${xmlsrc}">
+			<exclude name="**/fnd/**"/>
+			<exclude name="**/dpp/**"/>
+			<include name="**/bpel/util/*.class" />
+			<include name="**/bpel/util/*.xml" />
+
+			<include name="**/bpel/util/*.properties" />
+			<include name="**/soa/util/*.class" />
+			<include name="**/soa/util/*.xml" />
+			<include name="**/soa/util/*.properties" />
+			<include name="**/esb/util/*.class" />
+			<include name="**/esb/util/*.xml" />
+			<include name="**/esb/util/*.properties" />
+		  </fileset>
+		  <mapper>
+
+	          <regexpmapper from="(.*?)/(bpel|esb|soa)/util/(.*\..*)" to="\1/\3" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+
+	<!-- Copy *.class,*.properties,*.xml files in $JAVA_TOP/oracle/apps/fnd/java/(bpel|soa|esb)/util
+				to $APPLRGF/TXK/bpelpayload/appsutil
+	-->
+	
+	<target name="copyFNDFilesFromJavaTop">
+		<copy todir="${dest}">
+		  <fileset dir="${xmlsrc}">
+
+			<include name="**/fnd/bpel/util/*.class"/>
+			<include name="**/fnd/bpel/util/*.xml"/>
+			<include name="**/fnd/bpel/util/*.properties"/>
+			<include name="**/fnd/soa/util/*.class"/>
+			<include name="**/fnd/soa/util/*.xml"/>
+			<include name="**/fnd/soa/util/*.properties"/>
+			<include name="**/fnd/esb/util/*.class"/>
+			<include name="**/fnd/esb/util/*.xml"/>
+			<include name="**/fnd/esb/util/*.properties"/>
+
+		  </fileset>
+		  <mapper>
+	          <regexpmapper from="(.*?)/(bpel|esb|soa)/util/(.*\..*)" to="\3" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+	
+	<!-- Copy *.class,*.properties,*.xml files in $JAVA_TOP/oracle/apps/fnd/java/(bpel|soa|esb)/util
+				to $APPLRGF/TXK/bpelpayload/appsutil
+	-->
+	
+	<target name="copyFNDFilesFromPatch115bin">
+		<copy todir="${dest}">
+		  <fileset dir="${jarsrc}">
+			<include name="**/patch/115/bin/txkConfigureBpel.pl" />
+		  </fileset>
+		  <mapper>
+	         <regexpmapper from="(.*?)/patch/115/bin/(.*\..*)" to="\2" handledirsep="yes"/>
+		  </mapper>
+		</copy>
+	</target>
+
+	
+	<!-- Copy storeBpelInfo and SoaConfigUtility
+				to $APPLRGF/TXK/bpelpayload/appsutil/..
+	-->
+	
+	<target name="copyFNDBpelClassFilesFromJavaTop">
+		<antcall target="storeBpelInfo"/>
+		<antcall target="SoaConfigUtility"/>
+	</target>		
+	
+	<!-- Copy bpel 11g sars 
+				to $APPLRGF/TXK/bpelpayload/appsutil/<prod>/
+	-->	
+	
+	<target name="copy11gSarsFromProdTop">
+			<copy todir="${dest}">
+			  <fileset dir="${jarsrc}">
+					<include name="**/patch/115/jar/bpel/*.*" />
+					<include name="**/patch/115/jar/soa/*.*" />
+					<include name="**/patch/115/jar/esb/*.*" />
+			  </fileset>
+			  <mapper>
+			  <regexpmapper from="(.*?)/.*?/patch/115/jar/.*?/(sca_.*\..*)" to="\1/\2" handledirsep="yes"/>
+			 </mapper>
+			</copy>
+	</target>
+
+	<!-- Copy bpel 11g ears 
+				to $APPLRGF/TXK/bpelpayload/appsutil/<prod>
+	-->	
+	
+	
+	<target name="copy11gEarsFromDppTop">
+			<copy todir="${dest}">
+			  <fileset dir="${jarsrc}">
+					<include name="**/dpp/**/patch/115/ear/*.ear"/>
+					<include name="**/msc/**/patch/115/ear/soa11j/*.ear"/>
+			  </fileset>
+			  <mapper>
+			 <regexpmapper from="(.*?)/.*?/patch/115/ear/(.*?/)?(.*\..*)" to="\1/\3" handledirsep="yes"/>
+			  </mapper>
+			</copy>
+	</target>
+	
+	<!-- Copy storeBpelInfo  to APPLRGF/TXK/bpelpayload/appsutil/bpel/..
+	-->
+	
+	<target name="storeBpelInfo" depends="checkstoreBpelInfo" if="present.storeBpelInfo" >
+		<copy file="${xmlsrc}/fnd/txk/ecoprint/extraction/StoreBpelInfo.class" todir="${dest}/oracle/apps/fnd/txk/ecoprint/extraction"/>
+	</target>	
+
+	<!-- Copy SoaConfigUtility  to APPLRGF/TXK/bpelpayload/appsutil/bpel/..
+	-->
+	
+	<target name="SoaConfigUtility" depends="checkSoaConfigUtility" if="present.SoaConfigUtility" >
+		<copy file="${xmlsrc}/fnd/txk/bpel/SoaConfigUtility.class" todir="${dest}/oracle/apps/fnd/txk/bpel"/>
+	</target>			
+
+
+	<!-- 
+		  a) Create a directory "dpp" in  $APPLRGF/TXK/bpelpayload/appsutil/bpel
+		  b) Execute the Ant script DppSoaInstall.xml, to create the DPP build (DppSoa.zip)
+				in $APPLRGF/TXK/bpelpayload/appsutil/bpel/dpp  	
+	-->	
+
+	<target name="dppBpel" depends="checkDppSoaInstallxml" if="present.DppSoaInstallxml">
+
+		<mkdir dir="${dest}/dpp"/>
+		<ant inheritAll="true" antfile="${xmlsrc}/dpp/soa/util/DppSoaInstall.xml"  dir="${dest}/dpp"/>
+		<property file="${xmlsrc}/dpp/soa/util/DppSoaBuild.properties" />
+		<antcall target="unzipDppBpelOutputZipFile"/>
+	</target>
+	
+	<!-- Unzip the Dpp pacakger ouput -->
+	
+	<target name="unzipDppBpelOutputZipFile" depends="checkDppSoazip"  if="present.DppSoazip" >
+		<unzip src="${dest}/dpp/DppSoa.zip" dest="${dest}/dpp"/>
+	</target>	
+
+	<!-- 
+		  a) Create a directory "partial" in  $APPLRGF/TXK/bpelpayload/appsutil/bpel
+		  b) Execute the other Ant script 
+
+	-->	
+
+	<target name="partial" depends="checkPartialAntFile,checkPartialPropertiesFile">
+		<antcall target="partialWithPropertiesFile"/>
+		<antcall target="partialWithOutPropertiesFile"/>
+	</target>
+
+	<target name="partialWithPropertiesFile" if="present.PartialPropertiesFile">
+		<mkdir dir="${dest}/${Partial_TargetDir}"/>
+		<ant inheritAll="true" antfile="${Partial_AntFile}"  dir="${dest}/${Partial_TargetDir}"/>
+		<property file="${Partial_PropertiesFile}" />
+	</target>
+
+	<target name="partialWithOutPropertiesFile" unless="present.PartialPropertiesFile">
+		<mkdir dir="${dest}/${Partial_TargetDir}"/>
+		<ant inheritAll="true" antfile="${Partial_AntFile}"  dir="${dest}/${Partial_TargetDir}"/>
+	</target>
+
+
+	<!-- Create a zip EBS_BPEL_payload.zip in $FND_TOP/patch/115/etc
+			    and delete the temporary directory created at $APPLRGF}/TXK/bpelpayload
+	-->
+
+	<target name="zipPayload" depends="checkPayloadDir" if="present.payloadDir">
+		<zip destfile="${zipdestdir}/EBS_BPEL_payload.zip"
+			   basedir="${zipbasedir}"/>
+		<delete dir="${zipbasedir}"/>
+	</target>
+
+	<!-- Get the value of DB Hostname from the context variable s_dbhost in contextfile. -->
+
+	<target name="getEbsDBHost">
+		<exec executable="grep"  outputproperty="dbhostline">
+			<arg line="s_dbhost "/>
+			<arg line="${env.CONTEXT_FILE}"/>
+		</exec>
+		<pathconvert property="dbhostname">
+
+		   <path path="${dbhostline}"/>
+			<chainedmapper>
+			 <regexpmapper from="^.*&quot;s_dbhost&quot;[^&gt;]*&gt;[ ]*([^&lt;]*).*" to="\1"/>
+			</chainedmapper>
+		</pathconvert>
+	</target>
+
+	<!-- Find the current working directory -->
+
+	<target name="findPWD">
+
+		<exec executable="pwd"  outputproperty="currentdirectory"></exec>
+	</target>
+
+
+	<!--  Get the Password for EBS user asadmin in Unix-->
+
+
+	<target name="getPasswordUnix" unless="present.windows">
+		  <antcall target="echoON"/>
+          <input addproperty="EBSuserpsswd">Please enter password for user ${EBSDBuser} : </input>  
+		  <antcall target="echoOFF"/>
+    </target>
+	
+	<target name="echoON" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty -echo -isig  &lt;/dev/tty"/>  
+          </exec>  	
+	</target>
+
+	<target name="echoOFF" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty echo isig &lt;/dev/tty"/>  
+          </exec>  
+	</target>
+	
+
+	<!--  Get the Password for EBS user asadmin in Windows-->
+
+	<target name="getPasswordWindows" if="present.windows">
+          <input addproperty="EBSuserpsswd">Please enter password for user ${EBSDBuser} : </input>  
+    </target>
+
+	<!-- Execute AdminDesktop.class as java task to generate 
+		 FMW-EBS Connection DBC File
+	-->
+
+	<target name="genFMW_EBS_DBCFile" depends="checkFnddsExists,getDbcFile" if="present.fndds">
+        <java classname="oracle.apps.fnd.security.AdminDesktop" fork="yes" failonerror="true">
+            <arg value="${EBSDBuser}/${EBSuserpsswd}"/>
+            <arg value="${DBC_COMMAND}"/>
+            <arg value="NODE_NAME=${FMWNodeName}"/>
+            <arg value="IP_ADDRESS=${FMWIpAddress}"/>
+            <arg value="DBC=${EBSDBCFile}"/>
+            <classpath>
+                <pathelement path="${env.FND_TOP}/java/jar/fndds.jar"/>
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+
+        </java>
+	</target>
+
+	<!--  Get the DBC Filename -->
+
+	<target name="getDbcFile">
+		<exec executable="grep"  outputproperty="dbcfileline">
+			<arg line="s_dbc_file_name"/>
+			<arg line="${env.CONTEXT_FILE}"/>
+		</exec>
+
+		<pathconvert property="dbcFileName">
+		   <path path="${dbcfileline}"/>
+			<chainedmapper>
+			 <regexpmapper from="^.*&quot;s_dbc_file_name&quot;[^&gt;]*&gt;[ ]*([^&lt;]*).*" to="\1"/>
+			</chainedmapper>
+		</pathconvert>
+        <condition property="present.dbcfile">
+            <available file="${env.FND_SECURE}/${dbcFileName}.dbc"/>
+        </condition>
+
+		<fail unless="present.dbcfile">${env.FND_SECURE}/${dbcFileName}.dbc doesn't exist </fail>
+		<property name="EBSDBCFile" value="${env.FND_SECURE}/${dbcFileName}.dbc" />
+	</target>
+
+	<!-- Copy the generated FMW-EBS Connection DBC File to
+		$APPLRGF/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel
+	-->
+
+	<target name="copyDBC" depends="getPasswordUnix,getPasswordWindows,genFMW_EBS_DBCFile">
+		<copy todir="${dest}">
+			 <fileset dir="${currentdirectory}" casesensitive="no">
+
+				<include name="*_${FMWNodeName}.dbc" />
+			  </fileset>	
+		</copy>
+	</target>
+
+	<!-- Copy ${env.FND_TOP}/java/jar/fndds.jar to 
+		$APPLRGF/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel
+	-->
+
+	<target name="copyfnddsjar" if="present.fndds" depends="checkFnddsExists">
+		 <copy file="${env.FND_TOP}/java/jar/fndds.jar" todir="${dest}"/>
+		 <echo>copied fndds.jar</echo>
+	</target>
+
+
+	<!-- Copy ${env.FND_TOP}/java/jar/fndext.jar to 
+		$APPLRGF/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel
+	-->
+
+	<target name="copyfndextjar" depends="checkFndextExists" if="present.fndext">
+		 <copy file="${env.FND_TOP}/java/jar/fndext.jar" todir="${dest}"/>
+	</target>
+
+	
+	
+	<target name="delete10gBpelFNDFiles">
+		<delete file="${dest}/EbsBpelGlobal.properties"/>
+		<delete file="${dest}/EbsBpelMasterBuild.xml"/>
+	    <delete>
+			<fileset dir="${dest}" includes="**/*.class"/>
+		</delete>
+	</target>
+	
+	
+	<!-- Check if env is set -->
+
+    <target name="checkenv" depends="check.appl_top,check.java_top,check.applrgf,check.fnd_top,check.contextfile,check.unix,check.windows,getEbsDBHost,findPWD">
+		<echo message="Preparing to create Bpel Payload. Please wait.." />
+		<property name="dest" value="${env.APPLRGF}/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel" />
+	</target>
+
+    <target name="check.appl_top" depends="checkenvset"
+            unless="present.APPL_TOP">
+        <fail message="environment variable APPL_TOP is not set"/>
+    </target>
+
+    <target name="check.java_top" depends="checkenvset"
+            unless="present.JAVA_TOP">
+
+        <fail message="environment variable JAVA_TOP is not set"/>
+    </target>
+
+    <target name="check.fnd_top" depends="checkenvset"
+            unless="present.FND_TOP">
+        <fail message="environment variable FND_TOP is not set"/>
+    </target>
+
+    <target name="check.applrgf" depends="checkenvset"
+            unless="present.APPLRGF">
+        <fail message="environment variable APPLRGF is not set"/>
+    </target>
+
+    <target name="check.contextfile" depends="checkenvset"
+            unless="present.CONTEXT_FILE">
+        <fail message="environment variable CONTEXT_FILE is not set"/>
+    </target>
+
+	<target name="check.windows" depends="checkenvset"
+            if="present.windows">
+		<property name="dbsid" value="${env.LOCAL}" />
+    </target>
+
+	<target name="check.unix" depends="checkenvset"
+            unless="present.windows">
+
+		<property name="dbsid" value="${env.TWO_TASK}"/>
+    </target>
+
+	<target name="checkenvset">
+        <condition property="present.APPL_TOP">
+            <available file="${env.APPL_TOP}" type="dir"/>
+        </condition>
+        <condition property="present.FND_TOP">
+            <available file="${env.FND_TOP}" type="dir"/>
+
+        </condition>
+        <condition property="present.JAVA_TOP">
+            <available file="${env.JAVA_TOP}" type="dir"/>
+        </condition>
+        <condition property="present.APPLRGF">
+            <available file="${env.APPLRGF}" type="dir"/>
+        </condition>
+		<condition property="present.windows">
+		    <os family="windows"/>
+
+		</condition>
+        <condition property="present.CONTEXT_FILE">
+            <available file="${env.CONTEXT_FILE}"/>
+        </condition>
+    </target>
+
+	<target name="checkDppSoaInstallxml">
+        <condition property="present.DppSoaInstallxml">
+            <available file="${xmlsrc}/dpp/soa/util/DppSoaInstall.xml"/>
+
+        </condition>
+	</target>
+
+	<target name="checkDppSoazip">
+        <condition property="present.DppSoazip">
+            <available file="${dest}/dpp/DppSoa.zip"/>
+        </condition>
+	</target>
+	
+	<target name="checkstoreBpelInfo">
+        <condition property="present.storeBpelInfo">
+            <available file="${xmlsrc}/fnd/txk/ecoprint/extraction/StoreBpelInfo.class"/>
+        </condition>
+	</target>
+
+	<target name="checkSoaConfigUtility">
+        <condition property="present.SoaConfigUtility">
+            <available file="${xmlsrc}/fnd/txk/bpel/SoaConfigUtility.class"/>
+        </condition>
+	</target>	
+	
+	<target name="checkFnddsExists">
+        <condition property="present.fndds">
+            <available file="${env.FND_TOP}/java/jar/fndds.jar"/>
+        </condition>
+		  <fail unless="present.fndds"> ${env.FND_TOP}/java/jar/fndds.jar doesn't exist </fail>
+
+	</target>
+
+	<target name="checkFndextExists">
+        <condition property="present.fndext">
+            <available file="${env.FND_TOP}/java/jar/fndext.jar"/>
+        </condition>
+		  <fail unless="present.fndext"> ${env.FND_TOP}/java/jar/fndext.jar doesn't exist </fail>
+	</target>
+
+	<target name="checkPartialAntFile">
+        <condition property="present.PartialAntFile">
+            <available file="${Partial_AntFile}"/>
+        </condition>
+		<fail unless="present.PartialAntFile"> ${Partial_AntFile} doesn't exist </fail>
+	</target>
+
+	<target name="checkPartialPropertiesFile">
+
+        <condition property="present.PartialPropertiesFile">
+            <available file="${Partial_PropertiesFile}"/>
+        </condition>
+		<!--<fail unless="present.PartialPropertiesFile"> ${Partial_PropertiesFile} doesn't exist </fail>-->
+	</target>
+
+	<target name="checkPayloadDir">
+	   <condition property="present.payloadDir">
+            <available file="${zipbasedir}" type="dir"/>
+        </condition>
+	</target>
+
+	<target name="checkPatchDir">
+        <condition property="present.patchDir">
+            <available file="${patchDir}" type="dir"/>
+        </condition>
+		<fail unless="present.patchDir"> Patch directory ${patchDir} doesn't exist </fail>
+	</target>
+
+	<target name="checkDriverFile">
+        <condition property="present.patchDriverFile">
+            <available file="${driverFile}"/>
+        </condition>
+		<fail unless="present.patchDriverFile"> Patch driverfile ${driverFile} doesn't exist </fail>
+	</target>
+	
+
+	<target name="checkgenDBCEqualNoExits">
+        <condition property="check.genDBC.No">
+            <equals arg1="${genDBC}" arg2="no" casesensitive="no"/>
+        </condition>
+	</target>	
+	
+</project>

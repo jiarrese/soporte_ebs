@@ -1,0 +1,350 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: ASNAcctPlanRevenueObjectivesVO.xml 120.6 2006/01/16 02:41 annnatar noship $-->
+
+<ViewObject
+   Name="ASNAcctPlanRevenueObjectivesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.print.accountplan.server.ASNAcctPlanRevenueObjectivesVORowImpl"
+   ComponentClass="oracle.apps.asn.print.accountplan.server.ASNAcctPlanRevenueObjectivesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT TrackingObjectiveEO.TRACKING_OBJECTIVE_ID,
+       TrackingObjectiveEO.ACCOUNT_PLAN_ID, 
+       TrackingObjectiveEO.TRACKING_OBJECTIVE_TYPE, 
+       TrackingObjectiveEO.OWNER_SALESFORCE_ID, 
+       TO_CHAR(TrackingObjectiveEO.START_DATE, fnd_profile.value('ICX_DATE_FORMAT_MASK')) START_DATE, 
+       TO_CHAR(TrackingObjectiveEO.DUE_DATE, fnd_profile.value('ICX_DATE_FORMAT_MASK')) DUE_DATE, 
+       TrackingObjectiveEO.PRODUCT_CATEGORY_ID, 
+       TrackingObjectiveEO.PRODUCT_CAT_SET_ID, 
+       TrackingObjectiveEO.INVENTORY_ITEM_ID, 
+       TrackingObjectiveEO.ORGANIZATION_ID, 
+       to_char(TrackingObjectiveEO.TARGET_VALUE, fnd_currency.get_format_mask(fct.currency_code,50)) TARGET_VALUE,
+       TrackingObjectiveEO.STATUS_CODE, 
+       NVL(msit.description, ehpv.category_desc) as product_name,
+       jrrb.source_name as owner_name,
+       CASE WHEN TrackingObjectiveEO.inventory_item_id IS NOT NULL  THEN concat_cat_parentage ||'/'||msit.description   
+                 ELSE ehpv.concat_cat_parentage END as concat_product_name,
+	   status.meaning as status,
+       CASE WHEN (ach.achieved_value IS NOT NULL AND TrackingObjectiveEO.TARGET_VALUE IS NOT NULL 
+                   AND ach.achieved_value > 0 AND TrackingObjectiveEO.TARGET_VALUE > 0)
+            THEN round((ach.achieved_value/TrackingObjectiveEO.TARGET_VALUE) * 100) 
+            ELSE to_number(null) END AS completion,
+	   to_char((ach.achieved_value * 1), fnd_currency.get_format_mask(fct.currency_code,50)) as achieved_value, 
+       fct.currency_code
+FROM    AS_AP_TRACKING_OBJECTIVES TrackingObjectiveEO,
+        mtl_system_items_tl  msit,
+        eni_prod_den_hrchy_parents_v  ehpv,
+        jtf_rs_resource_extns  jrrb,
+        fnd_lookup_values status,
+        as_ap_account_plans aap,
+   	    fnd_currencies_tl  fct,
+        (SELECT  round(SUM(NVL(booked_amount,0)),2) as achieved_value,
+               tracking_objective_id
+       FROM (
+        SELECT    icm.booked_amt_g  as booked_amount,
+                  revenue.tracking_objective_id
+        FROM     apps.isc_dbi_cfm_000_mv  icm,
+                 apps.fii_time_rpt_struct_v  cal,
+                 apps.eni_prod_denorm_hrchy_v ephv,
+                 apps.as_ap_tracking_objectives  revenue
+        WHERE    cal.report_date BETWEEN  revenue.start_date  AND  revenue.due_date
+        AND      cal.period_type_id = 1
+        AND      cal.record_type_id = 1
+        AND      icm.customer_id = :1
+        AND      icm.time_id = cal.time_id
+        AND      icm.period_type_id = cal.period_type_id
+        AND      icm.item_cat_flag = 1
+        AND      icm.customer_flag = 0
+        AND      ephv.child_id = icm.item_category_id
+        AND      ephv.parent_id = revenue.product_category_id
+        AND      revenue.inventory_item_id IS NULL
+        AND      revenue.account_plan_id = :2 
+        UNION ALL
+        SELECT  icm.booked_amt_g as booked_amount,
+                revenue.tracking_objective_id
+        FROM	apps.as_ap_tracking_objectives  revenue,
+		        apps.fii_time_rpt_struct_v cal,
+                apps.isc_dbi_cfm_000_mv icm            
+        WHERE    cal.report_date BETWEEN  revenue.start_date  AND  revenue.due_date
+        AND      cal.period_type_id = 1
+        AND      cal.record_type_id = 1
+        AND      icm.customer_id = :3
+        AND      icm.time_id = cal.time_id
+        AND      icm.period_type_id = cal.period_type_id
+        AND      icm.item_cat_flag = 0
+        AND      icm.customer_flag = 0
+        AND      revenue.product_category_id = icm.item_category_id
+        AND      revenue.account_plan_id = :4
+        AND      (revenue.inventory_item_id ||'-'||revenue.organization_id = icm.master_item_id)
+        )
+        GROUP  by  tracking_objective_id     
+      )   ach       
+WHERE   TrackingObjectiveEO.inventory_item_id  = msit.inventory_item_id(+)
+AND     TrackingObjectiveEO.organization_id  = msit.organization_id (+)
+AND     msit.language(+) = USERENV('LANG')
+AND     TrackingObjectiveEO.product_category_id = ehpv.category_id
+AND     TrackingObjectiveEO.product_cat_set_id = ehpv.category_set_id
+AND     ehpv.language = USERENV('LANG')
+AND     TrackingObjectiveEO.owner_salesforce_id =  jrrb.resource_id (+)
+AND     aap.account_plan_id = TrackingObjectiveEO.account_plan_id
+AND     aap.currency_code = fct.currency_code
+AND     fct.language = USERENV('LANG')
+AND     TrackingObjectiveEO.status_code =  status.lookup_code (+)
+AND     status.lookup_type(+) = 'ASN_AP_OBJECTIVE_STATUS'
+AND     status.view_application_id(+) = 0
+AND     status.language(+) = USERENV('LANG')
+AND     TrackingObjectiveEO.tracking_objective_id = ach.tracking_objective_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrackingObjectiveId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRACKING_OBJECTIVE_ID"
+      Expression="TRACKING_OBJECTIVE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountPlanId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACCOUNT_PLAN_ID"
+      Expression="ACCOUNT_PLAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrackingObjectiveType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRACKING_OBJECTIVE_TYPE"
+      Expression="TRACKING_OBJECTIVE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerSalesforceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OWNER_SALESFORCE_ID"
+      Expression="OWNER_SALESFORCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Precision="75"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="75" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Precision="75"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="75" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCategoryId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRODUCT_CATEGORY_ID"
+      Expression="PRODUCT_CATEGORY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCatSetId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRODUCT_CAT_SET_ID"
+      Expression="PRODUCT_CAT_SET_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TARGET_VALUE"
+      Expression="TARGET_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT_NAME"
+      Expression="PRODUCT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OWNER_NAME"
+      Expression="OWNER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConcatProductName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONCAT_PRODUCT_NAME"
+      Expression="CONCAT_PRODUCT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Completion"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COMPLETION"
+      Expression="COMPLETION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AchievedValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACHIEVED_VALUE"
+      Expression="ACHIEVED_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

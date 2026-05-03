@@ -1,0 +1,1015 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BomWhereUsedVO.xml 120.11 2006/07/07 11:21:34 grastogi noship $ -->
+
+<ViewObject
+   Name="BomWhereUsedVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bom.whereused.server.BomWhereUsedVORowImpl"
+   ComponentClass="oracle.apps.bom.whereused.server.BomWhereUsedVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+       inquiry.SEQUENCE_ID, 
+       inquiry.PARENT_ITEM_ID PARENT_ITEM_ID, 
+       inquiry.ORGANIZATION_ID, 
+       inquiry.CURRENT_LEVEL, 
+       inquiry.SORT_CODE, 
+       inquiry.COMPONENT_ITEM_ID COMPONENT_ITEM_ID,   
+       inquiry.PARENT,
+       inquiry.PARENT_DESCRIPTION,
+      -- NULL ORG_NAME,
+      inquiry.ORG_NAME, 
+       inquiry.COMPONENT_REVISION, 
+       inquiry.ITEM_TYPE,
+nvl(inquiry.parent_alternate_designator, bom_globals.retrieve_message('BOM', 'BOM_PRIMARY')) parent_alternate_designator,
+       nvl(inquiry.PRIMARY_UOM_DESCRIPTOR,parent_uom)   PARENT_UOM,
+       inquiry.COMPONENT_QUANTITY,
+       inquiry.IMPLEMENTED_FLAG,       
+       inquiry.ITEM_STATUS,
+BOM_PA_Util.Get_Lifecycle(inquiry.lifecycle_id)  lifecycle,        BOM_PA_Util.Get_Phase(inquiry.CURRENT_PHASE_ID) phase,
+decode(inquiry.IMPLEMENTED_FLAG,1,'Y',2,'N','Y') box,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'first',
+      'all') casevalue,
+inquiry.REVISION_LABEL REVISION_LABEL,
+inquiry.COMPONENT_EFFECTIVE_FROM,
+inquiry.COMPONENT_EFFECTIVE_TO,
+decode(inquiry.DISABLED_FLAG,1,'Y',2,'N','Y') DISABLED_FLAG,
+inquiry.change_notice eco,
+inquiry.STRUCTURE_TYPE_NAME,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'DisableImage',
+      'Disabled') disablevalue,
+ inquiry.item_catalog_group_name, inquiry.change_id,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'SrvNameDummy',
+      'ItemStructureName') SrvNameSwitch,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'StrTypeDummy',
+      'StrType') StrTypeSwitch,
+TOP_ITEM_FLAG,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'first1','all1') casevalue1,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'DisableImage1',
+      'Disabled1') disablevalue1,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'SrvNameDummy1',
+      'ItemStructureName1') SrvNameSwitch1,
+decode(inquiry.SORT_CODE,Bom_Common_Definitions.get_initial_sort_code,'StrTypeDummy1',
+      'StrType1') StrTypeSwitch1,REVISION_ID
+,GTIN_NUMBER GTIN_NUMBER,
+GTIN_DESCRIPTION GTIN_DESCRIPTION,
+TRADE_ITEM_DESCRIPTOR TRADE_ITEM_DESCRIPTOR
+,decode(inquiry.SORT_CODE,
+Bom_Common_Definitions.get_initial_sort_code,
+'FirstLevelCompQty',
+'OtherLevelCompQty') CompQtySwitch
+,decode(inquiry.SORT_CODE,
+Bom_Common_Definitions.get_initial_sort_code,
+'FirstLevelVIH',
+'OtherLevelVIH') VIHSwitch
+,decode(inquiry.SORT_CODE,
+Bom_Common_Definitions.get_initial_sort_code,
+'DontNeedRemoveIcon',
+'NeedRemoveIcon') Removeiconswitcher
+,component_sequence_id
+,row_id
+,structure_name
+,NVL(GTIN_PUBLICATION_STATUS ,'N') GTIN_PUBLICATION_STATUS
+,inquiry.access_flag ACCESS_FLAG
+,CASE 
+WHEN ( inquiry.OBJ_NAME IS NULL OR inquiry.OBJ_NAME = 'EGO_ITEM') 	
+THEN (SELECT MSIB.ITEM_CATALOG_GROUP_ID FROM MTL_SYSTEM_ITEMS_B MSIB WHERE MSIB.INVENTORY_ITEM_ID = inquiry.PK1_VALUE AND MSIB.ORGANIZATION_ID = inquiry.PK2_VALUE)
+WHEN (inquiry.OBJ_NAME = 'DDD_CADVIEW') 
+THEN (NULL) 
+END 
+AS ITEM_CATALOG_GROUP_ID
+,CASE
+WHEN (inquiry.CURRENT_LEVEL <> 0)
+THEN (SELECT bs.BILL_SEQUENCE_ID from bom_structures_b bs where bs.PK1_VALUE = inquiry.PK1_VALUE AND bs.PK2_VALUE = inquiry.PK2_VALUE AND
+NVL(bs.ALTERNATE_BOM_DESIGNATOR,'Primary') = NVL(inquiry.PARENT_ALTERNATE_DESIGNATOR, 'Primary'))
+WHEN (inquiry.CURRENT_LEVEL = 0)
+THEN (NULL)
+END 
+AS BILL_SEQUENCE_ID
+,CASE
+WHEN (inquiry.CURRENT_LEVEL <> 0)
+THEN (SELECT bs.COMMON_BILL_SEQUENCE_ID from bom_structures_b bs where bs.PK1_VALUE = inquiry.PK1_VALUE AND bs.PK2_VALUE = inquiry.PK2_VALUE AND
+NVL(bs.ALTERNATE_BOM_DESIGNATOR,'Primary') = NVL(inquiry.PARENT_ALTERNATE_DESIGNATOR,'Primary'))
+WHEN (inquiry.CURRENT_LEVEL = 0)
+THEN (NULL)
+END 
+AS COMMON_BILL_SEQUENCE_ID
+,CASE
+WHEN (inquiry.CURRENT_LEVEL <> 0)
+THEN (SELECT bs.STRUCTURE_TYPE_ID from bom_structures_b bs where bs.PK1_VALUE = inquiry.PK1_VALUE AND bs.PK2_VALUE = inquiry.PK2_VALUE AND
+NVL(bs.ALTERNATE_BOM_DESIGNATOR,'Primary') = NVL(inquiry.PARENT_ALTERNATE_DESIGNATOR,'Primary'))
+WHEN (inquiry.CURRENT_LEVEL = 0)
+THEN (NULL)
+END 
+AS STRUCTURE_TYPE_ID,
+decode(inquiry.effectivity_control,'Date','DT','UT') EffectivityControl,
+decode(inquiry.effectivity_control,'Date',to_date(inquiry.COMPONENT_EFFECTIVE_FROM,'DD-MON-YYYY HH24:MI:SS'),Sysdate) DateEffectivityFrom,
+decode(inquiry.effectivity_control,'Date',to_date(inquiry.COMPONENT_EFFECTIVE_TO,'DD-MON-YYYY HH24:MI:SS'),Sysdate) DateEffectivityTo,
+decode(inquiry.effectivity_control,'Date','DT1','UT1') EffectivityControl1,
+decode(inquiry.effectivity_control,'Date','DT2','UT2') EffectivityControl2,
+decode(inquiry.effectivity_control,'Date','DT3','UT3') EffectivityControl3,
+inquiry.Revision Revision,
+inquiry.basis_type Basistype,
+inquiry.COMP_REVISION_ON_IMPL_DATE,
+inquiry.IS_EXCLUDED_BY_RULE,
+inquiry.STRUCTURE_TYPE_DISP_NAME,
+inquiry.PARENT_ENGINEERING_BILL,
+inquiry.COMP_REVCODE_ON_IMPL_DATE,
+inquiry.REVISION_CODE,
+DECODE(inquiry.COMP_REVCODE_ON_IMPL_DATE, NULL, '',
+        (inquiry.COMP_REVCODE_ON_IMPL_DATE || '-' || inquiry.COMP_REVISION_ON_IMPL_DATE) ) COMP_REV_CODE_LABEL,
+DECODE(inquiry.REVISION_CODE, NULL, '',
+        (inquiry.REVISION_CODE || '-' || inquiry.REVISION_LABEL) ) REVISION_CODE_LABEL,
+inquiry.parent_alternate_designator alternate_bom_designator
+FROM  bom_implosions_v inquiry
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="BomWhereUsedEO"
+      Entity="oracle.apps.bom.whereused.server.BomWhereUsedEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="SequenceId"
+      EntityAttrName="SequenceId"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="SequenceId"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentItemId"
+      EntityAttrName="ParentItemId"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="ParentItemId"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      EntityAttrName="OrganizationId"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="OrganizationId"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentLevel"
+      EntityAttrName="CurrentLevel"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="CurrentLevel"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SortCode"
+      EntityAttrName="SortCode"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="SortCode"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentItemId"
+      EntityAttrName="ComponentItemId"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="CurrentItemId"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parent"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PARENT"
+      ColumnType="VARCHAR2"
+      Expression="PARENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PARENT_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ORG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentRevision"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="COMPONENT_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ITEM_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentAlternateDesignator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PARENT_ALTERNATE_DESIGNATOR"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_ALTERNATE_DESIGNATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PARENT_UOM"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentQuantity"
+      EntityAttrName="ComponentQuantity"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="ComponentQuantity"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImplementedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IMPLEMENTED_FLAG"
+      ColumnType="NUMBER"
+      Expression="IMPLEMENTED_FLAG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ITEM_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lifecycle"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="LIFECYCLE"
+      ColumnType="VARCHAR2"
+      Expression="LIFECYCLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Phase"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PHASE"
+      ColumnType="VARCHAR2"
+      Expression="PHASE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Box"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="BOX"
+      ColumnType="VARCHAR2"
+      Expression="BOX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Casevalue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CASEVALUE"
+      ColumnType="VARCHAR2"
+      Expression="CASEVALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionLabel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="REVISION_LABEL"
+      ColumnType="VARCHAR2"
+      Expression="REVISION_LABEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentEffectiveFrom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="COMPONENT_EFFECTIVE_FROM"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_EFFECTIVE_FROM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentEffectiveTo"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="COMPONENT_EFFECTIVE_TO"
+      ColumnType="VARCHAR2"
+      Expression="COMPONENT_EFFECTIVE_TO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisabledFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DISABLED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DISABLED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Eco"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ECO"
+      ColumnType="VARCHAR2"
+      Expression="ECO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureTypeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STRUCTURE_TYPE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="STRUCTURE_TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disablevalue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DISABLEVALUE"
+      ColumnType="VARCHAR2"
+      Expression="DISABLEVALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCatalogGroupName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ITEM_CATALOG_GROUP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_CATALOG_GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="81" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHANGE_ID"
+      ColumnType="NUMBER"
+      Expression="CHANGE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Srvnameswitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="SRVNAMESWITCH"
+      ColumnType="VARCHAR2"
+      Expression="SRVNAMESWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Strtypeswitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STRTYPESWITCH"
+      ColumnType="VARCHAR2"
+      Expression="STRTYPESWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopItemFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="TOP_ITEM_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="TOP_ITEM_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Casevalue1"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      AliasName="CASEVALUE1"
+      ColumnType="VARCHAR2"
+      Expression="CASEVALUE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disablevalue1"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      AliasName="DISABLEVALUE1"
+      ColumnType="VARCHAR2"
+      Expression="DISABLEVALUE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Srvnameswitch1"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="SRVNAMESWITCH1"
+      ColumnType="VARCHAR2"
+      Expression="SRVNAMESWITCH1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Strtypeswitch1"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      AliasName="STRTYPESWITCH1"
+      ColumnType="VARCHAR2"
+      Expression="STRTYPESWITCH1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVISION_ID"
+      ColumnType="VARCHAR2"
+      Expression="REVISION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GtinNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="GTIN_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="GTIN_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GtinDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="GTIN_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="GTIN_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TradeItemDescriptor"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="TRADE_ITEM_DESCRIPTOR"
+      ColumnType="VARCHAR2"
+      Expression="TRADE_ITEM_DESCRIPTOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Compqtyswitch"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      AliasName="COMPQTYSWITCH"
+      ColumnType="VARCHAR2"
+      Expression="COMPQTYSWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Vihswitch"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      AliasName="VIHSWITCH"
+      ColumnType="VARCHAR2"
+      Expression="VIHSWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Removeiconswitcher"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="REMOVEICONSWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="REMOVEICONSWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentSequenceId"
+      EntityAttrName="ComponentSequenceId"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="ComponentSequenceId"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowSelFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="RowSelFlag"
+      ColumnType="$none$"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowId1"
+      EntityAttrName="RowId1"
+      EntityUsage="BomWhereUsedEO"
+      AliasName="RowId1"
+      ColumnType="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="STRUCTURE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="STRUCTURE_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GtinPublicationStatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="GtinPublicationStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeRestricted"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="ChangeRestricted"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsRemoveIconNeeded"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="IsRemoveIconNeeded"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccessFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="AccessFalg"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowItem"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="ShowItem"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HideItem"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="HideItem"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LockImage"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="LockImage"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCatalogGroupId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="NUMBER"
+      Expression="ITEM_CATALOG_GROUP_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillSequenceId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="NUMBER"
+      Expression="BILL_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommonBillSequenceId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="NUMBER"
+      Expression="COMMON_BILL_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureTypeId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="NUMBER"
+      Expression="STRUCTURE_TYPE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowSelect"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EffectivityControl"
+      ColumnType="VARCHAR2"
+      Expression="EffectivityControl"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dateeffectivityfrom"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="Dateeffectivityfrom"
+      ColumnType="DATETIME"
+      Expression="Dateeffectivityfrom"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dateeffectivityto"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="Dateeffectivityto"
+      ColumnType="DATETIME"
+      Expression="Dateeffectivityto"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Effectivitycontrol1"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="Effectivitycontrol1"
+      ColumnType="VARCHAR2"
+      Expression="Effectivitycontrol1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Effectivitycontrol2"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="Effectivitycontrol2"
+      ColumnType="VARCHAR2"
+      Expression="Effectivitycontrol2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Effectivitycontrol3"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="Effectivitycontrol3"
+      ColumnType="VARCHAR2"
+      Expression="Effectivitycontrol3"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Revision"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="Revision"
+      ColumnType="VARCHAR2"
+      Expression="Revision"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Basistype"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="Basistype"
+      ColumnType="VARCHAR2"
+      Expression="Basistype"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompRevisionOnImplDate"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CompRevisionOnImplDate"
+      ColumnType="VARCHAR2"
+      Expression="CompRevisionOnImplDate"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsExcludedByRule"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="IsExcludedByRule"
+      ColumnType="VARCHAR2"
+      Expression="IsExcludedByRule"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureTypeDispName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="StructureTypeDispName"
+      ColumnType="VARCHAR2"
+      Expression="StructureTypeDispName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentEngineeringBill"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ParentEngineeringBill"
+      ColumnType="VARCHAR2"
+      Expression="ParentEngineeringBill"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompRevcodeOnImplDate"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="CompRevcodeOnImplDate"
+      ColumnType="VARCHAR2"
+      Expression="CompRevcodeOnImplDate"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="RevisionCode"
+      ColumnType="VARCHAR2"
+      Expression="RevisionCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompRevCodeLabel"
+      IsPersistent="false"
+      Precision="84"
+      Type="java.lang.String"
+      AliasName="CompRevCodeLabel"
+      ColumnType="VARCHAR2"
+      Expression="CompRevCodeLabel"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionCodeLabel"
+      IsPersistent="false"
+      Precision="84"
+      Type="java.lang.String"
+      AliasName="RevisionCodeLabel"
+      ColumnType="VARCHAR2"
+      Expression="RevisionCodeLabel"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AlternateBomDesignator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ALTERNATE_BOM_DESIGNATOR"
+      ColumnType="VARCHAR2"
+      Expression="ALTERNATE_BOM_DESIGNATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ParentItemIdWhereUsedVO"
+      ViewLink="oracle.apps.bom.whereused.server.BomWhereUsedVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

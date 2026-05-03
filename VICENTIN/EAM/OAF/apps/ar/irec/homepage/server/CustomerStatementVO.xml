@@ -1,0 +1,463 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CustomerStatementVO.xml 120.0.12010000.3 2010/02/02 10:25:12 nkanchan noship $ -->
+
+<ViewObject
+   Name="CustomerStatementVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ar.irec.homepage.server.CustomerStatementVORowImpl"
+   ComponentClass="oracle.apps.ar.irec.homepage.server.CustomerStatementVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+ pmt_sch.trx_number,
+ pmt_sch.trx_type,
+ ari_utilities.get_lookup_meaning('INV/CM/ADJ', pmt_sch.trx_type) trx_type_meaning,
+ pmt_sch.TERMS_SEQUENCE_NUMBER,
+ pmt_sch.trx_date, 
+ to_char(pmt_sch.trx_date, 'DD-Mon-YYYY') StrTrxDate,
+ pmt_sch.due_date,
+ to_char(pmt_sch.due_date, 'DD-Mon-YYYY') StrDueDate,
+ pmt_sch.AR_LOOKUP_CODE_STATUS_MEANING, 
+ pmt_sch.ct_purchase_order,
+ pmt_sch.INVOICE_CURRENCY_CODE,
+ pmt_sch.amount_due_original,
+ to_char(pmt_sch.amount_due_original, fnd_currency_cache.get_format_mask(INVOICE_CURRENCY_CODE, 30))
+       AS Amount_Due_Original_Formatted,
+ pmt_sch.AMOUNT_DUE_REMAINING,
+ to_char(pmt_sch.AMOUNT_DUE_REMAINING, fnd_currency_cache.get_format_mask(INVOICE_CURRENCY_CODE, 30))
+       AS Amount_due_remaining_Formatted,
+ pmt_sch.AMOUNT_IN_DISPUTE,
+ to_char(pmt_sch.AMOUNT_IN_DISPUTE, fnd_currency_cache.get_format_mask(INVOICE_CURRENCY_CODE, 30))
+       AS Amount_in_dispute_Formatted,
+ pmt_sch.disc_amt,
+ to_char(pmt_sch.disc_amt, fnd_currency_cache.get_format_mask(INVOICE_CURRENCY_CODE, 30))
+       AS Disc_amt_Formatted,
+ decode(pmt_sch.disc_amt,0,null,pmt_sch.discount_last_date) discount_last_date,
+ pmt_sch.customer_number,
+ pmt_sch.customer_name,
+ pmt_sch.bill_to_location
+ 
+ FROM 
+ (
+  SELECT
+       ct.PURCHASE_ORDER AS CT_PURCHASE_ORDER,
+       ArPaymentSchedulesV.TRX_NUMBER trx_number,                                                                             
+       ArPaymentSchedulesV.TRX_DATE trx_date,
+       ArPaymentSchedulesV.AMOUNT_DUE_ORIGINAL amount_due_original,
+       ArPaymentSchedulesV.CUSTOMER_ID,
+       ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID,  
+       ArPaymentSchedulesV.class as trx_type,
+       ArPaymentSchedulesV.TERMS_SEQUENCE_NUMBER,
+       DECODE(ArPaymentSchedulesV.CLASS,
+             'PMT',
+             ( select -sum(app.amount_applied)
+               from AR_PAYMENT_SCHEDULES ps, ar_receivable_applications app
+               where ps.customer_id = ArPaymentSchedulesV.customer_id
+               AND    decode( (ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID),
+                                NULL, nvl(ps.customer_site_use_id,-10), ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID)
+                                  = nvl(ps.customer_site_use_id,-10)
+               AND ps.invoice_currency_code = ArPaymentSchedulesV.INVOICE_CURRENCY_CODE
+               AND app.cash_receipt_id = ps.cash_receipt_id
+               AND nvl( app.confirmed_flag, 'Y' ) = 'Y'
+               AND app.status = 'UNAPP'
+               AND app.cash_receipt_id = ArPaymentSchedulesV.CASH_RECEIPT_ID
+             ),
+             ArPaymentSchedulesV.AMOUNT_DUE_REMAINING
+            ) AS AMOUNT_DUE_REMAINING,
+
+	    DECODE(ArPaymentSchedulesV.CLASS,'PMT', 0, nvl(to_number(AR_IREC_PAYMENTS.get_discount_wrapper(ArPaymentSchedulesV.PAYMENT_SCHEDULE_ID, ArPaymentSchedulesV.AMOUNT_DUE_REMAINING)),0)) as disc_amt,
+
+	    ( select min(
+DECODE(TLD.DISCOUNT_DAYS ,NULL ,NVL(TLD.DISCOUNT_DATE,
+                 DECODE ( LEAST(TO_NUMBER(TO_CHAR(PS.TRX_DATE,'DD')), 
+                 NVL(T.DUE_CUTOFF_DAY,32)) ,T.DUE_CUTOFF_DAY,LAST_DAY( 
+                 ADD_MONTHS(PS.TRX_DATE, TLD.DISCOUNT_MONTHS_FORWARD) ) + 
+                 LEAST(TLD.DISCOUNT_DAY_OF_MONTH,               
+                 TO_NUMBER(TO_CHAR(LAST_DAY(ADD_MONTHS(PS.TRX_DATE, 
+                 TLD.DISCOUNT_MONTHS_FORWARD+1)),'DD'))) ,      
+                 LAST_DAY(ADD_MONTHS(PS.TRX_DATE,TLD.DISCOUNT_MONTHS_FORWARD-1)) + 
+                 LEAST(TLD.DISCOUNT_DAY_OF_MONTH ,TO_NUMBER(TO_CHAR(LAST_DAY( 
+                 ADD_MONTHS(PS.TRX_DATE,TLD.DISCOUNT_MONTHS_FORWARD)),'DD')))  ) ) ,
+                 PS.TRX_DATE + TLD.DISCOUNT_DAYS) + 
+                 TO_NUMBER(DECODE(AR_IREC_PAYMENTS.is_grace_days_enabled_wrapper,'Y',
+                                        nvl(CUST_SITE_LEVEL.discount_grace_days,
+                                        nvl(CUST_ACCT_LEVEL.discount_grace_days,0)  ),
+                                        0)))  last_date
+from AR_PAYMENT_SCHEDULES ps, RA_TERMS_LINES_DISCOUNTS  TLD,
+            RA_TERMS    T,
+            HZ_CUSTOMER_PROFILES CUST_SITE_LEVEL,
+            HZ_CUSTOMER_PROFILES CUST_ACCT_LEVEL
+where ArPaymentSchedulesV.payment_schedule_id = ps.payment_schedule_id
+ AND cust_site_level.cust_account_id(+) = ps.customer_id
+   AND cust_site_level.site_use_id(+) = ps.customer_site_use_id
+   AND cust_acct_level.cust_account_id = ps.customer_id
+   AND cust_acct_level.site_use_id IS NULL
+   AND t.term_id = ps.term_id
+   AND tld.term_id = t.term_id
+   AND tld.sequence_num = ps.terms_sequence_number
+   and trunc(
+DECODE(TLD.DISCOUNT_DAYS ,NULL ,NVL(TLD.DISCOUNT_DATE,
+                 DECODE ( LEAST(TO_NUMBER(TO_CHAR(PS.TRX_DATE,'DD')), 
+                 NVL(T.DUE_CUTOFF_DAY,32)) ,T.DUE_CUTOFF_DAY,LAST_DAY( 
+                 ADD_MONTHS(PS.TRX_DATE, TLD.DISCOUNT_MONTHS_FORWARD) ) + 
+                 LEAST(TLD.DISCOUNT_DAY_OF_MONTH,               
+                 TO_NUMBER(TO_CHAR(LAST_DAY(ADD_MONTHS(PS.TRX_DATE, 
+                 TLD.DISCOUNT_MONTHS_FORWARD+1)),'DD'))) ,      
+                 LAST_DAY(ADD_MONTHS(PS.TRX_DATE,TLD.DISCOUNT_MONTHS_FORWARD-1)) + 
+                 LEAST(TLD.DISCOUNT_DAY_OF_MONTH ,TO_NUMBER(TO_CHAR(LAST_DAY( 
+                 ADD_MONTHS(PS.TRX_DATE,TLD.DISCOUNT_MONTHS_FORWARD)),'DD')))  ) ) ,
+                 PS.TRX_DATE + TLD.DISCOUNT_DAYS) + 
+                 TO_NUMBER(DECODE(AR_IREC_PAYMENTS.is_grace_days_enabled_wrapper,'Y',
+                                        nvl(CUST_SITE_LEVEL.discount_grace_days,
+                                        nvl(CUST_ACCT_LEVEL.discount_grace_days,0)  ),
+                                        0)))>=trunc(sysdate) ) as discount_last_date,
+       ArPaymentSchedulesV.PAYMENT_SCHEDULE_ID,
+       ArPaymentSchedulesV.DUE_DATE,
+
+       (SELECT nvl ((SELECT fnd_message.get_string('AR', 'ARI_STATUS_OVERDUE') FROM dual WHERE ( trunc(sysdate) > ArPaymentSchedulesV.due_date ) AND ArPaymentSchedulesV.CLASS <> 'PMT'AND ArPaymentSchedulesV.STATUS = 'OP'), ARI_UTILITIES.get_lookup_meaning('PAYMENT_SCHEDULE_STATUS', ArPaymentSchedulesV.STATUS))
+        FROM DUAL
+       ) as AR_LOOKUP_CODE_STATUS_MEANING,
+      ArPaymentSchedulesV.AMOUNT_IN_DISPUTE,
+      acct.account_number customer_number,
+      acct.account_name customer_name,
+      billto_uses.Location bill_to_location,
+      shipto_uses.Location ship_to_location,
+      ArPaymentSchedulesV.CASH_RECEIPT_ID,
+      ARI_UTILITIES.get_lookup_meaning('INV/CM/ADJ', ArPaymentSchedulesV.class) as ACCT_DTLS_VIEW_TRX_TYPE,
+      ArPaymentSchedulesV.INVOICE_CURRENCY_CODE
+FROM 
+  AR_PAYMENT_SCHEDULES ArPaymentSchedulesV,
+  ra_customer_trx ct, hz_cust_accounts acct,ra_terms t,ar_lookups al,
+  ar_irec_user_acct_sites_all auasa,
+  hz_cust_site_uses billto_uses,
+  hz_cust_site_uses shipto_uses
+WHERE
+  ArPaymentSchedulesV.customer_trx_id = ct.customer_trx_id(+)
+  AND ArPaymentSchedulesV.STATUS = 'OP'
+  and billto_uses.site_use_id(+) = ct.bill_to_site_use_id
+  and shipto_uses.site_use_id (+)=ct.ship_to_site_use_id
+  and shipto_uses.site_use_code(+)='SHIP_TO'
+  AND (acct.cust_account_id = ArPaymentSchedulesV.customer_id OR (auasa.CUSTOMER_SITE_USE_ID = -1 AND ArPaymentSchedulesV.CUSTOMER_SITE_USE_ID IS NULL))
+  AND ArPaymentSchedulesV.customer_id = :1
+  AND ArPaymentSchedulesV.INVOICE_CURRENCY_CODE = :2
+  AND ArPaymentSchedulesV.customer_id = auasa.customer_id
+  AND ArPaymentSchedulesV.customer_site_use_id = auasa.customer_site_use_id
+  AND auasa.user_id = FND_GLOBAL.USER_ID
+  AND auasa.session_id = :3  
+  AND ct.term_id = t.term_id(+)
+  AND al.lookup_type='ARI_PMT_APPROVAL_STATUS'
+  and al.lookup_code=nvl(ArPaymentSchedulesV.PAYMENT_APPROVAL,'PENDING')
+  AND(TRUNC(ArPaymentSchedulesV.trx_date)) >= trunc(decode( nvl(FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'), 0), 0, ArPaymentSchedulesV.trx_date, (sysdate-FND_PROFILE.VALUE('ARI_FILTER_TRXDATE_OLDER'))))
+  AND ct.printing_option =  decode(nvl(FND_PROFILE.VALUE('ARI_FILTER_DONOTPRINT_TRX'), 'NOT'), 'Y', 'PRI', ct.printing_option)
+)pmt_sch
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_TYPE"
+      Expression="TRX_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxTypeMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_TYPE_MEANING"
+      Expression="TRX_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermsSequenceNumber"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TERMS_SEQUENCE_NUMBER"
+      Expression="TERMS_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Strtrxdate"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRTRXDATE"
+      Expression="STRTRXDATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Strduedate"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRDUEDATE"
+      Expression="STRDUEDATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArLookupCodeStatusMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AR_LOOKUP_CODE_STATUS_MEANING"
+      Expression="AR_LOOKUP_CODE_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtPurchaseOrder"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CT_PURCHASE_ORDER"
+      Expression="CT_PURCHASE_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceCurrencyCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICE_CURRENCY_CODE"
+      Expression="INVOICE_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueOriginal"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_DUE_ORIGINAL"
+      Expression="AMOUNT_DUE_ORIGINAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueOriginalFormatted"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_DUE_ORIGINAL_FORMATTED"
+      Expression="AMOUNT_DUE_ORIGINAL_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueRemaining"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_DUE_REMAINING"
+      Expression="AMOUNT_DUE_REMAINING"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountDueRemainingFormatted"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_DUE_REMAINING_FORMATTED"
+      Expression="AMOUNT_DUE_REMAINING_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountInDispute"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT_IN_DISPUTE"
+      Expression="AMOUNT_IN_DISPUTE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountInDisputeFormatted"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_IN_DISPUTE_FORMATTED"
+      Expression="AMOUNT_IN_DISPUTE_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscAmt"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISC_AMT"
+      Expression="DISC_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscAmtFormatted"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISC_AMT_FORMATTED"
+      Expression="DISC_AMT_FORMATTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountLastDate"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISCOUNT_LAST_DATE"
+      Expression="DISCOUNT_LAST_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NUMBER"
+      Expression="CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NAME"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToLocation"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_LOCATION"
+      Expression="BILL_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

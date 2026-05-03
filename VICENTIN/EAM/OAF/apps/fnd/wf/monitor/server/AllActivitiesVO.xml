@@ -1,0 +1,571 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AllActivitiesVO.xml 120.6.12010000.3 2010/03/26 03:03:25 dafang ship $ -->
+
+<ViewObject
+   Name="AllActivitiesVO"
+   OrderBy="11 desc, 10 desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.wf.monitor.server.AllActivitiesVORowImpl"
+   ComponentClass="oracle.apps.fnd.wf.monitor.server.AllActivitiesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT wias.item_type AS ITEM_TYPE,
+	wias.item_key AS ITEM_KEY,
+	wias.process_activity AS PROCESS_ACTIVITY, 
+	wias.ROWID AS ROW_ID,
+	'R' AS ROW_SOURCE, 
+	wias.NOTIFICATION_ID AS NOTIF_ID, 
+	decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wias.ASSIGNED_USER),wias.ASSIGNED_USER) AS ASSIGNED_USER, 
+	wias.ACTIVITY_STATUS AS ACTIVITY_STATUS, 
+	wias.ACTIVITY_RESULT_CODE AS ACTIVITY_RESULT_CODE,
+	wias.EXECUTION_TIME AS EXECUTION_TIME, 
+	wias.BEGIN_DATE AS BEGIN_DATE, 
+	wias.END_DATE AS END_DATE, 
+	wias.DUE_DATE AS DUE_DATE,
+	wl.meaning AS STATUS_DISPLAY,
+	wa.name AS ACTIVITY_NAME,
+	wa.display_name AS ACTIVITY_DISPLAY, 
+	wi.user_key AS USER_KEY,
+	wa2.name AS PARENT_ACTIVITY, 
+	decode(wa2.name, 'ROOT', '', wa2.display_name) AS PARENT_ACTIVITY_DISPLAY_NAME, 
+	wa.type AS ACTIVITY_TYPE, 
+	wf_fwkmon.getroleemailaddress(decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wias.ASSIGNED_USER),wias.ASSIGNED_USER)) AS ROLE_EMAIL_ADDRESS,
+	wf_directory.getroledisplayname2(decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wias.ASSIGNED_USER),wias.ASSIGNED_USER)) AS ROLE_DISPLAY_NAME,
+	decode(wias.ACTIVITY_RESULT_CODE, '#NULL', 'WfNoCloseDate', 
+		'WfCloseDate') AS END_DATE_COL_SWITCH, 
+	decode(wias.ACTIVITY_STATUS, 'ERROR', 'WfStatusErrorText', 
+		'WfStatusNoterrText') AS STATUS_COLUMN_SWITCH,
+	decode(wias.ACTIVITY_STATUS, 'ERROR', 'WfStatusError', 'COMPLETE', 'WfStatusComplete', 
+	    'SUSPEND', 'WfStatusSuspended', 'WAITING', 'WfStatusWaiting', 'DEFERRED', 'WfStatusDeferred', 
+	    'NOTIFIED', 'WfStatusNotified', 'WfStatusActive') AS IMAGE_COLUMN_SWITCH, 
+	wf_core.activity_result(wa.result_type, 
+	decode(wias.ACTIVITY_RESULT_CODE, '#NULL', NULL,wias.ACTIVITY_RESULT_CODE)) AS RESULT_DISPLAY, 
+	wpa.activity_item_type AS ACTIVITY_ITEM_TYPE,
+        decode(wa.type, 'NOTICE', decode(wias.ACTIVITY_STATUS, 'NOTIFIED','WfReassignEnabled', 
+                                                               'ERROR', 'WfReassignEnabled', 
+                                                               'WfReassignDisabled'), 
+                                                               'WfReassignDisabled') AS REASSIGN_SWITCHER,
+        decode(wias.ACTIVITY_STATUS, 'NOTIFIED', 'N', 'ACTIVE', 'N', 'ERROR', 'N', 'WAITING', 'N', 'DEFERRED', 'N', 'Y') AS SELECT_DISABLED,
+       decode(wa.type, 'PROCESS', decode(wias.ACTIVITY_STATUS, 'SUSPEND', 'WfResumeEnabled', 'COMPLETE',           'WfSuspResDisabled', 'WfSuspendEnabled'), 'WfSuspResDisabled') AS SUSPEND_SWITCHER,
+    wa.expand_role AS EXPAND_ROLE,
+    decode(wn.STATUS, 'OPEN', nvl2(wn.more_info_role,WF_CORE.Translate('WFNTF_MOREINFO_REQUESTED'),wnl.MEANING), wnl.MEANING) AS NOTIFICATION_STATUS
+FROM	WF_ITEM_ACTIVITY_STATUSES wias
+	left join wf_notifications wn on wias.notification_id = wn.notification_id
+	left join wf_lookups wnl on wnl.lookup_code = wn.STATUS AND wnl.lookup_type = 'WF_NOTIFICATION_STATUS',
+        wf_lookups wl, 
+	    wf_items wi,
+	    wf_activities_vl wa, 
+	    wf_process_activities wpa,
+	    wf_activities_vl wa2 
+WHERE 	wl.lookup_code = wias.ACTIVITY_STATUS 
+AND 	wl.lookup_type = 'WFENG_STATUS' 
+AND     wias.ITEM_TYPE = wi.item_type 
+AND     wias.ITEM_KEY = wi.item_key 
+AND 	wias.PROCESS_ACTIVITY = wpa.instance_id 
+AND 	wpa.activity_name = wa.name 
+AND 	wpa.activity_item_type = wa.item_type 
+AND 	wi.begin_date between wa.begin_date and nvl(wa.end_date, wi.begin_date) 
+AND 	wpa.process_name = wa2.name 
+AND 	wpa.process_item_type = wa2.item_type 
+AND 	wpa.process_version = wa2.version 
+AND     wias.ITEM_TYPE = :1
+AND     wias.ITEM_KEY = :2
+UNION ALL
+SELECT wiash.item_type AS ITEM_TYPE,
+	wiash.item_key AS ITEM_KEY,
+	wiash.process_activity AS PROCESS_ACTIVITY, 
+	wiash.ROWID AS ROW_ID,
+	'H' AS ROW_SOURCE,
+	wiash.NOTIFICATION_ID AS NOTIF_ID,
+	decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wiash.ASSIGNED_USER),wiash.ASSIGNED_USER) AS ASSIGNED_USER,  
+	wiash.ACTIVITY_STATUS AS ACTIVITY_STATUS, 
+	wiash.ACTIVITY_RESULT_CODE AS ACTIVITY_RESULT_CODE,
+	wiash.EXECUTION_TIME AS EXECUTION_TIME, 
+	wiash.BEGIN_DATE AS BEGIN_DATE, 
+	wiash.END_DATE AS END_DATE, 
+	wiash.DUE_DATE AS DUE_DATE,
+	wl.meaning AS STATUS_DISPLAY,
+	wa.name AS ACTIVITY_NAME,
+	wa.display_name AS ACTIVITY_DISPLAY, 
+	wi.user_key AS USER_KEY,
+	wa2.name AS PARENT_ACTIVITY, 
+	decode(wa2.name, 'ROOT', '', wa2.display_name) AS PARENT_ACTIVITY_DISPLAY_NAME, 
+	wa.type AS ACTIVITY_TYPE, 
+	wf_fwkmon.getroleemailaddress(decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wiash.ASSIGNED_USER),wiash.ASSIGNED_USER)) AS ROLE_EMAIL_ADDRESS,
+	wf_directory.getroledisplayname2(decode(wn.STATUS, 'OPEN', nvl(wn.more_info_role,wiash.ASSIGNED_USER),wiash.ASSIGNED_USER)) AS ROLE_DISPLAY_NAME,
+	decode(wiash.ACTIVITY_RESULT_CODE, '#NULL', 'WfNoCloseDate', 
+		'WfCloseDate') AS END_DATE_COL_SWITCH, 
+	decode(wiash.ACTIVITY_STATUS, 'ERROR', 'WfStatusErrorText', 
+		'WfStatusNoterrText') AS STATUS_COLUMN_SWITCH,
+	decode(wiash.ACTIVITY_STATUS, 'ERROR', 'WfStatusError', 'COMPLETE', 'WfStatusComplete', 
+	    'SUSPEND', 'WfStatusSuspended', 'WAITING', 'WfStatusWaiting', 'DEFERRED', 'WfStatusDeferred', 
+	    'NOTIFIED', 'WfStatusNotified', 'WfStatusActive') AS IMAGE_COLUMN_SWITCH, 
+	wf_core.activity_result(wa.result_type, 
+	decode(wiash.ACTIVITY_RESULT_CODE, '#NULL', NULL, wiash.ACTIVITY_RESULT_CODE)) AS RESULT_DISPLAY, 
+	wpa.activity_item_type AS ACTIVITY_ITEM_TYPE,
+        decode(wa.type, 'NOTICE', decode(wiash.ACTIVITY_STATUS, 'NOTIFIED','WfReassignEnabled', 
+                                                                'ERROR', 'WfReassignEnabled', 
+                                                                'WfReassignDisabled'), 
+                                                                'WfReassignDisabled') AS REASSIGN_SWITCHER,
+        decode(wiash.ACTIVITY_STATUS, 'NOTIFIED', 'N', 'ACTIVE', 'N', 'ERROR', 'N', 'WAITING', 'N', 'DEFERRED', 'N', 'Y') AS SELECT_DISABLED,
+       decode(wa.type, 'PROCESS', decode(wiash.ACTIVITY_STATUS, 'SUSPEND', 'WfResumeEnabled', 'COMPLETE',           'WfSuspResDisabled', 'WfSuspendEnabled'), 'WfSuspResDisabled') AS SUSPEND_SWITCHER,
+     wa.expand_role AS EXPAND_ROLE,
+    decode(wn.STATUS, 'OPEN', nvl2(wn.more_info_role,WF_CORE.Translate('WFNTF_MOREINFO_REQUESTED'),wnl.MEANING), wnl.MEANING) AS NOTIFICATION_STATUS
+FROM	WF_ITEM_ACTIVITY_STATUSES_H wiash
+	left join wf_notifications wn on wiash.notification_id = wn.notification_id
+	left join wf_lookups wnl on wnl.lookup_code = wn.STATUS AND wnl.lookup_type = 'WF_NOTIFICATION_STATUS',
+        wf_lookups wl, 
+	    wf_items wi,
+	    wf_activities_vl wa, 
+	    wf_process_activities wpa,
+	    wf_activities_vl wa2 
+WHERE 	wl.lookup_code = wiash.ACTIVITY_STATUS 
+AND 	wl.lookup_type = 'WFENG_STATUS' 
+AND     wiash.ITEM_TYPE = wi.item_type 
+AND     wiash.ITEM_KEY = wi.item_key 
+AND 	wiash.PROCESS_ACTIVITY = wpa.instance_id 
+AND 	wpa.activity_name = wa.name 
+AND 	wpa.activity_item_type = wa.item_type 
+AND 	wi.begin_date between wa.begin_date and nvl(wa.end_date, wi.begin_date) 
+AND 	wpa.process_name = wa2.name 
+AND 	wpa.process_item_type = wa2.item_type 
+AND 	wpa.process_version = wa2.version
+AND     wiash.ITEM_TYPE = :3
+AND     wiash.ITEM_KEY = :4
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.14.01" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_TYPE"
+      Expression="ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_KEY"
+      Expression="ITEM_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessActivity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROCESS_ACTIVITY"
+      Expression="PROCESS_ACTIVITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.RowID"
+      ColumnType="ROWID"
+      Passivate="true"
+      Expression="RowId"
+      SQLType="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowSource"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_SOURCE"
+      Expression="ROW_SOURCE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NotificationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NOTIFICATION_ID"
+      Expression="NOTIFICATION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedUser"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNED_USER"
+      Expression="ASSIGNED_USER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_STATUS"
+      Expression="ACTIVITY_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityResultCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_RESULT_CODE"
+      Expression="ACTIVITY_RESULT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExecutionTime"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EXECUTION_TIME"
+      Expression="EXECUTION_TIME"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BeginDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="BEGIN_DATE"
+      Expression="BEGIN_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusDisplay"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_DISPLAY"
+      Expression="STATUS_DISPLAY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_NAME"
+      Expression="ACTIVITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityDisplay"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_DISPLAY"
+      Expression="ACTIVITY_DISPLAY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_KEY"
+      Expression="USER_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentActivity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_ACTIVITY"
+      Expression="PARENT_ACTIVITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentActivityDisplayName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_ACTIVITY_DISPLAY_NAME"
+      Expression="PARENT_ACTIVITY_DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_TYPE"
+      Expression="ACTIVITY_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoleEmailAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROLE_EMAIL_ADDRESS"
+      Expression="ROLE_EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoleDisplayName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROLE_DISPLAY_NAME"
+      Expression="ROLE_DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateColSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE_COL_SWITCH"
+      Expression="END_DATE_COL_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusColumnSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_COLUMN_SWITCH"
+      Expression="STATUS_COLUMN_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageColumnSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMAGE_COLUMN_SWITCH"
+      Expression="IMAGE_COLUMN_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResultDisplay"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESULT_DISPLAY"
+      Expression="RESULT_DISPLAY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY_ITEM_TYPE"
+      Expression="ACTIVITY_ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="SELECT_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReassignSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASSIGN_SWITCHER"
+      Expression="REASSIGN_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectDisabled"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SelectDisabled"
+      Expression="SelectDisabled"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuspendSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SuspendSwitcher"
+      Expression="SuspendSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpandRole"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ExpandRole"
+      Expression="ExpandRole"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActivityTypeFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NotificationStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NOTIFICATION_STATUS"
+      Expression="NOTIFICATION_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

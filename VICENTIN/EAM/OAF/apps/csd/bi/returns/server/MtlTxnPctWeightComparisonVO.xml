@@ -1,0 +1,234 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MtlTxnPctWeightComparisonVO.xml 120.0.12010000.4 2010/05/21 22:04:45 swai noship $ -->
+
+<ViewObject
+   Name="MtlTxnPctWeightComparisonVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.bi.returns.server.MtlTxnPctWeightComparisonVORowImpl"
+   ComponentClass="oracle.apps.csd.bi.returns.server.MtlTxnPctWeightComparisonVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+     d.meaning disposition_meaning,
+     c.disposition_code,
+     c.amount current_amount,
+     p.amount prior_amount,
+     round((c.amount - p.amount)*100/decode(p.amount, 0, null, p.amount), 2) percent_change,
+     t.amount threshold_amount,
+     decode (t.metric_limit_code,
+             'UPPER', round((t.amount - c.amount)*100/decode(t.amount, 0, null, t.amount), 2),
+             'LOWER', round((c.amount - t.amount)*100/decode(t.amount, 0, null, t.amount), 2)
+     ) percent_threshold,
+     decode (
+         decode (t.metric_limit_code,
+                 'UPPER', sign(t.amount - c.amount),
+                 'LOWER', sign(c.amount - t.amount)),
+                 -1, 'N_PWEIGHT',
+                  0, 'Y_PWEIGHT',
+                  1, 'Y_PWEIGHT',
+                  'NA_PWEIGHT'
+     ) within_threshold
+    
+from    
+    (select transacted.disposition_code,
+            round(total_weight*100/decode(total_received_weight, 0, null, total_received_weight), 2) amount  
+       from
+           (select mtlbi.mtl_disposition_code disposition_code,
+                   sum( csd_returns_bi_util.convert_inv_uom(
+                    p_qty       => mtlbi.transacted_weight,
+                    p_from_uom  => mtlbi.weight_uom_code,
+                    p_to_uom    => :1 ,
+                    p_error_val => null )) total_weight
+              from
+                 csd_returns_bi_mtl_txns_v  mtlbi
+            where trunc(mtlbi.transaction_date) between trunc(nvl(cast(:2 as date), sysdate), :3)
+                                                  and trunc(nvl(cast(:4 as date), sysdate), :5)
+              and mtlbi.inventory_org_id = nvl(:6, mtlbi.inventory_org_id)
+              and mtlbi.operating_unit_id = nvl(:7, mtlbi.operating_unit_id)
+              group by mtlbi.mtl_disposition_code
+           )  transacted,
+
+           (select sum(csd_returns_bi_util.convert_inv_uom(
+                    p_qty       => rcvbi.received_weight,
+                    p_from_uom  => rcvbi.weight_uom_code,
+                    p_to_uom    => :8 ,
+                    p_error_val => null )) total_received_weight
+              from CSD_RETURNS_BI_RCV_TXNS_V rcvbi
+             where trunc(rcvbi.transaction_date) between trunc(nvl(cast(:9 as date), sysdate), :10)
+                                               and trunc(nvl(cast(:11 as date), sysdate), :12)
+               and rcvbi.inventory_org_id = nvl(:13, rcvbi.inventory_org_id)
+               and rcvbi.operating_unit_id = nvl(:14, rcvbi.operating_unit_id)
+           ) received         
+    ) c,
+
+    ( select transacted.disposition_code,
+             round(total_weight*100/decode(total_received_weight, 0, null, total_received_weight), 2) amount  
+        from
+           (select mtlbi.mtl_disposition_code disposition_code,
+                   sum( csd_returns_bi_util.convert_inv_uom(
+                                       p_qty       => mtlbi.transacted_weight,
+                                       p_from_uom  => mtlbi.weight_uom_code,
+                                       p_to_uom    => :15 ,
+                                       p_error_val => null )) total_weight
+              from
+                 csd_returns_bi_mtl_txns_v  mtlbi
+            where trunc(mtlbi.transaction_date) between add_months(trunc(nvl(cast(:16 as date), sysdate), :17), -12)
+                                          and add_months(trunc(nvl(cast(:18 as date), sysdate), :19), -12)
+              and mtlbi.inventory_org_id = nvl(:20, mtlbi.inventory_org_id)
+              and mtlbi.operating_unit_id = nvl(:21, mtlbi.operating_unit_id)
+              group by mtlbi.mtl_disposition_code
+           )  transacted,
+
+           (select sum(csd_returns_bi_util.convert_inv_uom(
+                    p_qty       => rcvbi.received_weight,
+                    p_from_uom  => rcvbi.weight_uom_code,
+                    p_to_uom    => :22 ,
+                    p_error_val => null )) total_received_weight
+              from CSD_RETURNS_BI_RCV_TXNS_V rcvbi
+             where trunc(rcvbi.transaction_date) between add_months(trunc(nvl(cast(:23 as date), sysdate), :24), -12)
+                                          and add_months(trunc(nvl(cast(:25 as date), sysdate), :26), -12)
+               and rcvbi.inventory_org_id = nvl(:27, rcvbi.inventory_org_id)
+               and rcvbi.operating_unit_id = nvl(:28, rcvbi.operating_unit_id)
+           ) received
+    ) p,
+
+    ( select amount,
+             metric_code,
+             metric_limit_code,
+             disposition_code, 
+             visibility_code,
+             inventory_org_id,
+             operating_unit_id
+        from csd_eco_thresholds
+    ) t,
+   
+    fnd_lookups d
+      
+where t.metric_code(+) = 'PWEIGHT'
+  and d.lookup_code = t.disposition_code(+)
+  and d.lookup_code = p.disposition_code(+)
+  and d.lookup_code = c.disposition_code(+)
+  and d.lookup_type = 'CSD_MATERIAL_DISPOSITIONS'
+  and t.visibility_code(+) = :29
+  and nvl(t.inventory_org_id(+), -999) =  decode(:30, '7_INV_ORG', :31, -999) 
+  and nvl(t.operating_unit_id(+), -999) = decode(:32, '4_OP_UNIT', :33, -999)
+  and d.enabled_flag = 'Y'
+  and sysdate between nvl(d.start_date_active, sysdate - 1) and nvl(d.end_date_active, sysdate + 1)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DispositionMeaning"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPOSITION_MEANING"
+      Expression="DISPOSITION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispositionCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPOSITION_CODE"
+      Expression="DISPOSITION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CURRENT_AMOUNT"
+      Expression="CURRENT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRIOR_AMOUNT"
+      Expression="PRIOR_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PercentChange"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERCENT_CHANGE"
+      Expression="PERCENT_CHANGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ThresholdAmount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="THRESHOLD_AMOUNT"
+      Expression="THRESHOLD_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PercentThreshold"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERCENT_THRESHOLD"
+      Expression="PERCENT_THRESHOLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WithinThreshold"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WITHIN_THRESHOLD"
+      Expression="WITHIN_THRESHOLD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,234 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: DPPTxnHdrHistoryVO.xml 120.3.12010000.2 2009/08/20 04:06:37 anbbalas ship $-->
+
+<ViewObject
+   Name="DPPTxnHdrHistoryVO"
+   OrderBy="LAST_UPDATE_DATE DESC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.dpp.history.server.DPPTxnHdrHistoryVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT rset.last_update_date,
+       rset.last_updated_by,
+       fu.user_id,
+       fu.user_name,
+       meaning, 
+       field,
+       old_value,
+       new_value
+ FROM(
+       (SELECT a.transaction_header_id,    
+               a.last_updated_by,    
+               a.last_update_date,    
+               lkp.meaning,
+               CASE
+                 WHEN lkp.lookup_code = 'REF_DOC_NUMBER' 
+                    THEN decode(a.ref_document_number,    b.ref_document_number,    NULL,    'REF_DOC_NUMBER')
+                 WHEN lkp.lookup_code = 'EFF_START_DATE' 
+                    THEN decode(a.effective_start_date,    b.effective_start_date,    NULL,    'EFF_START_DATE')
+                 WHEN lkp.lookup_code = 'DAYS_COVERED' 
+                    THEN decode(a.days_covered,    b.days_covered,    NULL,    'DAYS_COVERED') 
+				 WHEN lkp.lookup_code = 'TXN_STATUS' 
+                    THEN decode(a.transaction_status,    b.transaction_status,    NULL,    'TXN_STATUS')    
+               END field,
+               CASE
+                 WHEN lkp.lookup_code = 'REF_DOC_NUMBER' 
+                    THEN to_char(b.ref_document_number)
+                 WHEN lkp.lookup_code = 'EFF_START_DATE' 
+                    THEN to_char(b.effective_start_date, 'DD-MON-YYYY')
+                 WHEN lkp.lookup_code = 'DAYS_COVERED' 
+                    THEN to_char(b.days_covered)
+                 WHEN lkp.lookup_code = 'TXN_STATUS' 
+                    THEN to_char(b.transaction_status)					     
+               END old_value,
+               CASE
+                 WHEN lkp.lookup_code = 'REF_DOC_NUMBER' 
+                    THEN to_char(a.ref_document_number)
+                 WHEN lkp.lookup_code = 'EFF_START_DATE' 
+                    THEN to_char(a.effective_start_date, 'DD-MON-YYYY')
+                 WHEN lkp.lookup_code = 'DAYS_COVERED' 
+                    THEN to_char(a.days_covered)
+                 WHEN lkp.lookup_code = 'TXN_STATUS' 
+                    THEN to_char(a.transaction_status)					     				     
+               END new_value    
+          FROM dpp_transaction_headers_log a,    
+               dpp_transaction_headers_log b,    
+               fnd_lookup_values lkp
+         WHERE a.transaction_header_id = :1
+           AND a.transaction_header_id = b.transaction_header_id
+           AND b.log_id =
+                          (SELECT MAX(log_id)
+                             FROM dpp_transaction_headers_log
+                            WHERE transaction_header_id = a.transaction_header_id
+                              AND log_id < a.log_id)
+           AND lkp.lookup_type = 'DPP_TXN_HDR_HIST'
+           AND lkp.LANGUAGE = userenv('LANG')
+           AND trunc(nvl(lkp.start_date_active, SYSDATE)) <= trunc(SYSDATE)
+           AND trunc(nvl(lkp.end_date_active, SYSDATE))  >= trunc(SYSDATE)
+           AND lkp.enabled_flag = 'Y'
+           AND lkp.view_application_id = 0
+           AND lkp.security_group_id = 0)
+    UNION
+       (SELECT a.transaction_header_id,
+               a.last_updated_by,
+               a.last_update_date,
+               lkp.meaning,
+               lkp.lookup_code field,
+               NULL old_value,
+               CASE
+                 WHEN lkp.lookup_code = 'REF_DOC_NUMBER' 
+                    THEN to_char(a.ref_document_number)
+                 WHEN lkp.lookup_code = 'EFF_START_DATE' 
+                    THEN to_char(a.effective_start_date,'DD-MON-YYYY')
+                 WHEN lkp.lookup_code = 'DAYS_COVERED' 
+                    THEN to_char(a.days_covered)
+                 WHEN lkp.lookup_code = 'TXN_STATUS' 
+                    THEN to_char(a.transaction_status)					
+               END new_value
+          FROM dpp_transaction_headers_log a,
+               fnd_lookup_values lkp
+         WHERE a.transaction_header_id = :2
+           AND trunc(nvl(lkp.start_date_active, SYSDATE)) <= trunc(SYSDATE)
+           AND trunc(nvl(lkp.end_date_active, SYSDATE))  >= trunc(SYSDATE)
+           AND lkp.enabled_flag = 'Y'
+           AND lkp.view_application_id = 0
+           AND lkp.language = USERENV('LANG')
+           AND lkp.security_group_id = 0
+           AND a.log_id =
+                          (SELECT MIN(log_id)
+                             FROM dpp_transaction_headers_log
+                            WHERE transaction_header_id = a.transaction_header_id)
+           AND lkp.lookup_type = 'DPP_TXN_HDR_HIST'
+           AND
+              CASE
+                WHEN lkp.lookup_code = 'REF_DOC_NUMBER' 
+                   THEN to_char(a.ref_document_number)
+                WHEN lkp.lookup_code = 'EFF_START_DATE' 
+                   THEN to_char(a.effective_start_date,'DD-MON-YYYY')
+                WHEN lkp.lookup_code = 'DAYS_COVERED' 
+                   THEN to_char(a.days_covered)
+                 WHEN lkp.lookup_code = 'TXN_STATUS' 
+                    THEN to_char(a.transaction_status)				   
+              END 
+              IS NOT NULL)
+    )
+       rset
+       , fnd_user fu
+ WHERE field IS NOT NULL
+   AND fu.user_id = rset.last_updated_by
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LAST_UPDATED_BY"
+      Expression="LAST_UPDATED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="USER_ID"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_NAME"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Field"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIELD"
+      Expression="FIELD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldValue"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_VALUE"
+      Expression="OLD_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewValue"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_VALUE"
+      Expression="NEW_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

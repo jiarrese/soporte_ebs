@@ -1,0 +1,426 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CurrentStateVO.xml 120.5 2006/01/16 18:07:37 yulin noship $ -->
+
+<ViewObject
+   Name="CurrentStateVO"
+   OrderBy="resource_code"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.wip.workstation.server.CurrentStateVORowImpl"
+   ComponentClass="oracle.apps.wip.workstation.server.CurrentStateVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+  organization_id,
+  resource_id,
+  resource_code,
+  resource_type,
+  wip_entity_id,
+  wip_entity_name,
+  operation_seq_num,
+  jobop,
+  department_id, 
+  department_code,
+  using_department_id,
+  using_department_code,
+  primary_item_id,
+  assembly,
+  employee_id,
+  wip_ws_util.get_employee_name(employee_id, null) employee_name,
+  actual_start_date,
+  projected_completion_date,
+  quantity_scrapped,
+  quantity_rejected,
+  quantity_scrapped + quantity_rejected as qty_bad,
+  instance_id
+from
+(
+select wo.organization_id,
+       br.resource_id,
+       br.resource_code,
+       br.resource_type,
+       wo.wip_entity_id,
+       we.wip_entity_name,
+       wo.operation_seq_num,
+       wip_ws_util.get_jobop_name(we.wip_entity_name, wo.operation_seq_num) jobop,
+       obd.department_id,
+       obd.department_code,
+       ubd.department_id using_department_id,
+       ubd.department_code using_department_code,
+       wdj.primary_item_id,
+       msi.concatenated_segments assembly,
+       wrat.employee_id, 
+       null instance_id,
+       wor.actual_start_date, 
+       wor.projected_completion_date, 
+       wo.quantity_scrapped,
+       wo.quantity_rejected       
+  from wip_operation_resources wor,
+       wip_operations          wo,
+       wip_discrete_jobs       wdj,
+       wip_entities            we,
+       bom_resources           br,
+       mtl_system_items_b_kfv  msi,
+       wip_resource_actual_times wrat,
+       bom_departments obd,
+       bom_departments ubd,
+       bom_department_resources bdr
+ where wo.wip_entity_id = wrat.wip_entity_id and
+       wo.organization_id = wrat.organization_id and
+       wo.operation_seq_num = wrat.operation_seq_num and
+       we.wip_entity_id = wdj.wip_entity_id and
+       we.organization_id = wdj.organization_id and
+       wdj.wip_entity_id = wo.wip_entity_id and
+       wdj.organization_id = wo.organization_id and
+       wdj.primary_item_id = msi.inventory_item_id and
+       wdj.organization_id = msi.organization_id and
+       br.resource_id = wor.resource_id and 
+       br.resource_type = 1 and /* machine */
+       /* wor.scheduled_flag <> 2 and  */
+       we.entity_type = 1 and
+       wor.actual_start_date is not null and
+       wrat.end_date is null and       
+       wrat.organization_id = wor.organization_id and
+       wrat.wip_entity_id = wor.wip_entity_id and
+       wrat.operation_seq_num = wor.operation_seq_num and
+       wrat.resource_seq_num = wor.resource_seq_num /* for machine, no ad-hoc */ and
+       bdr.resource_id = wor.resource_id and 
+       bdr.department_id = nvl(wor.department_id, wo.department_id) and
+       obd.department_id = nvl( bdr.share_from_dept_id, bdr.department_id) and
+       ubd.department_id = bdr.department_id 
+union all
+select wo.organization_id,
+       br.resource_id,
+       br.resource_code,
+       br.resource_type,
+       wo.wip_entity_id,
+       we.wip_entity_name,
+       wo.operation_seq_num,
+       wip_ws_util.get_jobop_name(we.wip_entity_name, wo.operation_seq_num) jobop,       
+       obd.department_id,
+       obd.department_code,
+       ubd.department_id using_department_id,
+       ubd.department_code using_department_code,
+       wdj.primary_item_id,
+       msi.concatenated_segments assembly,
+       wrat.employee_id, 
+       wrat.instance_id,
+       nvl(wor.actual_start_date, wrat.start_date),
+       wor.projected_completion_date,
+       wo.quantity_scrapped,
+       wo.quantity_rejected
+  from wip_operation_resources   wor,
+       wip_resource_actual_times wrat,
+       wip_operations            wo,
+       wip_discrete_jobs         wdj,
+       wip_entities              we,
+       bom_resources             br,
+       mtl_system_items_b_kfv    msi,
+       bom_departments obd,
+       bom_departments ubd,
+       bom_department_resources bdr
+ where wo.wip_entity_id = wrat.wip_entity_id and
+       wo.organization_id = wrat.organization_id and
+       wo.operation_seq_num = wrat.operation_seq_num and
+       wor.wip_entity_id (+) = wrat.wip_entity_id and
+       wor.operation_seq_num (+) = wrat.operation_seq_num and
+       wor.resource_seq_num (+) = wrat.resource_seq_num and
+       we.wip_entity_id = wdj.wip_entity_id and
+       we.organization_id = wdj.organization_id and
+       wdj.wip_entity_id = wo.wip_entity_id and
+       wdj.organization_id = wo.organization_id and
+       wdj.primary_item_id = msi.inventory_item_id and
+       wdj.organization_id = msi.organization_id and
+       br.resource_id = wrat.resource_id and 
+       br.resource_type = 2 and /* labor */
+       /* wor.scheduled_flag <> 2 and  */
+       we.entity_type = 1 and
+       wrat.end_date is null and       
+       bdr.resource_id = wrat.resource_id and 
+       bdr.department_id = nvl(wor.department_id, wo.department_id) and
+       obd.department_id = nvl( bdr.share_from_dept_id, bdr.department_id) and
+       ubd.department_id = bdr.department_id               
+) active_resources
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="RESOURCE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceType"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WIP_ENTITY_ID"
+      ColumnType="VARCHAR2"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="WIP_ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="WIP_ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationSeqNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPERATION_SEQ_NUM"
+      ColumnType="VARCHAR2"
+      Expression="OPERATION_SEQ_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Jobop"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="JOBOP"
+      ColumnType="VARCHAR2"
+      Expression="JOBOP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DEPARTMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DepartmentCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="DEPARTMENT_CODE"
+      ColumnType="VARCHAR2"
+      Expression="DEPARTMENT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsingDepartmentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USING_DEPARTMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="USING_DEPARTMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsingDepartmentCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="USING_DEPARTMENT_CODE"
+      ColumnType="VARCHAR2"
+      Expression="USING_DEPARTMENT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PRIMARY_ITEM_ID"
+      ColumnType="VARCHAR2"
+      Expression="PRIMARY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Assembly"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="ASSEMBLY"
+      ColumnType="VARCHAR2"
+      Expression="ASSEMBLY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EMPLOYEE_ID"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="EMPLOYEE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ACTUAL_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ACTUAL_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectedCompletionDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="PROJECTED_COMPLETION_DATE"
+      ColumnType="VARCHAR2"
+      Expression="PROJECTED_COMPLETION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityScrapped"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY_SCRAPPED"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY_SCRAPPED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityRejected"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY_REJECTED"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY_REJECTED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QtyBad"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QTY_BAD"
+      ColumnType="VARCHAR2"
+      Expression="QTY_BAD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INSTANCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

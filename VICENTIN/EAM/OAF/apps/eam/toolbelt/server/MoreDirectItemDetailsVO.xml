@@ -1,0 +1,395 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MoreDirectItemDetailsVO.xml 120.3.12010000.2 2008/12/15 14:46:31 vboddapa ship $ -->
+
+<ViewObject
+   Name="MoreDirectItemDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.toolbelt.server.MoreDirectItemDetailsVORowImpl"
+   ComponentClass="oracle.apps.eam.toolbelt.server.MoreDirectItemDetailsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select ewodi.wip_entity_id,
+	ewodi.organization_id,
+	ewodi.operation_seq_num as TASK_NUMBER,
+	ewodi.item_id as inventory_item_id,
+	ewodi.direct_item_sequence_id,
+	ewodi.item_name,
+	ewodi.item_description,
+	ewodi.uom_code,
+	NVL(ewodi.quantity_required, 0) QUANTITY_REQUIRED,
+	NVL(ewodi.po_quantity_ordered,0) po_quantity_ordered,
+	NVL(ewodi.quantity_received, 0) QUANTITY_RECEIVED,
+	ewodi.need_by_date,
+        NVL(ewodi.rql_quantity_ordered,0) as req_ordered
+from	
+(
+
+SELECT 
+
+wed.wip_entity_id AS wip_entity_id, 
+wed.operation_seq_num, 
+wed.organization_id, 
+to_number(null) AS Item_id, 
+wed.direct_item_sequence_id, 
+to_char(null) item_name, 
+wed.description as item_description, 
+wed.uom AS UOM_CODE, 
+wed.need_by_date, 
+wed.required_quantity quantity_required, 
+wed.quantity as rql_quantity_ordered, 
+sum(pd.quantity_delivered) as quantity_received, 
+sum(pd.quantity_ordered) as po_quantity_ordered
+
+FROM 
+
+( SELECT 
+wed.wip_entity_id, 
+wed.operation_seq_num, 
+wed.organization_id, 
+wed.direct_item_sequence_id, 
+wed.description, 
+wed.uom , 
+wed.need_by_date, 
+wed.required_quantity, 
+sum(Decode(upper(NVL(rqh.authorization_status, 'APPROVED')), 'CANCELLED', 0, 'REJECTED', 0, 'SYSTEM_SAVED',0,rql.quantity)) quantity 
+
+FROM 
+
+wip_eam_direct_items wed, po_requisition_lines_all rql, po_requisition_headers_all rqh 
+
+WHERE 
+
+wed.wip_entity_id = rql.wip_entity_id (+) 
+AND wed.organization_id = rql.destination_organization_id (+) 
+AND wed.operation_seq_num = rql.wip_operation_seq_num (+) 
+AND rql.requisition_header_id = rqh.requisition_header_id(+) 
+AND rql.item_id is null 
+AND (wed.direct_item_sequence_id = rql.wip_resource_seq_num OR rql.wip_resource_seq_num is null ) 
+AND wed.description = rql.item_description(+) 
+
+GROUP BY wed.wip_entity_id, wed.operation_seq_num, wed.organization_id, 
+wed.direct_item_sequence_id, wed.description, wed.uom,  
+wed.need_by_date,
+wed.required_quantity
+) 
+
+wed, 
+
+( SELECT 
+    pd1.wip_entity_id, 
+    pd1.wip_operation_seq_num, 
+    pd1.destination_organization_id, 
+    pol.item_description, 
+    pd1.wip_resource_seq_num, 
+    pd1.quantity_delivered, 
+    pd1.quantity_ordered, 
+    pol.item_id, 
+    pol.cancel_flag
+FROM 
+po_lines_all pol, 
+po_distributions_all pd1 
+
+WHERE 
+
+pol.po_line_id = pd1.po_line_id 
+AND upper(nvl(pol.cancel_flag,'N')) <> 'Y') pd 
+
+WHERE 
+
+wed.wip_entity_id = pd.wip_entity_id(+) 
+AND wed.organization_id = pd.destination_organization_id (+) 
+AND wed.operation_seq_num = pd.wip_operation_seq_num(+) 
+AND pd.item_id is null 
+AND wed.direct_item_sequence_id = pd.wip_resource_seq_num (+)
+AND wed.description = pd.item_description(+) 
+
+
+GROUP BY 
+
+wed.wip_entity_id, 
+wed.operation_seq_num, 
+wed.organization_id, 
+wed.direct_item_sequence_id, 
+wed.description, wed.uom, 
+wed.need_by_date, 
+wed.required_quantity, wed.quantity
+
+UNION ALL 
+
+SELECT 
+
+wro.wip_entity_id, 
+wro.operation_seq_num, 
+wro.organization_id, 
+wro.inventory_item_id as item_id, 
+to_number(null) AS direct_item_sequence_id, 
+wro.item_name, 
+wro.description as item_description, 
+wro.uom_code, 
+wro.date_required as need_by_date, 
+wro.required_quantity quantity_required, 
+wro.quantity as rql_quantity_ordered, 
+sum(pd.quantity_delivered) as quantity_received, 
+sum(pd.quantity_ordered) as po_quantity_ordered
+
+FROM ( SELECT wro.wip_entity_id, wro.operation_seq_num, wro.organization_id, wro.inventory_item_id, wro.item_name, 
+wro.description, wro.uom_code,  wro.date_required,
+wro.required_quantity , sum(Decode(upper(NVL(rqh.authorization_status, 'APPROVED')), 'CANCELLED', 0, 'REJECTED', 0, 'SYSTEM_SAVED',0,rql.quantity)) quantity 
+
+
+FROM (
+ SELECT 
+
+wro.wip_entity_id, wro.operation_seq_num, wro.organization_id, wro.inventory_item_id, wro.required_quantity, wro.date_required, 
+msi.CONCATENATED_SEGMENTS AS item_name, 
+msi.description description, 
+msi.PRIMARY_UOM_CODE AS UOM_CODE
+
+FROM wip_requirement_operations wro, mtl_system_items_kfv msi
+WHERE msi.inventory_item_id = wro.inventory_item_id 
+AND msi.organization_id = wro.organization_id 
+AND nvl(msi.stock_enabled_flag, 'N') = 'N' 
+ )
+
+wro, 
+po_requisition_lines_all rql, 
+po_requisition_headers_all rqh 
+
+WHERE 
+wro.wip_entity_id = rql.wip_entity_id (+) 
+AND wro.organization_id = rql.destination_organization_id (+) AND wro.operation_seq_num = rql.wip_operation_seq_num (+) 
+AND rql.requisition_header_id = rqh.requisition_header_id(+) 
+AND rql.wip_resource_seq_num is null AND wro.inventory_item_id = rql.item_id (+) 
+
+GROUP BY 
+
+wro.wip_entity_id, wro.operation_seq_num, wro.organization_id, 
+wro.inventory_item_id, wro.item_name, wro.description, wro.uom_code, 
+ wro.date_required, wro.required_quantity) 
+
+wro, 
+
+( SELECT pd1.wip_entity_id, 
+         pd1.wip_operation_seq_num, 
+         pd1.destination_organization_id, 
+         pd1.wip_resource_seq_num, 
+         pd1.quantity_delivered, 
+         pd1.quantity_ordered, 
+         pol.item_id, 
+         pol.cancel_flag
+FROM po_lines_all pol, po_distributions_all pd1 
+
+WHERE pol.po_line_id = pd1.po_line_id 
+AND upper(nvl(pol.cancel_flag, 'N')) <> 'Y') pd
+
+WHERE wro.wip_entity_id = pd.wip_entity_id(+) 
+AND wro.organization_id = pd.destination_organization_id(+) 
+AND wro.operation_seq_num = pd.wip_operation_seq_num(+) 
+AND pd.wip_resource_seq_num is null 
+AND wro.inventory_item_id = pd.item_id (+) 
+
+GROUP BY 
+wro.wip_entity_id, wro.operation_seq_num, wro.organization_id, 
+wro.inventory_item_id, wro.item_name, wro.description, wro.uom_code, 
+ wro.date_required,  wro.required_quantity, wro.quantity
+
+
+) ewodi 
+
+where	
+	ewodi.wip_entity_id = :1
+and	ewodi.organization_id = :2
+and	ewodi.operation_seq_num = :3
+and ( ewodi.direct_item_sequence_id is null and ewodi.item_id = :4 
+	 or ewodi.item_id is null and ewodi.direct_item_sequence_id = :5 )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.eam.workutil.server.EAMPlsqlViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.eam.workutil.server.EAMPlsqlViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="WipEntityId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_ENTITY_ID"
+      Expression="WIP_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_NUMBER"
+      Expression="TASK_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirectItemSequenceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DIRECT_ITEM_SEQUENCE_ID"
+      Expression="DIRECT_ITEM_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemName"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_NAME"
+      Expression="ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM_CODE"
+      Expression="UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityRequired"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_REQUIRED"
+      Expression="QUANTITY_REQUIRED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="POQuantityOrdered"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_QUANTITY_ORDERED"
+      Expression="PO_QUANTITY_ORDERED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityReceived"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_RECEIVED"
+      Expression="QUANTITY_RECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEED_BY_DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemTypeFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ItemTypeFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityRequested"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QuantityRequested"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReqOrdered"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REQ_ORDERED"
+      Expression="ReqOrdered"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

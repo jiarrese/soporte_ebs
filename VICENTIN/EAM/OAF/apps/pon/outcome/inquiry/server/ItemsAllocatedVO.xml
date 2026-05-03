@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ItemsAllocatedVO.xml 120.8 2006/05/25 00:38:11 liangxia noship $ -->
+
+<ViewObject
+   Name="ItemsAllocatedVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pon.outcome.inquiry.server.ItemsAllocatedVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+null AS AWARD_TOTAL_DISPLAY,
+decode(ORDER_TYPE_LOOKUP_CODE, 'RATE', to_number(null), 'FIXED PRICE', to_number(null), 'AMOUNT',  decode(has_price_elements_flag, 'Y', sum(nvl(bid_currency_value, 0)), sum(nvl(bid_currency_price,0))), AWARDED_QUANTITY) AS AWARD_TOTAL,
+null AS UNALLOCATED_TOTAL_DISPLAY,
+decode(ORDER_TYPE_LOOKUP_CODE, 'RATE', null, 'FIXED PRICE', null, 'AMOUNT',  decode(has_price_elements_flag, 'Y', sum(nvl(bid_currency_value, 0)), sum(nvl(bid_currency_price,0))), AWARDED_QUANTITY)-SUM(ALLOCATION_TOTAL) AS UNALLOCATED_TOTAL,
+LINE_NUMBER,
+LINE_TYPE,
+ITEM,
+decode (COUNT (DISTINCT BID_NUMBER), 1, to_char(MAX(BID_NUMBER)), MESSAGE_TEXT) AS BID,
+decode (COUNT(DISTINCT TRADING_PARTNER_ID), 1, MAX(TRADING_PARTNER_NAME), MESSAGE_TEXT) AS SUPPLIER,
+null AS ALLOCATION_TOTAL_DISPLAY,
+decode(order_type_lookup_code, 'RATE', to_number(null), 'FIXED PRICE', to_number(null), SUM(ALLOCATION_TOTAL)) AS ALLOCATION_TOTAL,
+ITEM_DESCRIPTION,
+to_char(DISP_LINE_NUMBER) as DISP_LINE_NUMBER,
+UNIT_OF_MEASURE,
+DOCUMENT_DISP_LINE_NUMBER,
+AUCTION_HEADER_ID,
+INVENTORYITEMID,
+ITEMCATEGORYNAME
+FROM
+(SELECT 
+PAIP.LINE_NUMBER,
+PAIP.DISP_LINE_NUMBER,
+PLT.LINE_TYPE,
+decode (PAIP.ITEM_NUMBER, NULL, JOBS.NAME, decode (PAIP.ITEM_REVISION, null, PAIP.ITEM_NUMBER, PAIP.ITEM_NUMBER || ', ' || PAIP.ITEM_REVISION)) AS   ITEM,
+PAIP.ITEM_DESCRIPTION,
+PBH.TRADING_PARTNER_NAME,
+PBH.TRADING_PARTNER_ID,
+FNM.MESSAGE_TEXT,
+PBIP.BID_NUMBER,
+null AS ALLOCATION_TOTAL_DISPLAY,
+SUM(PAA.ALLOCATED_QTY) ALLOCATION_TOTAL,
+PAIP.ORDER_TYPE_LOOKUP_CODE,
+PAIP.HAS_PRICE_ELEMENTS_FLAG,
+PAIP.AWARDED_QUANTITY,
+'(' || decode(PAIP.ORDER_TYPE_LOOKUP_CODE, 'AMOUNT', PAHA.CURRENCY_CODE, uom.unit_of_measure_tl) || ')' AS UNIT_OF_MEASURE, 
+bpe.bid_currency_value,  
+pbip.bid_currency_price,
+PAIP.DOCUMENT_DISP_LINE_NUMBER,
+PAHA.AUCTION_HEADER_ID,
+PAIP.ITEM_ID AS INVENTORYITEMID,
+PAIP.CATEGORY_NAME AS ITEMCATEGORYNAME
+FROM PON_AUCTION_ITEM_PRICES_ALL PAIP,
+     PON_AUCTION_HEADERS_ALL PAHA,
+     PON_BID_HEADERS PBH,
+     PON_BID_ITEM_PRICES PBIP,
+     PO_LINE_TYPES PLT,
+     PON_AWARD_ALLOCATIONS PAA,
+     PON_BID_PRICE_ELEMENTS BPE,
+     FND_NEW_MESSAGES FNM,
+     PER_JOBS_TL JOBS,
+     MTL_UNITS_OF_MEASURE_TL UOM
+WHERE PAIP.AUCTION_HEADER_ID = :1                 AND
+PAHA.AUCTION_HEADER_ID = PAIP.AUCTION_HEADER_ID   AND
+PBH.AUCTION_HEADER_ID  = PAIP.AUCTION_HEADER_ID   AND
+nvl(PAIP.ALLOCATION_STATUS, 'NOT_ALLOCATED') = 'ALLOCATED' AND
+PBH.BID_NUMBER         = PBIP.BID_NUMBER          AND
+PBIP.LINE_NUMBER       = PAIP.LINE_NUMBER         AND
+PBIP.AUCTION_HEADER_ID = PAIP.AUCTION_HEADER_ID   AND
+PBIP.AWARD_STATUS      = 'AWARDED'                AND
+PLT.LINE_TYPE_ID       = PAIP.LINE_TYPE_ID        AND
+PAA.AUCTION_HEADER_ID  = PAIP.AUCTION_HEADER_ID   AND
+PAA.BID_LINE_NUMBER    = PAIP.LINE_NUMBER         AND
+PAA.BID_NUMBER         = PBIP.BID_NUMBER          AND
+bpe.bid_number(+)      = pbip.bid_number          AND
+bpe.line_number(+)     = pbip.line_number         AND
+bpe.price_element_type_id (+) = -10               AND  
+bpe.auction_header_id(+) = pbip.auction_header_id AND
+bpe.sequence_number (+)= -10                      AND
+FNM.APPLICATION_ID     = 396                      AND
+FNM.MESSAGE_NAME       = 'PON_AUC_MULTIPLE'       AND
+FNM.LANGUAGE_CODE      = USERENV('LANG')          AND
+JOBS.JOB_ID(+)         = PAIP.JOB_ID              AND
+JOBS.LANGUAGE(+)       = USERENV('LANG')	  AND
+UOM.UOM_CODE(+)        = PAIP.UOM_CODE            AND
+UOM.LANGUAGE(+)        = USERENV('LANG') 
+GROUP BY PAIP.LINE_NUMBER,
+         PLT.LINE_TYPE,
+         PAIP.ITEM_NUMBER,
+         PAIP.ITEM_REVISION,
+	 JOBS.NAME,
+         PAIP.ITEM_DESCRIPTION,
+         PAIP.AWARDED_QUANTITY,
+         PAIP.HAS_PRICE_ELEMENTS_FLAG,
+         PAIP.ORDER_TYPE_LOOKUP_CODE,
+         PAIP.DISP_LINE_NUMBER,
+         PAHA.CURRENCY_CODE,
+         uom.unit_of_measure_tl,
+         FNM.MESSAGE_TEXT,
+         PBIP.BID_NUMBER,
+         PBH.TRADING_PARTNER_NAME,
+         PBH.TRADING_PARTNER_ID,
+         bpe.bid_currency_value,  
+         pbip.bid_currency_price,
+         PAIP.DOCUMENT_DISP_LINE_NUMBER,
+         PAHA.AUCTION_HEADER_ID, 
+         paip.item_id,
+         paip.category_name)
+GROUP BY ORDER_TYPE_LOOKUP_CODE,
+         HAS_PRICE_ELEMENTS_FLAG,
+         UNIT_OF_MEASURE,
+         LINE_NUMBER,
+         LINE_TYPE,
+         ITEM,
+         AWARDED_QUANTITY,
+         MESSAGE_TEXT,
+	 ITEM_DESCRIPTION,
+	 DISP_LINE_NUMBER,
+	 DOCUMENT_DISP_LINE_NUMBER,
+	 AUCTION_HEADER_ID,
+	 INVENTORYITEMID,
+	 ITEMCATEGORYNAME
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AwardTotalDisplay"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="java.lang.String"
+      AliasName="AWARDTOTALDISPLAY"
+      ColumnType="VARCHAR2"
+      Expression="AwardTotalDisplay"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AWARD_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="AWARD_TOTAL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnallocatedTotalDisplay"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="java.lang.String"
+      AliasName="UNALLOCATEDTOTALDISPLAY"
+      ColumnType="VARCHAR2"
+      Expression="UnallocatedTotalDisplay"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnallocatedTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNALLOCATED_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="UNALLOCATED_TOTAL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="LINE_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineType"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="LINE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="LINE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ITEM"
+      ColumnType="VARCHAR2"
+      Expression="ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="SELECT_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Bid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="BID"
+      ColumnType="VARCHAR2"
+      Expression="BID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="SUPPLIER"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllocationTotalDisplay"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="java.lang.String"
+      AliasName="ALLOCATIONTOTALDISPLAY"
+      ColumnType="VARCHAR2"
+      Expression="AllocationTotalDisplay"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllocationTotal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="68"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ALLOCATION_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="ALLOCATION_TOTAL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2500"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispLineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DISP_LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DISP_LINE_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitOfMeasure"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      AliasName="UNIT_OF_MEASURE"
+      ColumnType="VARCHAR2"
+      Expression="UNIT_OF_MEASURE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentDispLineNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="DOCUMENT_DISP_LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DOCUMENT_DISP_LINE_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DummySw"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DUMMY_SW"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuctionHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AUCTION_HEADER_ID"
+      ColumnType="VARCHAR2"
+      Expression="AUCTION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="InventoryItemId"
+      ColumnType="NUMBER"
+      Expression="InventoryItemId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCategoryName"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      AliasName="ItemCategoryName"
+      ColumnType="VARCHAR2"
+      Expression="ItemCategoryName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

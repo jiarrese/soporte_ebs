@@ -1,0 +1,398 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: RestrictedContractVO.xml 120.7 2006/07/25 06:16:49 sudsubra noship $ -->
+
+<ViewObject
+   Name="RestrictedContractVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.icx.lov.server.RestrictedContractVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT PoHeadersAll.PO_HEADER_ID AS CONTRACT_ID,
+       PoHeadersAll.SEGMENT1 AS CONTRACT_NUMBER,
+       PoHeadersAll.COMMENTS AS CONTRACT_DESCRIPTION,
+       PoHeadersAll.RATE_TYPE,
+       PoHeadersAll.RATE_DATE,
+       PoHeadersAll.RATE,
+       PoHeadersAll.CURRENCY_CODE,
+       PoHeadersAll.VENDOR_ID AS SUPPLIER_ID,
+       PoVendors.VENDOR_NAME AS SUPPLIER_NAME,
+       PoContractSites.VENDOR_SITE_ID AS SUPPLIER_SITE_ID,
+       PoVendorSitesAll.VENDOR_SITE_CODE AS SUPPLIER_SITE,
+       PoHeadersAll.VENDOR_CONTACT_ID AS SUPPLIER_CONTACT_ID,
+       DECODE(PoVendorContacts.FIRST_NAME, NULL, PoVendorContacts.LAST_NAME, 
+PoVendorContacts.LAST_NAME||', '||PoVendorContacts.FIRST_NAME) AS SUPPLIER_CONTACT_NAME,
+       DECODE(TRUNC(LENGTH(PoVendorContacts.AREA_CODE||' '||PoVendorContacts.PHONE)/26),0, PoVendorContacts.AREA_CODE || DECODE(PoVendorContacts.AREA_CODE,null,null,DECODE(PoVendorContacts.PHONE,null,null,' '))||PoVendorContacts.PHONE, PoVendorContacts.AREA_CODE||PoVendorContacts.PHONE) AS PHONE,
+       PoVendorSitesAll.ADDRESS_LINE1 AS ADDRESS,
+       PoVendorContacts.EMAIL_ADDRESS,
+       DECODE(TRUNC(LENGTH(PoVendorContacts.FAX_AREA_CODE||' '||PoVendorContacts.FAX)/26),0, PoVendorContacts.FAX_AREA_CODE || DECODE(PoVendorContacts.FAX_AREA_CODE,null,null,DECODE(PoVendorContacts.FAX,null,null,' '))||PoVendorContacts.FAX, PoVendorContacts.FAX_AREA_CODE||PoVendorContacts.FAX) AS FAX,
+       HrAllOrganizationUnitsVl.NAME AS OWNING_ORG,
+       PoHeadersAll.ORG_ID,
+       PoLineTypes.LINE_TYPE_ID
+FROM   PO_HEADERS_ALL PoHeadersAll,
+       PO_VENDORS PoVendors,
+       PO_VENDOR_SITES_ALL PoVendorSitesAll,
+       PO_VENDOR_CONTACTS PoVendorContacts,
+       HR_ALL_ORGANIZATION_UNITS_VL HrAllOrganizationUnitsVl,
+       po_doc_style_headers PoDocStyleHeaders,
+       po_line_types_b PoLineTypes,
+       (SELECT DECODE(Poh.GLOBAL_AGREEMENT_FLAG, 'Y', Pgoa.VENDOR_SITE_ID, Poh.VENDOR_SITE_ID) AS VENDOR_SITE_ID,
+               Poh.PO_HEADER_ID
+        FROM   PO_HEADERS_ALL Poh,
+               PO_GA_ORG_ASSIGNMENTS Pgoa
+        WHERE  Poh.PO_HEADER_ID = Pgoa.PO_HEADER_ID(+)
+        AND    Pgoa.ORGANIZATION_ID = :1
+        AND    NVL(Pgoa.ENABLED_FLAG, 'Y') = 'Y') PoContractSites       
+WHERE  ((PoHeadersAll.ORG_ID = :2
+         AND NVL(PoHeadersAll.GLOBAL_AGREEMENT_FLAG, 'N') = 'N')
+        OR
+        (PoHeadersAll.GLOBAL_AGREEMENT_FLAG = 'Y'
+         AND EXISTS(
+                    SELECT 1
+                    FROM PO_GA_ORG_ASSIGNMENTS PoGaOrgAssignments
+                    WHERE PoGaOrgAssignments.PO_HEADER_ID = PoHeadersAll.PO_HEADER_ID
+                    AND   PoGaOrgAssignments.ORGANIZATION_ID = :3
+                    AND   PoGaOrgAssignments.ENABLED_FLAG = 'Y')))
+AND    PoHeadersAll.TYPE_LOOKUP_CODE = 'CONTRACT'
+AND    NVL(PoHeadersAll.CANCEL_FLAG, 'N') = 'N'
+AND    PoHeadersAll.AUTHORIZATION_STATUS = 'APPROVED'
+AND    NVL(PoHeadersAll.FROZEN_FLAG, 'N') = 'N'
+AND    NVL(PoHeadersAll.CLOSED_CODE, 'OPEN') = 'OPEN'
+AND    TRUNC(SYSDATE) BETWEEN NVL(PoHeadersAll.START_DATE, TRUNC(SYSDATE)) AND 
+NVL(PoHeadersAll.END_DATE, TRUNC(SYSDATE))
+AND    PoHeadersAll.VENDOR_ID = PoVendors.VENDOR_ID(+)
+AND    PoHeadersAll.PO_HEADER_ID = PoContractSites.PO_HEADER_ID
+AND    PoContractSites.VENDOR_SITE_ID = PoVendorSitesAll.VENDOR_SITE_ID(+)
+AND    PoHeadersAll.VENDOR_CONTACT_ID = PoVendorContacts.VENDOR_CONTACT_ID(+)
+AND    PoHeadersAll.ORG_ID = HrAllOrganizationUnitsVl.ORGANIZATION_ID(+)
+AND    EXISTS(
+SELECT 1
+FROM   PO_APPROVED_SUPPLIER_LIS_VAL_V PoApprovedSupplierLisValV,
+       PO_ASL_STATUS_RULES_V PoAslStatusRulesV
+WHERE  PoHeadersAll.VENDOR_ID = PoApprovedSupplierLisValV.VENDOR_ID
+AND    NVL(PoApprovedSupplierLisValV.VENDOR_SITE_ID, PoContractSites.VENDOR_SITE_ID) = PoContractSites.VENDOR_SITE_ID
+AND    PoApprovedSupplierLisValV.CATEGORY_ID = :4
+AND    PoApprovedSupplierLisValV.USING_ORGANIZATION_ID = -1
+AND    PoApprovedSupplierLisValV.ASL_STATUS_ID = PoAslStatusRulesV.STATUS_ID
+AND    PoAslStatusRulesV.BUSINESS_RULE = '2_SOURCING'
+AND    PoAslStatusRulesV.ALLOW_ACTION_FLAG = 'Y')
+AND    PoHeadersAll.style_id= PoDocStyleHeaders.style_id
+AND    PoLineTypes.LINE_TYPE_ID = :5
+AND    EXISTS(SELECT 1
+              FROM   po_doc_style_values
+              WHERE  style_id=PoDocStyleHeaders.style_id
+              AND    STYLE_ATTRIBUTE_NAME= 'PURCHASE_BASES'
+              AND    STYLE_ALLOWED_VALUE= PoLineTypes.purchase_basis 
+             AND    ENABLED_FLAG='Y' )
+AND    (PoDocStyleHeaders.line_type_allowed = 'ALL'
+       OR
+       (PoDocStyleHeaders.line_type_allowed = 'SPECIFIED'
+       AND EXISTS(SELECT 1
+                  FROM   po_doc_style_values
+                  WHERE style_id=PoDocStyleHeaders.style_id
+                  AND   STYLE_ATTRIBUTE_NAME= 'LINE_TYPES'
+                  AND STYLE_ALLOWED_VALUE= PoLineTypes.LINE_TYPE_ID)))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ContractId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_ID"
+      Expression="CONTRACT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_DESCRIPTION"
+      Expression="CONTRACT_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RATE_TYPE"
+      Expression="RATE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="RATE_DATE"
+      Expression="RATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RATE"
+      Expression="RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_ID"
+      Expression="SUPPLIER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_NAME"
+      Expression="SUPPLIER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierSiteId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_SITE_ID"
+      Expression="SUPPLIER_SITE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierSite"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_SITE"
+      Expression="SUPPLIER_SITE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierContactId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_CONTACT_ID"
+      Expression="SUPPLIER_CONTACT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierContactName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="37"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_CONTACT_NAME"
+      Expression="SUPPLIER_CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="37" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Phone"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="26"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PHONE"
+      Expression="PHONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="26" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Address"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDRESS"
+      Expression="ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="26"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FAX"
+      Expression="FAX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="26" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwningOrg"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OWNING_ORG"
+      Expression="OWNING_ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CATEGORY_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RestrictSupplierType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESTRICT_SUPPLIER_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineTypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LINE_TYPE_ID"
+      Expression="LINE_TYPE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

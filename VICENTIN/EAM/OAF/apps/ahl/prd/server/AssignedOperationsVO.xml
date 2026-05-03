@@ -1,0 +1,423 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AssignedOperationsVO.xml 120.10.12010000.3 2009/04/21 01:25:51 sikumar ship $ -->
+
+<ViewObject
+   Name="AssignedOperationsVO"
+   OrderBy="operation_sequence_num ASC,resource_sequence ASC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ahl.prd.server.AssignedOperationsVORowImpl"
+   ComponentClass="oracle.apps.ahl.prd.server.AssignedOperationsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="5"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+	  wop.workorder_id,
+	  wop.workorder_operation_id,
+	  wop.operation_sequence_num,
+	  wop.description description,
+	  wop.status_code,
+	  wop.status,
+	  wreq.resource_id,
+	  wreq.resource_code resource_name,
+	  wass.assign_start_date,
+          AHL_PRD_UTIL_PKG.Hr_To_Duration(              
+	   AHL_PRD_UTIL_PKG.Get_Res_transacted_hours(
+                fnd.employee_id,
+		wop.wip_entity_id,
+		wop.operation_sequence_num,
+		wreq.resource_sequence,
+		'AHL_PRD_TECH_MYWO'
+	  )
+         ) hours_worked,
+	 AHL_PRD_UTIL_PKG.Hr_To_Duration( 
+           AHL_PRD_UTIL_PKG.Get_Res_TotalHours_Assigned(
+	  	fnd.employee_id,
+	  	wop.workorder_id,
+	  	wop.operation_sequence_num,
+	  	wreq.resource_id,
+                wreq.resource_sequence,
+	  	'AHL_PRD_TECH_MYWO'
+          )) total_hours,
+	  decode(AHL_COMPLETIONS_PVT.Is_Complete_Enabled(
+	  		wop.workorder_id,		                          wop.operation_sequence_num,
+null	  	  ), 'T', 'OpCompleteEnabled', 'OpCompleteDisabled') is_complete_enabled,
+		wreq.requirement_id,
+		wreq.resource_sequence,
+		wop.operation_code,
+		wop.object_version_number,
+DECODE(AHL_PRD_WO_LOGIN_PVT.Is_Login_Enabled(
+          NULL,wop.workorder_id, wop.operation_sequence_num,wreq.resource_sequence,wreq.resource_id,'AHL_PRD_TECH_MYWO'),
+          'T','OpLoginEnabled','OpLoginDisabled') Is_Op_Login_Enabled,
+DECODE(AHL_PRD_WO_LOGIN_PVT.Is_Logout_Enabled(
+          NULL,wop.workorder_id, wop.operation_sequence_num,wreq.resource_sequence,wreq.resource_id,'AHL_PRD_TECH_MYWO'),
+          'T','OpLogoutEnabled','OpLogoutDisabled') Is_Op_Logout_Enabled
+	FROM 
+	  ahl_pp_requirement_v wreq,
+	  ahl_workorder_operations_v wop,
+	  ahl_work_assignments wass,
+	  Fnd_User fnd,
+	  ahl_workorders wo,
+                        wip_discrete_jobs widj,
+	  per_people_f pf 
+	WHERE 
+	  fnd.USER_ID = FND_GLOBAL.USER_ID and
+	  fnd.employee_id = pf.PERSON_ID and
+	  wass.employee_id = pf.PERSON_ID and
+	  wreq.operation_id = wop.workorder_operation_id and
+	  wass.operation_resource_id = wreq.requirement_id and
+	  wreq.job_id = wo.workorder_id and
+	  wo.STATUS_CODE not in (1, 17, 22) and
+                        wo.wip_entity_id = widj.wip_entity_id and
+                        widj.date_released is not null  
+UNION
+
+  select
+   wop.workorder_id,
+   wop.workorder_operation_id,
+   wop.operation_sequence_num,
+   wop.description description,
+   wop.status_code,
+   wop.status,
+   wreq.resource_id,
+   wreq.resource_code resource_name,
+   null assign_start_date,
+  AHL_PRD_UTIL_PKG.Hr_To_Duration( 
+  nvl(AHL_PRD_UTIL_PKG.Get_Res_transacted_hours(
+        fnd.employee_id,
+        wop.wip_entity_id,
+        wop.operation_sequence_num,
+        wreq.resource_sequence,
+        'AHL_PRD_TECH_MYWO'
+    ), 0)) hours_worked,
+AHL_PRD_UTIL_PKG.Hr_To_Duration(   
+nvl(AHL_PRD_UTIL_PKG.Get_Res_TotalHours_Assigned(
+        fnd.employee_id,
+        wop.workorder_id,
+        wop.operation_sequence_num,
+        wreq.resource_id, 
+        wreq.resource_sequence,
+        'AHL_PRD_TECH_MYWO'
+    ), 0)) total_hours,
+   decode(AHL_COMPLETIONS_PVT.Is_Complete_Enabled(
+	  		wop.workorder_id,		                          wop.operation_sequence_num,
+null	  	  ), 'T', 'OpCompleteEnabled', 'OpCompleteDisabled') is_complete_enabled,
+   wreq.requirement_id, 	
+   wreq.resource_sequence,
+   wop.operation_code,
+   wop.object_version_number,
+DECODE(AHL_PRD_WO_LOGIN_PVT.Is_Login_Enabled(
+          NULL,wop.workorder_id, wop.operation_sequence_num,wreq.resource_sequence,wreq.resource_id,'AHL_PRD_TECH_MYWO'),
+          'T','OpLoginEnabled','OpLoginDisabled') Is_Op_Login_Enabled,
+          DECODE(AHL_PRD_WO_LOGIN_PVT.Is_Logout_Enabled(
+          NULL,wop.workorder_id, wop.operation_sequence_num,wreq.resource_sequence,wreq.resource_id,'AHL_PRD_TECH_MYWO'),
+          'T','OpLogoutEnabled','OpLogoutDisabled')  Is_Op_Logout_Enabled
+ FROM 
+  ahl_workorder_operations_v wop,
+  ahl_pp_requirement_v wreq,
+  (select employee_id from fnd_user where USER_ID = FND_GLOBAL.USER_ID) fnd
+ WHERE 
+   wreq.operation_id = wop.workorder_operation_id and
+   wreq.resource_type_code = 2 and
+   not exists (
+       select 
+         DISTINCT Wass1.OPERATION_RESOURCE_ID 
+       FROM 
+         ahl_Work_Assignments Wass1,
+         Fnd_User fnd1,
+         per_people_f pf1
+      WHERE 
+        wass1.operation_resource_id = wreq.requirement_id and
+        fnd1.USER_ID = FND_GLOBAL.USER_ID and
+        fnd1.employee_id = pf1.PERSON_ID and
+        wass1.Employee_Id = pf1.person_id )
+
+UNION
+
+     SELECT 
+        wop.workorder_id,
+        wop.workorder_operation_id,
+        wop.operation_sequence_num,
+        wop.description description,
+        wop.status_code,
+        wop.status,
+        null resource_id,
+        null resource_name,
+        null assign_start_date,
+        AHL_PRD_UTIL_PKG.Hr_To_Duration(0) hours_worked,
+        AHL_PRD_UTIL_PKG.Hr_To_Duration(0) total_hours,        
+        decode(AHL_COMPLETIONS_PVT.Is_Complete_Enabled(
+          	  wop.workorder_id,
+          	  wop.operation_sequence_num,
+          	  null ), 'T', 'OpCompleteEnabled', 'OpCompleteDisabled') is_complete_enabled,
+         null requirement_id,	
+         null resource_sequence,
+         wop.operation_code,
+         wop.object_version_number,
+        'OpLoginDisabled' Is_Op_Login_Enabled,
+        'OpLogoutDisabled'  Is_Op_Logout_Enabled
+    FROM 
+         ahl_workorder_operations_v wop
+    WHERE 
+         wop.workorder_operation_id not in ( 
+         	select 
+         	  operation_id 
+         	from 
+         	  ahl_pp_requirement_v 
+         	where 
+         	  resource_type_code = 2 
+         	)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="WorkorderId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WORKORDER_ID"
+      Expression="WORKORDER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkorderOperationId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WORKORDER_OPERATION_ID"
+      Expression="WORKORDER_OPERATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationSequenceNum"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPERATION_SEQUENCE_NUM"
+      Expression="OPERATION_SEQUENCE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RESOURCE_ID"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESOURCE_NAME"
+      Expression="RESOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignStartDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ASSIGN_START_DATE"
+      Expression="ASSIGN_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoursWorked"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HOURS_WORKED"
+      Expression="HOURS_WORKED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalHours"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_HOURS"
+      Expression="TOTAL_HOURS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsCompleteEnabled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_COMPLETE_ENABLED"
+      Expression="IS_COMPLETE_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequirementId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REQUIREMENT_ID"
+      Expression="RequirementId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceSequence"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RESOURCE_SEQUENCE"
+      Expression="ResourceSequence"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="185"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATION_CODE"
+      Expression="OperationCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_VERSION_NUMBER"
+      Expression="ObjectVersionNumber"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsOpLoginEnabled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_OP_LOGIN_ENABLED"
+      Expression="IS_OP_LOGIN_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsOpLogoutEnabled"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_OP_LOGOUT_ENABLED"
+      Expression="IS_OP_LOGOUT_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="WorkorderId" />
+      <Item Value="WorkorderOperationId" />
+   </AttrArray>
+</ViewObject>

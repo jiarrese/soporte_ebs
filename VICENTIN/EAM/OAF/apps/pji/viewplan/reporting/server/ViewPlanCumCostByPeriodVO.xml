@@ -1,0 +1,584 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ViewPlanCumCostByPeriodVO.xml 120.4 2006/10/25 12:42:40 akgupta noship $ -->
+
+<ViewObject
+   Name="ViewPlanCumCostByPeriodVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.viewplan.reporting.server.ViewPlanCumCostByPeriodVORowImpl"
+   ComponentClass="oracle.apps.pji.viewplan.reporting.server.ViewPlanCumCostByPeriodVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+ 	   period_name, 
+	   period_id,
+	   -- budget plan
+       nvl(SUM(bp_burdened_cost),0)		       	bp_burdened_cost,  -- budget_burdened_cost,
+       nvl(SUM(bp_current_burdened_cost),0)        bp_current_burdened_cost,  -- current_budget_burdened_cost, 
+       nvl(SUM(bp_original_burdened_cost),0)       bp_original_burdened_cost, -- original_budget_burdened_cost, 
+       nvl(SUM(bp_raw_cost),0)		      			bp_raw_cost,  -- budget_burdened_cost,
+       nvl(SUM(bp_current_raw_cost),0)    			bp_current_raw_cost,  -- current_budget_burdened_cost, 
+       nvl(SUM(bp_original_raw_cost),0)   			bp_original_raw_cost, -- original_budget_burdened_cost, 
+	   -- forecast plan
+       nvl(SUM(fp_burdened_cost),0)	 	 		fp_burdened_cost, -- forecast_burdened_cost, 
+       nvl(SUM(fp_prior_burdened_cost),0) 	 	    fp_prior_burdened_cost, -- prior_forecast_burdened_cost, 
+       nvl(SUM(fp_actual_burdened_cost),0)	 	    fp_actual_burdened_cost, -- act_burdened_cost_fore,
+       nvl(SUM(fp_raw_cost),0)	 	 	  			fp_raw_cost, 
+       nvl(SUM(fp_prior_raw_cost),0) 	  			fp_prior_raw_cost, 
+       nvl(SUM(fp_actual_raw_cost),0)	  			fp_actual_raw_cost,
+	   -- work plan
+       nvl(SUM(wp_actual_burdened_cost*itd_value_mask),0)	  	wp_actual_burdened_cost,
+       nvl(SUM(wp_baselined_burdened_cost),0)	  				wp_baselined_burdened_cost,
+       nvl(SUM(wp_latest_burdened_cost),0)      				wp_latest_burdened_cost,
+       nvl(SUM(wp_actual_raw_cost*itd_value_mask),0)	  		wp_actual_raw_cost,
+       nvl(SUM(wp_baselined_raw_cost),0)  						wp_baselined_raw_cost,
+       nvl(SUM(wp_latest_raw_cost),0)	  						wp_latest_raw_cost,
+      start_date,
+	  end_date
+FROM 
+( 
+  SELECT /* NO_MERGE */ 
+   	 fact.project_id,  
+	 TIME.period_name,
+	 TIME.time_id period_id,
+	 -- budget plan
+	 CASE WHEN fact.plan_version_id = versions.bp 
+	 	THEN brdn_cost				END bp_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.bp_current 
+	 	THEN brdn_cost				END bp_current_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.bp_original 
+	 	THEN brdn_cost   			END bp_original_burdened_cost,
+	 CASE WHEN fact.plan_version_id = versions.bp 
+	 	THEN raw_cost				END bp_raw_cost, 
+	 CASE WHEN fact.plan_version_id = versions.bp_current 
+	 	THEN raw_cost				END bp_current_raw_cost, 
+	 CASE WHEN fact.plan_version_id = versions.bp_original 
+	 	THEN raw_cost    			END bp_original_raw_cost,		
+	 -- forecast plan
+	 CASE WHEN fact.plan_version_id = versions.fp 
+	 	THEN brdn_cost				END fp_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.fp_prior 
+	 	THEN brdn_cost 				END fp_prior_burdened_cost,
+	 CASE WHEN fact.plan_version_id = versions.fp
+  	 	THEN act_brdn_cost 			END fp_actual_burdened_cost,				
+	 CASE WHEN fact.plan_version_id = versions.fp 
+	 	THEN raw_cost				END fp_raw_cost, 
+	 CASE WHEN fact.plan_version_id = versions.fp_prior 
+	 	THEN raw_cost				END fp_prior_raw_cost,
+	 CASE WHEN fact.plan_version_id = versions.fp
+  	 	THEN act_raw_cost			END fp_actual_raw_cost,		
+	 -- work plan
+	 CASE WHEN fact.plan_version_id = versions.wp_current  
+  	 	THEN act_brdn_cost			END wp_actual_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.wp_baselined				
+	 	THEN brdn_cost   			END wp_baselined_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.wp_latest_published 
+	 	THEN brdn_cost    			END wp_latest_burdened_cost, 
+	 CASE WHEN fact.plan_version_id = versions.wp_current  
+  	 	THEN act_raw_cost 			END wp_actual_raw_cost, 
+	 CASE WHEN fact.plan_version_id = versions.wp_baselined				
+	 	THEN raw_cost  				END wp_baselined_raw_cost, 
+	 CASE WHEN fact.plan_version_id = versions.wp_latest_published 
+	 	THEN raw_cost  				END wp_latest_raw_cost,
+	-- ac or itd (itd is only for published versions)
+	DECODE(SIGN(TO_CHAR(TIME.start_date,'j')-parameters.report_date), 1, 1*working_version_flag, 1) 		itd_value_mask
+	,TIME.start_date
+	,TIME.end_date
+   FROM 
+   		PJI_FP_XBS_ACCUM_F  fact,
+	 	pa_projects_all 	   	  project,
+   ( 
+    SELECT
+	   :1 project_id,
+	   :2 wbs_element_id,
+	   :3 wbs_version_id,
+	   :4 rbs_element_id,
+	   :5 rbs_version_id,
+	   :6 calendar_type,
+	   :7 calendar_id,
+	   :8 currency_code,
+	   :9 curr_record_type_id,
+	   :10 prg_rollup_flag,
+	   :11 rbs_aggr_level_flag1,
+	   :12 rbs_aggr_level_flag2,
+	   :13 yes_flag,
+	   :14 no_flag,
+	   :15 period_type_id,
+	   :16 working_version_flag,
+	   :17 published_version_flag,
+	   :18 report_date, 
+	   :19  show_data_flag
+    FROM dual
+   ) parameters,
+   ( 
+    SELECT 
+	   :20 bp, 	
+	   :21 bp_current,
+	   :22 bp_original,
+	   :23 fp,
+	   :24 fp_prior,
+	   :25 wp_current,
+	   :26 wp_baselined,
+	   :27 wp_latest_published 
+    FROM dual
+   ) versions,
+	 ( 
+    SELECT 
+		name  period_name,
+		cal_period_id time_id, 
+		32 period_type_id,
+		start_date,
+end_date
+    FROM
+        pji_time_cal_period_v 
+    WHERE 1=1
+    AND   calendar_id = :28
+    AND :29 = 'PERIOD'
+    UNION ALL
+    SELECT 
+		name  period_name,
+		cal_qtr_id time_id, 
+		64 period_type_id,
+		start_date,
+		end_date
+    FROM
+        pji_time_cal_qtr_v 
+    WHERE 1=1
+    AND   calendar_id = :30
+    AND :31 = 'QTR'
+    UNION ALL
+    SELECT 
+		name  period_name,
+		cal_year_id time_id, 
+		128 period_type_id,
+		start_date,
+		end_date
+    FROM
+        pji_time_cal_year_v 
+    WHERE 1=1
+    AND   calendar_id = :32
+    AND :33 = 'YEAR'	
+   ) TIME
+   WHERE 1=1
+   AND   project.project_id = parameters.project_id
+    AND   (TIME.end_date <= NVL(TO_DATE(:34,'j'),TIME.start_date)
+	   	 OR project.completion_date IS NULL)   AND   fact.period_type_id = parameters.period_type_id
+   AND   fact.time_id = TIME.time_id   
+   AND 	 fact.project_id = parameters.project_id
+   AND 	 fact.project_element_id = parameters.wbs_element_id
+   AND 	 fact.rbs_element_id = parameters.rbs_element_id
+   AND 	 fact.rbs_version_id = parameters.rbs_version_id
+   AND 	 fact.calendar_type = parameters.calendar_type    
+   AND 	 fact.currency_code = parameters.currency_code
+   AND 	 bitand(fact.curr_record_type_id, parameters.curr_record_type_id) = parameters.curr_record_type_id
+   AND 	 fact.prg_rollup_flag IN (parameters.prg_rollup_flag, parameters.no_flag)
+   AND 	 fact.rbs_aggr_level IN (parameters.rbs_aggr_level_flag1, parameters.rbs_aggr_level_flag2)
+   AND	 fact.plan_version_id IN (
+   		 	versions.bp, 
+	     	versions.bp_current,
+	     	versions.bp_original, 
+	     	versions.fp,
+	     	versions.fp_prior,
+	 		versions.wp_current,
+	     	versions.wp_baselined,
+	     	versions.wp_latest_published
+          	)
+AND parameters.show_data_flag = parameters.yes_flag
+UNION ALL
+  SELECT 
+  	project.project_id,
+	 TIME.period_name period_name,
+	TIME.time_id period_id,
+	 -- budget plan
+	0 bp_burdened_cost, 
+	0 bp_current_burdened_cost, 
+	0 bp_original_burdened_cost,
+	0 bp_raw_cost, 
+	0 bp_current_raw_cost, 
+	0 bp_original_raw_cost,		
+	 -- forecast plan
+	0 fp_burdened_cost, 
+	0 fp_prior_burdened_cost,
+	0 fp_actual_burdened_cost,				
+	0 fp_raw_cost, 
+	0 fp_prior_raw_cost,
+	0 fp_actual_raw_cost,		
+	 -- work plan
+	0 wp_actual_burdened_cost, 
+	0 wp_baselined_burdened_cost, 
+	0 wp_latest_burdened_cost, 
+	0 wp_actual_raw_cost, 
+	0 wp_baselined_raw_cost, 
+	0 wp_latest_raw_cost,
+	-- ac or itd
+	0 itd_value_mask
+   ,Time.start_date start_date
+  ,Time.end_date end_date
+  FROM 
+	  pa_projects_all 		    project, 
+  (
+	SELECT 
+		name  period_name,
+		cal_period_id time_id, 
+		32 period_type_id,
+		start_date,
+		end_date
+    FROM
+        pji_time_cal_period_v 
+    WHERE 1=1
+    AND   calendar_id = :35
+    AND :36 = 'PERIOD'
+    UNION ALL
+    SELECT 
+		name  period_name,
+		cal_qtr_id time_id, 
+		64 period_type_id,
+		start_date,
+		end_date
+    FROM
+        pji_time_cal_qtr_v 
+    WHERE 1=1
+    AND   calendar_id = :37
+    AND :38 = 'QTR'
+    UNION ALL
+    SELECT 
+		name  period_name,
+		cal_year_id time_id, 
+		128 period_type_id,
+		start_date,
+		end_date
+    FROM
+        pji_time_cal_year_v 
+    WHERE 1=1
+    AND   calendar_id = :39
+    AND :40 = 'YEAR'	
+  ) TIME     
+  WHERE 1=1
+  AND project.project_id = :41
+ AND TIME.end_date >= NVL(TO_DATE(:42,'j'),TIME.start_date)
+AND TIME.START_DATE <= NVL(TO_DATE(:43,'j'),TIME.end_date)
+ ) innersql
+GROUP BY 
+innersql.start_date,
+innersql.end_date,
+  innersql.period_id, 
+  innersql.period_name
+ORDER BY
+innersql.start_date
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.pa.util.server.PAViewRowImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PeriodName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="PERIOD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERIOD_ID"
+      ColumnType="NUMBER"
+      Expression="PERIOD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPBURDENEDCOST"
+      ColumnType="NUMBER"
+      Expression="BpBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPCURRENTBURDENEDCOST"
+      ColumnType="NUMBER"
+      Expression="BpCurrentBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPORIGINALBURDENEDCOST"
+      ColumnType="NUMBER"
+      Expression="BpOriginalBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPRAWCOST"
+      ColumnType="NUMBER"
+      Expression="BpRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPCURRENTRAWCOST"
+      ColumnType="NUMBER"
+      Expression="BpCurrentRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPORIGINALRAWCOST"
+      ColumnType="NUMBER"
+      Expression="BpOriginalRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPBURDENEDCOST"
+      ColumnType="NUMBER"
+      Expression="FpBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPPRIORBURDENEDCOST"
+      ColumnType="NUMBER"
+      Expression="FpPriorBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      Expression="FpActualBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="FP_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_PRIOR_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="FP_PRIOR_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_ACTUAL_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="FP_ACTUAL_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_ACTUAL_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="WP_ACTUAL_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_BASELINED_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="WP_BASELINED_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_LATEST_BURDENED_COST"
+      ColumnType="NUMBER"
+      Expression="WP_LATEST_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_ACTUAL_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="WP_ACTUAL_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_BASELINED_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="WP_BASELINED_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_LATEST_RAW_COST"
+      ColumnType="NUMBER"
+      Expression="WP_LATEST_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_CURRENT_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_ORIGINAL_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_PRIOR_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_ACTUAL_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpActualTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_ACTUAL_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpBaselinedTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_BASELINED_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WpLatestTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="WP_LATEST_TOTAL_COST"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="StartDate"
+      ColumnType="VARCHAR2"
+      Expression="StartDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EndDate"
+      ColumnType="VARCHAR2"
+      Expression="EndDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+</ViewObject>
+

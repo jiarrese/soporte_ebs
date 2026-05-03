@@ -1,0 +1,221 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ExpressionViewVO.xml 120.5 2006/08/09 06:50:47 kjayapau noship $-->
+
+<ViewObject
+   Name="ExpressionViewVO"
+   OrderBy="MEANING"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cn.oa.setup.formula.server.ExpressionViewVORowImpl"
+   ComponentClass="oracle.apps.cn.oa.setup.formula.server.ExpressionViewVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  LOOKUP_CODE, Meaning, null as parent, '' as exprVal, 'false' as switcher, '' as sql_select, '' as sql_from
+from cn_lookups where lookup_type = 'ALL_COMPONENTS'
+
+union
+
+select table1.lookup_code, table1.meaning, table2.lookup_code lookup, '' as exprVal, 'false' as switcher, '' as sql_select, '' as sql_from
+from cn_lookups table1, cn_lookups table2
+where
+    table2.lookup_type='ALL_COMPONENTS' AND table1.lookup_type = 'EXPRESSION_TYPE' AND 
+    (table1.lookup_code = 'OSC_ELEMENTS' OR table1.lookup_code = 'EXPRESSIONS' OR 
+    table1.lookup_code = 'FORMULAS' OR table1.lookup_code = 'EXTERNAL_ELEMENTS' OR 
+    table1.lookup_code = 'SQL_FUNCTIONS' OR table1.lookup_code = 'OTHERS')
+union
+
+select ''as lookup_code , name as exprname, 'EXPRESSIONS',  name as exprVal,'true' as switcher,
+'(' || dbms_lob.substr(sql_select) || ')' as sql_select,  dbms_lob.substr(sql_from) as sql_from
+from cn_calc_sql_exps
+where 
+    status = 'VALID' and dbms_lob.getlength(sql_select) < 3999 and calc_sql_exp_id <> :1 and org_id = :2
+
+union
+
+select name as lookup_code, user_name as Meaning, 'OSC_ELEMENTS' as parent, '' as exprVal, 'false' as switcher,
+'' as sql_select, '' as sql_from from cn_objects
+where calc_eligible_flag = 'Y'
+      and object_type in ('TBL', 'VIEW')
+      and user_name is not null
+      and object_id < 0
+      and name like 'CN%'
+      and alias is not null and org_id = :3
+
+
+union
+
+select '' as lookup_code,table2.user_name as meaning ,table1.name as parent, table1.user_name || '.' || table2.user_name as exprVal,'true' as switcher,
+table1.alias || '.' || table2.name as sql_select, table1.name || ' ' || table1.alias as sql_from
+ from cn_objects table1, cn_objects table2
+
+where 
+      table1.calc_eligible_flag = 'Y' and table1.object_type in ('TBL', 'VIEW') and 
+      table2.object_type = 'COL' and table2.calc_formula_flag = 'Y'  and
+      table1.user_name is not null and 
+      table1.alias is not null and
+      table2.table_id = table1.object_id and table1.org_id = table2.org_id and table1.org_id = :4
+
+union
+
+select '' as lookup_code, name , 'FORMULAS' as parent, name as exprVal,'true' as switcher,
+'cn_formula_' || abs(calc_formula_id) || '_' || abs(org_id) || '_pkg.get_result(p_commission_line_id)' as sql_select, 'DUAL' as sql_from
+from cn_calc_formulas
+where 
+    formula_status = 'COMPLETE' and cumulative_flag = 'N' and trx_group_code = 'INDIVIDUAL' and 
+    itd_flag = 'N' and formula_type = 'C' and org_id = :5
+    
+union
+
+select lookup_code, meaning, 'SQL_FUNCTIONS' as parent,'' as exprVal,'false' as switcher,
+'' as sql_select, '' as sql_from
+from cn_lookups
+where lookup_type = 'SQL_FUNCTIONS'
+    
+union
+
+select '' as lookup_code, lookup_code as meaning, lookup_type, lookup_code || '(' as exprVal, 'true' as switcher,
+lookup_code || '(' as sql_select, 'DUAL' as sql_from
+from cn_lookups
+where 
+    lookup_type='NUMBER_FUNCTIONS' or 
+    lookup_type='GROUP_FUNCTIONS' or
+    lookup_type='OTHER_FUNCTIONS'
+    
+union 
+    
+select '' as lookup_code, meaning, lookup_type, meaning as exprVal,'true' as switcher,
+decode(meaning,'Forecast Amount', 'ForecastAmount', 'RateResult') as sql_select, 'DUAL' as sql_from
+from cn_lookups
+where 
+    lookup_type='OTHERS'
+      
+union 
+      
+select name as lookup_code, user_name as Meaning, 'EXTERNAL_ELEMENTS' as parent, '' as exprVal, 'false' as switcher,
+'' as sql_select, '' as sql_from
+from cn_objects
+where 
+      calc_eligible_flag = 'Y' and object_type in ('TBL', 'VIEW') and 
+      user_name is not null and object_id > 0 and org_id = :6
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LookupCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP_CODE"
+      Expression="LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parent"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT"
+      Expression="PARENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Exprval"
+      IsPersistent="false"
+      Precision="61"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPRVAL"
+      Expression="EXPRVAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="61" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Switcher"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SWITCHER"
+      Expression="SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SqlSelect"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SQL_SELECT"
+      Expression="SQL_SELECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SqlFrom"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SQL_FROM"
+      Expression="SQL_FROM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parent1"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="LookupCodeExpressionViewVO"
+      ViewLink="oracle.apps.cn.oa.setup.formula.server.ExpressionViewVOVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

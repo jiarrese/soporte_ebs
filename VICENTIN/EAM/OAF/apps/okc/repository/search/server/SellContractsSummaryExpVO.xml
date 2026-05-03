@@ -1,0 +1,707 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: SellContractsSummaryExpVO.xml 120.30 2007/02/23 19:46:54 andixit ship $-->
+
+<ViewObject
+   Name="SellContractsSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.repository.search.server.SellContractsSummaryExpVORowImpl"
+   ComponentClass="oracle.apps.okc.repository.search.server.SellContractsSummaryExpVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT /*- CARDINALITY(@inner 0) */
+    x.doc_id
+    ,x.doc_version
+    ,x.doc_num
+    ,o.name AS operating_unit
+    ,DECODE(x.is_internal,
+       'Y',                  
+       DECODE(multiple_parties_yn, 
+        'N', (SELECT z.party_name 
+            FROM   okc_rep_contract_parties p,
+                   hz_parties z
+            WHERE  p.party_id = z.party_id
+            AND    p.contract_id = x.doc_id 
+            AND    (p.party_role_code = 'CUSTOMER_ORG'  
+                       OR p.party_role_code = 'PARTNER_ORG' )
+            ),     
+        FND_MESSAGE.GET_STRING('OKC','OKC_REP_MULTIPLE_PARTIES') 
+      ),
+      z.party_name) AS customer     
+    ,DECODE(x.is_internal,
+       'Y',               
+       DECODE(multiple_parties_yn, 
+        'N',
+           (SELECT
+                (SELECT z.party_number
+                 FROM hz_parties z
+                 WHERE p.party_id = z.party_id
+                 )
+           FROM okc_rep_contract_parties p
+           WHERE p.contract_id = x.doc_id
+           AND (p.party_role_code = 'CUSTOMER_ORG'
+              OR p.party_role_code = 'PARTNER_ORG')),       
+        FND_MESSAGE.GET_STRING('OKC','OKC_REP_MULTIPLE_PARTIES')
+      ), 
+      c.account_number) AS customer_number
+    ,x.cust_po_number
+    ,jtf_res.resource_name AS salesperson
+    ,x.status
+    ,dt.name AS doc_type
+    ,tt.name AS type
+    ,x.currency
+    ,NVL2(x.end_date_active,
+      DECODE(SIGN(NVL(x.end_date_active,SYSDATE) - SYSDATE),
+        1, TRUNC(NVL(x.end_date_active,SYSDATE)) - TRUNC(SYSDATE), 0),
+      NULL) AS days_to_expiry
+    ,x.name
+    ,DECODE(x.type_code, 'O', OE_Totals_GRP.Get_Order_Total(x.doc_id,null), x.amount) AS amount
+    ,ta.template_name AS template
+    ,NVL(cai.full_name, ca.full_name) AS contract_admin
+    ,x.org_id
+    ,x.type_code AS doc_type_code
+    ,x.is_view_contract_enabled
+    ,x.is_view_contract_disabled
+    ,'N' AS is_selected
+    ,ROWNUM AS row_num             
+FROM 
+(
+  --SQL section boundary - $
+SELECT /*+ QB_NAME(inner) */  
+  h.contract_id AS doc_id
+  ,h.contract_version_num AS doc_version 
+  ,h.contract_number AS doc_num
+  ,h.contract_name AS name
+  ,h.org_id 
+  ,l.meaning AS status
+  ,h.contract_type AS type_code
+  ,NULL AS sold_to_org_id
+  ,'Y' AS is_internal  
+  ,h.owner_id
+  ,h.contract_expiration_date AS end_date_active
+  ,h.amount
+  ,h.currency_code AS currency
+  ,NULL AS resource_id
+  ,NULL AS cust_po_number
+  ,NULL AS order_type_id
+  ,h.use_acl_flag
+  ,0 AS is_view_contract_enabled
+  ,1 AS is_view_contract_disabled
+  ,DECODE(
+       (SELECT COUNT(*)        
+        FROM okc_rep_contract_parties p
+        WHERE p.contract_id = h.contract_id
+        AND (p.party_role_code = 'CUSTOMER_ORG'                
+                OR p.party_role_code = 'PARTNER_ORG' )
+        AND ROWNUM < 3),
+        2, 'Y', 'N'
+       ) AS multiple_parties_yn
+FROM 
+  okc_rep_contracts h
+  ,fnd_lookup_values l 
+WHERE h.contract_status_code = l.lookup_code
+AND  l.lookup_type = 'OKC_REP_CONTRACT_STATUSES'
+AND  l.language = USERENV('LANG') 
+AND  h.contract_number = :01                     --#RepSellNumber
+AND  UPPER(h.contract_name) LIKE UPPER(:02||'%') --#RepSellName
+AND  h.org_id = :03                              --#RepSellOrgId
+AND  h.owner_id = :07                          --#RepSellContractAdminId
+AND h.contract_type = :17                    --#RepContractTypes
+AND  h.contract_id IN (                          --#RepSellCustPartyId
+  SELECT p.contract_id                           --#RepSellCustPartyId
+  FROM   okc_rep_contract_parties p              --#RepSellCustPartyId
+  WHERE  (p.party_role_code = 'CUSTOMER_ORG'  --#RepSellCustPartyId
+  OR p.party_role_code = 'PARTNER_ORG' )      --#RepSellCustPartyId
+  AND    p.party_id = :04)                       --#RepSellCustPartyId
+AND  h.contract_id IN (                          --#RepSellContactId
+  SELECT c.contract_id                           --#RepSellContactId
+  FROM   okc_rep_party_contacts c                --#RepSellContactId
+         ,hz_relationships r                     --#RepSellContactId
+  WHERE  (c.party_role_code = 'CUSTOMER_ORG'  --#RepSellContactId
+  OR c.party_role_code = 'PARTNER_ORG' )      --#RepSellContactId
+  AND  c.contact_id = r.party_id                 --#RepSellContactId
+  AND  r.subject_id = :16)                       --#RepSellContactId
+AND  h.contract_id IN (                          --#RepSimpleCustomer
+  SELECT p.contract_id                           --#RepSimpleCustomer
+  FROM   okc_rep_contract_parties p              --#RepSimpleCustomer
+         ,hz_parties z                           --#RepSimpleCustomer
+  WHERE  p.party_id = z.party_id                 --#RepSimpleCustomer
+  AND    (p.party_role_code = 'CUSTOMER_ORG'  --#RepSimpleCustomer
+  OR p.party_role_code = 'PARTNER_ORG' )      --#RepSimpleCustomer
+  AND    z.party_name LIKE :04||'%')             --#RepSimpleCustomer
+AND  h.contract_id IN (                          --#RepSimpleCustomerNum
+  SELECT p.contract_id                           --#RepSimpleCustomerNum
+  FROM   okc_rep_contract_parties p              --#RepSimpleCustomerNum
+         ,hz_cust_accounts a                     --#RepSimpleCustomerNum
+  WHERE  p.party_id = a.party_id                 --#RepSimpleCustomerNum
+  AND    (p.party_role_code = 'CUSTOMER_ORG'  --#RepSimpleCustomerNum
+  OR p.party_role_code = 'PARTNER_ORG' )      --#RepSimpleCustomerNum
+  AND    a.account_number = :04)                 --#RepSimpleCustomerNum                  
+  --SQL section boundary - $
+  UNION ALL
+  --SQL section boundary - $
+SELECT  
+  h.header_id AS doc_id
+  ,h.version_number AS doc_version
+  ,TO_CHAR(h.order_number) AS doc_num
+  ,h.sales_document_name AS name
+  ,h.org_id
+  ,l.meaning AS status
+  ,'B' AS type_code
+  ,h.sold_to_org_id
+  ,'N' AS is_internal  
+  ,NULL AS owner_id
+  ,e.end_date_active
+  ,NULL AS amount 
+  ,h.transactional_curr_code AS currency
+  ,h.salesrep_id AS resource_id
+  ,h.cust_po_number 
+  ,h.order_type_id
+  ,NULL AS use_acl_flag
+  ,1 AS is_view_contract_enabled
+  ,0 AS is_view_contract_disabled
+  ,NULL AS multiple_parties_yn
+FROM 
+  oe_blanket_headers h 
+  ,oe_lookups l
+  ,oe_blanket_headers_ext e
+WHERE h.order_number = e.order_number
+AND  h.flow_status_code = l.lookup_code
+AND  l.lookup_type = 'FLOW_STATUS'                           
+AND  h.order_number = :05                              --#RepSellNumber
+AND  UPPER(h.sales_document_name) LIKE UPPER(:06||'%') --#RepSellName
+AND  h.org_id = :07                                    --#RepSellOrgId
+AND  h.sold_to_org_id = :08                            --#RepSellCustomerId
+AND EXISTS(                                            --#RepSellContactId
+  SELECT NULL                                          --#RepSellContactId
+  FROM   hz_cust_account_roles a                       --#RepSellContactId
+         ,hz_relationships r                           --#RepSellContactId
+  WHERE  a.cust_account_role_id = h.sold_to_contact_id --#RepSellContactId
+  AND    a.party_id = r.party_id                       --#RepSellContactId
+  AND    r.subject_type = 'PERSON'                     --#RepSellContactId
+  AND    r.subject_id = :07)                           --#RepSellContactId
+AND EXISTS(                                            --#RepSellContractAdminId          
+  SELECT NULL                                          --#RepSellContractAdminId
+  FROM   okc_template_usages t                         --#RepSellContractAdminId
+  WHERE  t.document_id = h.header_id                   --#RepSellContractAdminId
+  AND    t.document_type = 'B'                         --#RepSellContractAdminId
+  AND    t.contract_admin_id = :06)                    --#RepSellContractAdminId
+AND  EXISTS (                                          --#RepSimpleCustomer
+  SELECT NULL                                          --#RepSimpleCustomer
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomer
+         ,hz_parties z                                 --#RepSimpleCustomer
+  WHERE  h.sold_to_org_id = a.cust_account_id          --#RepSimpleCustomer
+  AND    z.party_id = a.party_id                       --#RepSimpleCustomer
+  AND    UPPER(z.party_name) LIKE UPPER(:04||'%'))     --#RepSimpleCustomer
+AND  EXISTS (                                          --#RepSimpleCustomerNum
+  SELECT NULL                                          --#RepSimpleCustomerNum
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomerNum
+  WHERE  h.sold_to_org_id = a.cust_account_id          --#RepSimpleCustomerNum
+  AND    a.account_number = :04)                       --#RepSimpleCustomerNum
+AND EXISTS(                                            --#RepSellContainsContractTerms          
+  SELECT NULL                                          --#RepSellContainsContractTerms
+  FROM   okc_template_usages t                         --#RepSellContainsContractTerms
+  WHERE  t.document_id = h.header_id                   --#RepSellContainsContractTerms
+  AND    t.document_type = 'B')                         --#RepSellContainsContractTerms
+  --SQL section boundary - $
+  UNION ALL
+  --SQL section boundary - $
+SELECT  
+  h.quote_header_id AS doc_id
+  ,h.quote_version AS doc_version
+  ,TO_CHAR(h.quote_number) AS doc_num
+  ,h.quote_name AS name
+  ,h.org_id
+  ,stl.meaning AS status
+  ,'QUOTE' AS type_code
+  ,h.cust_account_id AS sold_to_org_id
+  ,'N' AS is_internal  
+  ,NULL AS owner_id
+  ,h.quote_expiration_date AS end_date_active
+  ,h.total_quote_price AS amount
+  ,h.currency_code AS currency
+  ,h.resource_id
+  ,NULL AS cust_po_number
+  ,h.order_type_id
+  ,NULL AS use_acl_flag
+  ,1 AS is_view_contract_enabled
+  ,0 AS is_view_contract_disabled
+  ,NULL AS multiple_parties_yn
+FROM 
+  aso_quote_headers h
+  ,aso_quote_statuses_b sb
+  ,aso_quote_statuses_tl stl
+WHERE h.quote_status_id = stl.quote_status_id
+AND  stl.language = USERENV('LANG')
+AND  h.max_version_flag = 'Y'
+AND  sb.status_code <> 'STORE DRAFT'
+AND  h.quote_status_id = sb.quote_status_id
+AND okc_rep_util_pvt.get_quote_access(  
+  (SELECT resource_id  
+  FROM jtf_rs_resource_extns
+  WHERE user_id = fnd_global.user_id()),  
+  h.quote_number) <> 'NONE'
+AND  h.quote_number = :09                              --#RepSellNumber
+AND  UPPER(h.quote_name) LIKE UPPER(:10||'%')          --#RepSellName
+AND  h.org_id = :11                                    --#RepSellOrgId
+AND  h.cust_account_id = :12                           --#RepSellCustomerId
+AND EXISTS(                                            --#RepSellContactId
+  SELECT NULL                                          --#RepSellContactId
+  FROM   hz_relationships r                            --#RepSellContactId
+  WHERE h.party_id = r.party_id                        --#RepSellContactId
+  AND  r.subject_table_name = 'HZ_PARTIES'             --#RepSellContactId
+  AND  h.cust_party_id = r.object_id                   --#RepSellContactId
+  AND  r.object_table_name = 'HZ_PARTIES'              --#RepSellContactId
+  AND  r.subject_id = :09)                             --#RepSellContactId
+AND EXISTS(                                            --#RepSellContractAdminId          
+  SELECT NULL                                          --#RepSellContractAdminId
+  FROM   okc_template_usages t                         --#RepSellContractAdminId
+  WHERE  t.document_id = h.quote_header_id             --#RepSellContractAdminId
+  AND    t.document_type = 'QUOTE'                     --#RepSellContractAdminId
+  AND    t.contract_admin_id = :06)                    --#RepSellContractAdminId
+AND  EXISTS (                                          --#RepSimpleCustomer
+  SELECT NULL                                          --#RepSimpleCustomer
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomer
+         ,hz_parties z                                 --#RepSimpleCustomer
+  WHERE  h.cust_account_id = a.cust_account_id         --#RepSimpleCustomer
+  AND    z.party_id = a.party_id                       --#RepSimpleCustomer
+  AND    UPPER(z.party_name) LIKE UPPER(:04||'%'))     --#RepSimpleCustomer
+AND  EXISTS (                                          --#RepSimpleCustomerNum
+  SELECT NULL                                          --#RepSimpleCustomerNum
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomerNum
+  WHERE  h.cust_account_id = a.cust_account_id         --#RepSimpleCustomerNum
+  AND    a.account_number = :04)                       --#RepSimpleCustomerNum
+AND EXISTS(                                            --#RepSellContainsContractTerms          
+  SELECT NULL                                          --#RepSellContainsContractTerms
+  FROM   okc_template_usages t                         --#RepSellContainsContractTerms
+  WHERE  t.document_id = h.quote_header_id             --#RepSellContainsContractTerms
+  AND    t.document_type = 'QUOTE')                     --#RepSellContainsContractTerms
+  --SQL section boundary - $
+  UNION ALL
+  --SQL section boundary - $
+SELECT  
+  h.header_id AS doc_id
+  ,h.version_number AS doc_version
+  ,TO_CHAR(h.order_number) AS doc_num
+  ,NULL AS name 
+  ,h.org_id
+  ,l.meaning AS status
+  ,'O' AS type_code
+  ,h.sold_to_org_id
+  ,'N' AS is_internal  
+  ,NULL AS owner_id
+  ,NULL AS end_date_active
+  ,NULL AS amount
+  ,h.transactional_curr_code AS currency
+  ,h.salesrep_id AS resource_id
+  ,h.cust_po_number
+  ,h.order_type_id
+  ,NULL AS use_acl_flag
+  ,1 AS is_view_contract_enabled
+  ,0 AS is_view_contract_disabled
+  ,NULL AS multiple_parties_yn
+FROM 
+  oe_order_headers h
+  ,oe_lookups l
+WHERE  h.flow_status_code = l.lookup_code
+AND  l.lookup_type = 'FLOW_STATUS'                                                   
+AND  h.order_number = :13                              --#RepSellNumber
+AND  NULL = :14                                        --#RepSellName
+AND  h.org_id = :15                                    --#RepSellOrgId
+AND  h.sold_to_org_id = :16                            --#RepSellCustomerId
+AND EXISTS(                                            --#RepSellContactId
+  SELECT NULL                                          --#RepSellContactId
+  FROM   hz_cust_account_roles a                       --#RepSellContactId
+         ,hz_relationships r                           --#RepSellContactId
+  WHERE  a.cust_account_role_id = h.sold_to_contact_id --#RepSellContactId
+  AND    a.party_id = r.party_id                       --#RepSellContactId
+  AND    r.subject_type = 'PERSON'                     --#RepSellContactId
+  AND    r.subject_id = :07)                           --#RepSellContactId
+AND EXISTS(                                            --#RepSellContractAdminId          
+  SELECT NULL                                          --#RepSellContractAdminId
+  FROM   okc_template_usages t                         --#RepSellContractAdminId
+  WHERE  t.document_id = h.header_id                   --#RepSellContractAdminId
+  AND    t.document_type = 'O'                         --#RepSellContractAdminId
+  AND    t.contract_admin_id = :06)                    --#RepSellContractAdminId
+AND  EXISTS (                                          --#RepSimpleCustomer
+  SELECT NULL                                          --#RepSimpleCustomer
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomer
+         ,hz_parties z                                 --#RepSimpleCustomer
+  WHERE  h.sold_to_org_id = a.cust_account_id          --#RepSimpleCustomer
+  AND    z.party_id = a.party_id                       --#RepSimpleCustomer
+  AND    UPPER(z.party_name) LIKE UPPER(:04||'%'))     --#RepSimpleCustomer
+AND  EXISTS (                                          --#RepSimpleCustomerNum
+  SELECT NULL                                          --#RepSimpleCustomerNum
+  FROM   hz_cust_accounts a                            --#RepSimpleCustomerNum
+  WHERE  h.sold_to_org_id = a.cust_account_id          --#RepSimpleCustomerNum
+  AND    a.account_number = :04)                       --#RepSimpleCustomerNum
+AND EXISTS(                                            --#RepSellContainsContractTerms          
+  SELECT NULL                                          --#RepSellContainsContractTerms
+  FROM   okc_template_usages t                         --#RepSellContainsContractTerms
+  WHERE  t.document_id = h.header_id                   --#RepSellContainsContractTerms
+  AND    t.document_type = 'O')                         --#RepSellContainsContractTerms
+ORDER BY doc_num  
+  --SQL section boundary - $
+) x                                                          
+  ,hr_all_organization_units_tl o                            
+  ,okc_bus_doc_types_tl dt
+  ,hz_cust_accounts c
+  ,hz_parties z
+  ,per_all_people_f ca  
+  ,fnd_user u
+  ,okc_template_usages t
+  ,okc_terms_templates_all ta
+  ,per_all_people_f cai  
+  ,fnd_user ui
+  ,jtf_rs_resource_extns_tl jtf_res
+  ,jtf_rs_salesreps s
+  ,oe_transaction_types_tl tt
+WHERE o.language = USERENV('LANG')                           
+AND  o.organization_id = x.org_id                            
+AND  dt.language = USERENV('LANG')
+AND  dt.document_type = x.type_code
+AND  x.sold_to_org_id = c.cust_account_id(+)
+AND  c.party_id = z.party_id(+)
+AND  x.doc_id = t.document_id(+)
+AND  x.type_code = t.document_type(+) 
+AND  t.template_id = ta.template_id(+)
+AND  t.contract_admin_id = u.user_id(+)
+AND  u.employee_id = ca.person_id(+)
+AND  ca.start_date(+) = ca.effective_start_date(+)
+AND  x.owner_id = ui.user_id(+)
+AND  ui.employee_id = cai.person_id(+)
+AND  cai.start_date(+) = cai.effective_start_date(+)
+AND  x.resource_id = s.salesrep_id(+) 
+AND  x.org_id = s.org_id(+)
+AND  s.resource_id = jtf_res.resource_id (+)
+AND  jtf_res.language (+) = USERENV('LANG')
+AND  x.order_type_id = tt.transaction_type_id(+) 
+AND  tt.language(+) = USERENV('LANG')
+AND  (x.type_code NOT LIKE 'REP%'
+  OR (
+EXISTS(
+  SELECT NULL
+  FROM okc_bus_doc_types_b b
+  WHERE x.type_code = b.document_type
+  AND b.document_type_class = 'REPOSITORY'  
+  AND b.intent = :01                                --#RepIntents 
+  AND INSTR( :01 , b.intent ) <> 0)                 --#IntentProfile
+  AND ( x.owner_id = :01                            --#UserId 
+   OR :01 = 1                                       --#IsAdmin
+   OR NVL(x.use_acl_flag, 'N') <> 'Y'
+   OR  ( x.use_acl_flag = 'Y'
+    AND OKC_REP_UTIL_PVT.has_contract_access(
+      x.doc_id, 'OKC_REP_AU_SELECT') = 'T'))  
+))
+/*
+ number character is used to separate AND condition from search attribute
+ dollar character is used to separate SQL sections
+ bind variables have to be 2 character long (e.g. :01)
+*/
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DocId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_ID"
+      Expression="DOC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocVersion"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_VERSION"
+      Expression="DOC_VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocNum"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_NUM"
+      Expression="DOC_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATING_UNIT"
+      Expression="OPERATING_UNIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customer"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER"
+      Expression="CUSTOMER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NUMBER"
+      Expression="CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustPoNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_PO_NUMBER"
+      Expression="CUST_PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salesperson"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SALESPERSON"
+      Expression="SALESPERSON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE"
+      Expression="DOC_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysToExpiry"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DAYS_TO_EXPIRY"
+      Expression="DAYS_TO_EXPIRY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Template"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TEMPLATE"
+      Expression="TEMPLATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractAdmin"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_ADMIN"
+      Expression="CONTRACT_ADMIN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE_CODE"
+      Expression="DOC_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsViewContractEnabled"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="IS_VIEW_CONTRACT_ENABLED"
+      Expression="IS_VIEW_CONTRACT_ENABLED"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsViewContractDisabled"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="IS_VIEW_CONTRACT_DISABLED"
+      Expression="IS_VIEW_CONTRACT_DISABLED"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsSelected"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IS_SELECTED"
+      Expression="IS_SELECTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_NUM"
+      Expression="ROW_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RowNum" />
+   </AttrArray>
+</ViewObject>

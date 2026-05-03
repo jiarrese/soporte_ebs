@@ -1,0 +1,301 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BasicDetailsVO.xml 120.0.12010000.6 2010/05/07 06:31:06 prasashe noship $ -->
+
+<ViewObject
+   Name="BasicDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.irc.compare.server.BasicDetailsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select ppf.first_name
+      ,ppf.last_name
+      ,ppf.full_name
+      ,ppf.person_id
+      ,ppf.date_of_birth
+      ,ADDR.DERIVED_LOCALE
+      ,PHN.PHONE_NUMBER
+      ,ppf.email_address
+      ,(select description from fnd_languages_vl where NLS_LANGUAGE = FND_PROFILE.value_specific('ICX_LANGUAGE',USR.USER_ID)) AS LANG
+      ,IRC_UTILITIES_PKG.GET_LAST_QUAL_PTY( PPF.party_id, trunc(sysdate)) last_education
+      ,decode(irc_utilities_pkg.is_open_party(PPF.PARTY_ID,    trunc(sysdate)), 
+           'TRUE',( select count(*) from 
+                 PER_ALL_ASSIGNMENTS_F PAF2,          
+                 PER_ALL_PEOPLE_F  PPF2         
+                where PPF.PARTY_ID = PPF2.PARTY_ID 
+                 and  trunc(sysdate) between PPF2.EFFECTIVE_START_DATE 
+                and  PPF2.EFFECTIVE_END_DATE  
+                and PAF2.ASSIGNMENT_TYPE  = 'A'           
+                and trunc(sysdate) between PAF2.EFFECTIVE_START_DATE 
+                and PAF2.EFFECTIVE_END_DATE         
+                and PAF2.person_id = PPF2.person_id    ),    0) as active_application_count
+     ,decode(irc_utilities_pkg.is_open_party(PPF.PARTY_ID,trunc(sysdate)),'TRUE'
+      ,(select count(*) from PER_ALL_ASSIGNMENTS_F PAF2,PER_ALL_PEOPLE_F PPF2,
+         IRC_OFFERS  IOF, IRC_OFFER_STATUS_HISTORY OSH where
+         PPF.PARTY_ID =  PPF2.PARTY_ID and trunc(sysdate) between
+          PPF2.EFFECTIVE_START_DATE and PPF2.EFFECTIVE_END_DATE and
+          PAF2.ASSIGNMENT_TYPE =   'A' and trunc(sysdate) between
+          PAF2.effective_start_date and PAF2.effective_end_date
+           and PAF2.person_id = PPF2.person_id
+           and PAF2.assignment_id = IOF.applicant_assignment_id
+           and IOF.latest_offer  = 'Y'
+           and IOF.offer_id  =   OSH.offer_id
+           and OSH.status_change_date =
+             (select max(OSH2.status_change_date) from
+               irc_offer_status_history OSH2
+                where OSH2.offer_id  = IOF.offer_id
+                and  OSH2.offer_status = IOF.offer_status)
+                and     (IOF.offer_status= 'EXTENDED'
+                         OR      (IOF.offer_status='CLOSED'
+                and     OSH.change_reason='APL_ACCEPTED'))),0) offer_count
+   ,DECODE(irc_utilities_pkg.is_internal_person(ppf.person_id,sysdate), 'FALSE', 
+ irc_utilities_pkg.get_current_employer_pty(ppf.party_id, sysdate), 
+ ( SELECT  p.name FROM per_business_groups p WHERE p.business_group_id =
+ (SELECT per_per.business_group_id FROM      
+ per_all_people_f per_per , per_all_assignments_f paf1 
+ WHERE  per_per.party_id =ppf.party_id  
+ AND  per_per.business_group_id =  paf1.business_group_id 
+ AND per_per.person_id  =    paf1.person_id 
+ AND sysdate BETWEEN  per_per.effective_start_date AND per_per.effective_end_date  
+ AND   sysdate BETWEEN paf1.effective_start_date  AND   paf1.effective_end_date  
+ AND ( per_per.current_employee_flag='Y' 
+ OR  per_per.current_npw_flag ='Y'  ) 
+ AND (paf1.primary_flag  =  'Y'  AND paf1.assignment_type =  'E' ))) ) as current_employer
+,(SELECT phn.phone_number || nvl2(hlk.meaning, '(' || hlk.meaning || ')', null)  
+FROM per_phones phn, hr_lookups hlk 
+WHERE phn.parent_id (+) = ppf.person_id
+AND phn.parent_table (+) = 'PER_ALL_PEOPLE_F' 
+AND trunc(SYSDATE) BETWEEN phn.date_from (+) 
+AND nvl (phn.date_to (+), trunc(SYSDATE)) 
+AND phn.validity = hlk.lookup_code (+) 
+AND hlk.lookup_type (+) = 'IRC_CONTACT_TIMES' 
+AND phn.phone_type = 'M') as moblie_phone
+ ,null as source_name
+ ,null as source_type
+from  per_all_people_f ppf
+     ,irc_notification_preferences inp
+     ,PER_ADDRESSES ADDR
+     ,PER_PHONES PHN
+     ,FND_USER USR
+where trunc(sysdate) between effective_start_date and effective_end_date
+and ppf.party_id = inp.party_id
+and PHN.parent_id(+) = ppf.person_id
+and PHN.parent_table(+) = 'PER_ALL_PEOPLE_F'
+and PHN.phone_type(+) = 'H1'
+and trunc(sysdate) between nvl(PHN.date_from(+),trunc(sysdate)) and nvl(PHN.date_to(+),trunc(sysdate)) 
+and ADDR.PERSON_ID(+)  = ppf.person_id
+and ADDR.ADDRESS_TYPE(+) = 'REC' 
+and USR.EMPLOYEE_ID(+) = ppf.person_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FirstName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIRST_NAME"
+      Expression="FIRST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_NAME"
+      Expression="LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateOfBirth"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_OF_BIRTH"
+      Expression="DATE_OF_BIRTH"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedLocale"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DERIVED_LOCALE"
+      Expression="DERIVED_LOCALE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneNumber"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PHONE_NUMBER"
+      Expression="PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lang"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LANG"
+      Expression="LANG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEducation"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_EDUCATION"
+      Expression="LAST_EDUCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActiveApplicationCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACTIVE_APPLICATION_COUNT"
+      Expression="ACTIVE_APPLICATION_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OfferCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OFFER_COUNT"
+      Expression="OFFER_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentEmployer"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_EMPLOYER"
+      Expression="CURRENT_EMPLOYER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MobliePhone"
+      IsPersistent="false"
+      Precision="142"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MOBLIE_PHONE"
+      Expression="MOBLIE_PHONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="142" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceName"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_NAME"
+      Expression="SOURCE_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceType"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_TYPE"
+      Expression="SOURCE_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

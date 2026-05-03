@@ -1,0 +1,723 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MaterialListVO.xml 120.16 2007/08/09 13:56:16 rvsingh ship $ -->
+
+<ViewObject
+   Name="MaterialListVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gmo.dispense.server.MaterialListVORowImpl"
+   ComponentClass="oracle.apps.gmo.dispense.server.MaterialListVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT RES.RESERVATION_ID,
+GMD.INVENTORY_ITEM_ID,
+MSI.CONCATENATED_SEGMENTS,
+MSI.DESCRIPTION as  ITEM_DESCRIPTION,
+RES.LOT_NUMBER    LOT,
+GBH.BATCH_ID BATCH_ID,
+GBH.BATCH_NO,
+GBSI.BATCHSTEP_ID,
+GBSI.BATCHSTEP_NO, 
+GMD.MATERIAL_REQUIREMENT_DATE ,
+GMD.MATERIAL_DETAIL_ID,
+GMD.LINE_NO,
+RES.DEMAND_SOURCE_NAME,
+GMD.ORGANIZATION_ID,
+GMA.SUBINVENTORY_CODE,
+MSI.HAZARDOUS_MATERIAL_FLAG,
+GMO_DISPENSE_pvt.GET_PRODUCT_NUMBER(GBH.BATCH_ID) PRODUCT,
+decode(msi.lot_control_code,2,nvl(MSI.LOT_DIVISIBLE_FLAG,'Y'),'Y') LOT_DIVISIBLE_FLAG,
+res.primary_reservation_quantity as reservation_quantity,
+res.primary_uom_code,
+decode(gbh.batch_status, 1, gmd.plan_qty, gmd.wip_plan_qty) plan_qty,
+gmd.dtl_um as plan_uom,
+gbsi.OPERATION,
+GMO_DISPENSE_pvt.GET_PRODUCT_DESCRIPTION(GBH.BATCH_ID) PRODUCT_DESCRIPTION,
+gbsi.OPRN_DESC,
+decode(msi.lot_control_code,2,'Y','N') lot_controlled_Item,
+(SELECT 'Y' from dual where nvl(GMP.PLANNED_DISPENSING_DATE,GMD.MATERIAL_REQUIREMENT_DATE) <= sysdate) PAST_DUE_FLAG,
+gmo_oper_cert_pub.check_certification(fnd_global.user_id(),GMD.ORGANIZATION_ID,GMD.INVENTORY_ITEM_ID,1,sysdate) ITEM_LEVEL_CERT,
+gmo_oper_cert_pub.check_certification(fnd_global.user_id(),GMD.ORGANIZATION_ID,1,3,sysdate) TXN_LEVEL_CERT,
+GMA.DISPENSE_AREA_NAME,
+GMA.DISPENSE_AREA_ID,
+nvl(GMP.PLANNED_DISPENSING_DATE, GMD.MATERIAL_REQUIREMENT_DATE - 
+nvl(gmo_sworkbench_grp.get_days(GDC.DISPENSE_EXPIRATION_FENCE),0) -
+nvl(gmo_sworkbench_grp.get_hours(GDC.DISPENSE_EXPIRATION_FENCE)/24,0)
+- nvl(gmo_sworkbench_grp.get_minutes(GDC.DISPENSE_EXPIRATION_FENCE)/(24*60),0)
+) PLANNED_DISP_DATE,
+nvl((Select meaning
+from fnd_lookups
+where lookup_type = 'GMO_PLANNING_PRIORITY_VALUES'
+AND ENABLED_FLAG = 'Y'
+and lookup_code = GMP.PRIORITY),(Select meaning
+from fnd_lookups
+where lookup_type = 'GMO_PLANNING_PRIORITY_VALUES'
+AND ENABLED_FLAG = 'Y'
+and lookup_code = 'MEDIUM' )) PRIORITY
+FROM MTL_RESERVATIONS RES,
+MTL_SYSTEM_ITEMS_VL MSI,
+GME_BATCH_HEADER GBH,
+GME_MATERIAL_DETAILS GMD,
+	(SELECT   GBSI.MATERIAL_DETAIL_ID, 
+		  GBSI.BATCHSTEP_ID, 
+		  GBS.BATCHSTEP_NO ,
+                                     GMO.OPRN_NO OPERATION,
+                                      GMO.OPRN_DESC
+	   FROM 
+	       GME_BATCH_STEPS      GBS, 
+	       GME_BATCH_STEP_ITEMS GBSI,
+               GMD_OPERATIONS GMO  
+	   WHERE GBS.BATCHSTEP_ID = GBSI.BATCHSTEP_ID
+             AND GBS.OPRN_ID = GMO.OPRN_ID) GBSI, 
+             GMO_DISPENSE_AREA_B GMA,
+	     GMO_DISPENSING_PLANNING GMP,
+	     gmo_dispense_config_inst gdci,
+  	     gmo_dispense_config gdc
+WHERE  RES.DEMAND_SOURCE_TYPE_ID(+)=5
+AND RES.ORGANIZATION_ID(+) = GMD.ORGANIZATION_ID
+AND GBH.BATCH_ID = GMD.BATCH_ID
+AND GBH.BATCH_STATUS in (1,2)
+AND RES.DEMAND_SOURCE_HEADER_ID (+) = GMD.BATCH_ID
+AND RES.DEMAND_SOURCE_LINE_ID(+) = GMD.MATERIAL_DETAIL_ID
+AND GMD.MATERIAL_DETAIL_ID = GBSI.MATERIAL_DETAIL_ID(+)
+and gmd.line_type = -1
+and MSI.INVENTORY_ITEM_ID = GMD.INVENTORY_ITEM_ID
+and MSI.ORGANIZATION_ID   = GMD.ORGANIZATION_ID
+and MSI.ORGANIZATION_ID   = GMA.ORGANIZATION_ID
+AND RES.RESERVATION_ID    = GMP.RESERVATION_ID (+)
+AND NVL(GMP.DISPENSE_AREA_ID,(select ar.DISPENSE_AREA_ID from gmo_dispense_area_b ar 
+where ar.organization_id = MSI.ORGANIZATION_ID and ar.default_area_ind = 'Y'))  = GMA.DISPENSE_AREA_ID
+and MSI.ORGANIZATION_ID = :1
+and GMA.DISPENSE_AREA_ID = :2
+AND nvl(GMP.DISPENSE_ID,0) = 0 
+and nvl(gmp.oper_id,fnd_global.employee_id) = fnd_global.employee_id
+AND GDCI.ENTITY_NAME = 'MATERIAL_DETAILS_ID' 
+AND GDCI.ENTITY_KEY = GMD.MATERIAL_DETAIL_ID 
+AND GDC.CONFIG_ID = GDCI.DISPENSE_CONFIG_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ReservationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RESERVATION_ID"
+      Expression="RESERVATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVENTORY_ITEM_ID"
+      Passivate="true"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConcatenatedSegments"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONCATENATED_SEGMENTS"
+      Expression="CONCATENATED_SEGMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lot"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT"
+      Expression="LOT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      Precision="32"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCH_ID"
+      Expression="BATCH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchNo"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="32"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_NO"
+      Expression="BATCH_NO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="32" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchstepId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCHSTEP_ID"
+      Expression="BATCHSTEP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchstepNo"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BATCHSTEP_NO"
+      Expression="BATCHSTEP_NO"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaterialRequirementDate"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="MATERIAL_REQUIREMENT_DATE"
+      Expression="MATERIAL_REQUIREMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaterialDetailId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MATERIAL_DETAIL_ID"
+      Expression="MATERIAL_DETAIL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNo"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="5"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LINE_NO"
+      Expression="LINE_NO"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DemandSourceName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEMAND_SOURCE_NAME"
+      Expression="DEMAND_SOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Passivate="true"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubinventoryCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBINVENTORY_CODE"
+      Passivate="true"
+      Expression="SUBINVENTORY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HazardousMaterialFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HAZARDOUS_MATERIAL_FLAG"
+      Expression="HAZARDOUS_MATERIAL_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Product"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Product"
+      Passivate="true"
+      Expression="Product"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotDivisibleFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT_DIVISIBLE_FLAG"
+      Passivate="true"
+      Expression="Lot_Divisible_Flag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReservationQuantity"
+      IsPersistent="false"
+      Precision="3"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RESERVATION_QUANTITY"
+      Passivate="true"
+      Expression="RESERVATION_QUANTITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_UOM_CODE"
+      Passivate="true"
+      Expression="Primary_Uom_Code"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanQty"
+      IsPersistent="false"
+      Precision="3"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PLAN_QTY"
+      Passivate="true"
+      Expression="Plan_Qty"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanUom"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLAN_UOM"
+      Passivate="true"
+      Expression="PlanUom"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Operation"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Operation"
+      Passivate="true"
+      Expression="Operation"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductDescription"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Product_Description"
+      Expression="Product_Description"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OprnDesc"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Oprn_Desc"
+      Expression="Oprn_Desc"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotControlledItem"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOT_CONTROLLED_ITEM"
+      Expression="Lot_Controlled_Item"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PastDueFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="PAST_DUE_FLAG"
+      Expression="PAST_DUE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemLevelCertReq"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ITEM_LEVEL_CERT"
+      Expression="ITEM_LEVEL_CERT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnLevelCertReq"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TXN_LEVEL_CERT"
+      Expression="TXN_LEVEL_CERT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispenseAreaName"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPENSE_AREA_NAME"
+      Expression="DISPENSE_AREA_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispenseAreaId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISPENSE_AREA_ID"
+      Expression="DISPENSE_AREA_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlannedDispDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PLANNED_DISP_DATE"
+      Expression="PLANNED_DISP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Priority"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIORITY"
+      Expression="PRIORITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReservationQuantityInDispenseUOM"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingDispenseQuantity"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstructionDefinitionKey"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsDispenseDataCalculated"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="Boolean"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispenseConfigID"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaxAllowedQty"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinAllowedQty"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectDisabledFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UOMErrorMessage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="isPlanUOMConverted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="isRevervationUOMConverted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispenseUOM"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequiredQuantity"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExistingDispenseId"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EXISTING_DISPENSE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderPastDispense"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderDispense"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PendingDispenseQuantityString"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TouchScreenMode"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityCodeFlag"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnLevelCertID"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemLevelCertID"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ReservationId" />
+   </AttrArray>
+</ViewObject>

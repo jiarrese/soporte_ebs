@@ -1,0 +1,509 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChgOrderAffectedOrgsVO.xml 120.12 2006/07/14 15:59:42 pdutta noship $ -->
+
+<ViewObject
+   Name="ChgOrderAffectedOrgsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eng.changemgmt.server.ChgOrderAffectedOrgsVORowImpl"
+   ComponentClass="oracle.apps.eng.changemgmt.server.ChgOrderAffectedOrgsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  ORG_ID,   
+        ORG_NAME,   
+        MASTER_FLAG,   
+        (SELECT count(*) total_items   
+        FROM    eng_revised_items eri   
+        WHERE   change_id = co_details.global_change_id   
+                AND parent_revised_item_seq_id is null
+        ) 
+        TOTAL_ITEM_COUNT,   
+        (SELECT count(*) 
+        FROM    eng_revised_items   
+        WHERE   change_id = co_details.global_change_id   
+                AND parent_revised_item_seq_id is null   
+                AND revised_item_id IN   
+                (SELECT inventory_item_id   
+                FROM    mtl_system_items_b   
+                WHERE   inventory_item_id   = revised_item_id   
+                        AND organization_id = ORG_ID
+                )
+        ) 
+        ENABLED_ITEM_COUNT,   
+        IMPL_DATE,   
+        CHG_ID,   
+        CHG_ORDER,   
+        ORG_CODE,   
+        ORG_NAME||'('||ORG_CODE||')' ORG_DISPLAY_TEXT,   
+        GLOBAL_CHANGE_ID,   
+        request_id,   
+        Propagate_Action_Flag,   
+        Details_Enabled,   
+        entity_action_status,   
+        Propagate_Display_text_Value,   
+        Status_name   , 
+        fnd_conc_web_util.get_request_details_url(request_id) Request_url   , 
+        Render_Repropagate_Button,
+        eng_propagation_log_util.get_composite_logs_For_Map(co_details.change_propagation_map_id) as additional_message 
+FROM      
+        (SELECT ood.organization_id ORG_ID,   
+                ood.organization_name ORG_NAME,   
+                'Y' as MASTER_FLAG,   
+                eec.Implementation_Date IMPL_DATE,   
+                eec.change_id CHG_ID,   
+                eec.change_notice CHG_ORDER ,   
+                ood.organization_code ORG_CODE,   
+                eec.change_id GLOBAL_CHANGE_ID,   
+                to_number(null)                   as request_id,   
+                nvl2(ecpm.change_id, 'MPD', null) as Propagate_Action_Flag,   
+                'NODETAILS'                       as Details_Enabled,   
+                to_number(null)                   as Entity_Action_status,   
+                null                              as Propagate_Display_text_Value,   
+                null                              as status_name,   
+                'Y'                               as Render_Repropagate_Button,
+                to_number(null)                   as Change_Propagation_Map_Id
+        FROM    org_organization_definitions ood,   
+                eng_engineering_changes eec,    
+                eng_change_propagation_maps ecpm   
+        WHERE   eec.change_id           = :1 -- global change id   
+                AND ood.organization_id = eec.organization_id   
+                AND ecpm.change_id(+)   = eec.change_id   
+                AND ecpm.revised_item_sequence_id(+) is null   
+                AND rownum < 2   
+        UNION ALL   
+        SELECT  ORG_DETAILS.Organization_ID ORG_ID,   
+                ORG_DETAILS.Organization_NAME ORG_NAME,   
+                'N' as MASTER_FLAG,   
+                child_eec.Implementation_Date IMPL_DATE,   
+                child_eec.change_id CHG_ID,   
+                child_eec.change_notice CHG_ORDER,   
+                ORG_DETAILS.organization_code ORG_CODE,   
+                to_number(:2) as GLOBAL_CHANGE_ID,   
+                decode(ecpm.entity_action_status, null, ecpm.request_id, decode(ecpm.request_id, null, -1, ecpm.request_id)),   
+                Eng_Propagation_Log_Util.Get_Propagate_Action_Flag(fcr.phase_code, ecpm.entity_action_status, ecpm.change_id, org_details.organization_id)   
+                /*decode(fcr.phase_code, null, decode(ecpm.entity_action_status,1,'S', 'PE'),                                     
+                'C', decode(ecpm.entity_action_status,0, 'RPE', 2, 'RPE', 'S'),                                          
+                'RPD')*/ 
+                Propagate_Action_Flag,   
+                'DETAILS' as Details_Enabled,   
+                ecpm.entity_action_status,   
+                decode(fcr.status_code, null,FND_MESSAGE.GET_STRING('ENG','ENG_PROPAGATE'), 'C', FND_MESSAGE.GET_STRING('ENG','ENG_REPROPAGATE'), null) as Propagate_Display_text_Value,   
+                (SELECT ecsv.status_name 
+                FROM    eng_change_statuses_vl ecsv 
+                WHERE   ecsv.status_code = child_eec.status_code
+                )                                                  as status_name   ,
+                decode(child_eec.implementation_date,NULL,'Y','N') as Render_Repropagate_Button,
+                ecpm.Change_Propagation_Map_Id
+        FROM      
+                (SELECT organization_id, 
+                        organization_name , 
+                        organization_code   
+                FROM    org_organization_definitions   
+                WHERE   inventory_enabled_flag = 'Y'   
+                        AND organization_id IN   
+                        (SELECT POE.organization_id_child   
+                        FROM    PER_ORG_STRUCTURE_ELEMENTS POE   
+                        WHERE   EXISTS 
+                                (SELECT 1   
+                                FROM    org_access oa   
+                                WHERE   oa.organization_id       = POE.organization_id_child   
+                                        AND oa.responsibility_id = TO_NUMBER(fnd_profile.value('RESP_ID'))
+                                )   
+                                OR NOT EXISTS 
+                                (SELECT 1   
+                                FROM    org_access oa   
+                                WHERE   oa.organization_id = POE.organization_id_child
+                                )   
+                                CONNECT BY poe.organization_id_parent = PRIOR poe.organization_id_child   
+                                AND poe.org_structure_version_id      = PRIOR poe.org_structure_version_id   START 
+                        WITH poe.organization_id_parent               = :3 -- global org id   
+                                AND poe.org_structure_version_id IN   
+                                (SELECT org_structure_version_id   
+                                FROM    per_org_structure_versions   
+                                WHERE   organization_structure_id = :4
+                                ) --hierarchy id   
+                        UNION ALL   
+                        SELECT  local_organization_id   
+                        FROM    eng_change_local_orgs   
+                        WHERE   change_id = :5 
+                        )   
+                ) 
+                org_details,   
+                (SELECT change_id, 
+                        change_notice, 
+                        organization_id, 
+                        implementation_date, 
+                        status_code   
+                FROM    eng_engineering_changes   
+                WHERE   change_id IN   
+                        (SELECT object_to_id1   
+                        FROM    eng_change_obj_relationships   
+                        WHERE   relationship_code  = 'PROPAGATED_TO'   
+                                AND object_to_name ='ENG_CHANGE'   
+                                AND change_id      = :6
+                        ) -- global change id   
+                ) 
+                child_eec,   
+                eng_change_propagation_maps ecpm, 
+                fnd_concurrent_requests fcr   
+        WHERE   child_eec.organization_id(+)      = org_details.organization_id   
+                AND ecpm.change_id(+)             = :7   
+                AND ecpm.local_organization_id(+) = org_details.organization_id   
+                AND fcr.request_id(+)             = ecpm.request_id   
+                AND ecpm.revised_item_sequence_id(+) is null   
+        ) 
+        co_details
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MasterFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MASTER_FLAG"
+      Expression="MASTER_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalItemCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_ITEM_COUNT"
+      Expression="TOTAL_ITEM_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnabledItemCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ENABLED_ITEM_COUNT"
+      Expression="ENABLED_ITEM_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImplDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="IMPL_DATE"
+      Expression="IMPL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CHG_ID"
+      Expression="CHG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChgOrder"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHG_ORDER"
+      Expression="CHG_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OrgCode"
+      Expression="OrgCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgDisplayText"
+      IsPersistent="false"
+      Precision="245"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OrgDisplayText"
+      Expression="OrgDisplayText"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GlobalChangeId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GlobalChangeId"
+      Expression="GlobalChangeId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RequestId"
+      Expression="RequestId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PropagateActionFlag"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PropagateActionFlag"
+      Expression="PropagateActionFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailsEnabled"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DetailsEnabled"
+      Expression="DetailsEnabled"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityActionStatus"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EntityActionStatus"
+      Expression="EntityActionStatus"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PropagateDisplayTextValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PropagateDisplayTextValue"
+      Expression="PropagateDisplayTextValue"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="StatusName"
+      Expression="StatusName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MasterOrgImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepropagationFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PropagateActionImage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowPropagateActionImage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PropagateEnabled"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowPostProcessInfo"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowEnableItems"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowRevisedItemDetails"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrcStatusImage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowPrcStatusImage"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestUrl"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestUrl"
+      Expression="RequestUrl"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenderRepropagateButton"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RenderRepropagateButton"
+      Expression="RenderRepropagateButton"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdditionalMessage"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AdditionalMessage"
+      Expression="AdditionalMessage"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowHeaderError"
+      IsPersistent="false"
+      DefaultValue="Boolean.FALSE"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+</ViewObject>

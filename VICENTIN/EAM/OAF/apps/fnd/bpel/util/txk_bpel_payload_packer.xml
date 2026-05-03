@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- $Header: txk_bpel_payload_packer.xml 120.0.12010000.6 2009/01/11 17:40:19 mmanku noship $ -->
+<project name="EBS_Packaging_For_BPEL_Integration" default="init">
+
+	<description>Script to the create BPEL payload on EBS for EBS-BPEL integration</description> 
+
+	<!-- Set all the required property variables from env 	-->
+
+	<property environment="env"/>
+	<property name="jarsrc" value="${env.APPL_TOP}" />
+	<property name="xmlsrc" value="${env.JAVA_TOP}/oracle/apps" />
+	<property name="zipdestdir" value="${env.APPLRGF}/TXK" />
+	<property name="zipbasedir" value="${env.APPLRGF}/TXK/bpelpayload" />
+	<property name="FMWNodeName" value="fmwnodename" />
+	<property name="FMWIpAddress" value="fmwipaddress" />
+	<property name="EBSDBuser" value="apps" />
+	<property name="ADCommand" value="CREATE" />
+
+	<target name="init" depends="checkenv,getPasswordUnix,getPasswordWindows,genFMW_EBS_DBCFile,copyDBC,copyfnddsjar,copyJarsFromProdTop,copyFilesFromJavaTop,copyFNDFilesFromJavaTop,dppBuild,zipPayload">
+			<echo message="Bpel Payload is archived at ${zipdestdir}/EBS_BPEL_payload.zip" />
+	</target>
+
+	<!-- Copy all the files in $APPL_TOP/<prod>/12.0.0/patch/115/jar/(bpel|soa|esb)
+				to $APPLRGF/TXK/bpelpayload/appsutil/bpel/<prod>
+			  Exclude files from DPP	
+	-->
+
+	<target name="copyJarsFromProdTop" depends="checkenv">
+		<copy todir="${dest}">
+		  <fileset dir="${jarsrc}">
+			<exclude name="**/dpp/**"/>
+			<include name="**/patch/115/jar/bpel/*.*" />
+			<include name="**/patch/115/jar/soa/*.*" />
+			<include name="**/patch/115/jar/esb/*.*" />
+		  </fileset>
+		  <mapper>
+	          <regexpmapper from="(.*?)/.*?/patch/115/jar/.*?/(.*\..*)" to="\1/\2" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+
+	<!-- Copy *.class,*.properties,*.xml files in $JAVA_TOP/oracle/apps/<prod>/(bpel|soa|esb)/util
+				to $APPLRGF/TXK/bpelpayload/appsutil/bpel/<prod>
+			  Exclude files from FND,DPP	
+	-->
+
+	<target name="copyFilesFromJavaTop" depends="checkenv">
+		<copy todir="${dest}">
+		  <fileset dir="${xmlsrc}">
+			<exclude name="**/fnd/**"/>
+			<exclude name="**/dpp/**"/>
+			<include name="**/bpel/util/*.class" />
+			<include name="**/bpel/util/*.xml" />
+			<include name="**/bpel/util/*.properties" />
+			<include name="**/soa/util/*.class" />
+			<include name="**/soa/util/*.xml" />
+			<include name="**/soa/util/*.properties" />
+			<include name="**/esb/util/*.class" />
+			<include name="**/esb/util/*.xml" />
+			<include name="**/esb/util/*.properties" />
+		  </fileset>
+		  <mapper>
+	          <regexpmapper from="(.*?)/(bpel|esb|soa)/util/(.*\..*)" to="\1/\3" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+
+	<!-- Copy *.class,*.properties,*.xml files in $JAVA_TOP/oracle/apps/fnd/java/(bpel|soa|esb)/util
+				to $APPLRGF/TXK/bpelpayload/appsutil
+	-->
+	
+	<target name="copyFNDFilesFromJavaTop" depends="checkenv">
+		<copy todir="${dest}">
+		  <fileset dir="${xmlsrc}">
+			<include name="**/fnd/bpel/util/*.class"/>
+			<include name="**/fnd/bpel/util/*.xml"/>
+			<include name="**/fnd/bpel/util/*.properties"/>
+			<include name="**/fnd/soa/util/*.class"/>
+			<include name="**/fnd/soa/util/*.xml"/>
+			<include name="**/fnd/soa/util/*.properties"/>
+			<include name="**/fnd/esb/util/*.class"/>
+			<include name="**/fnd/esb/util/*.xml"/>
+			<include name="**/fnd/esb/util/*.properties"/>
+
+		  </fileset>
+		  <mapper>
+	          <regexpmapper from="(.*?)/(bpel|esb|soa)/util/(.*\..*)" to="\3" handledirsep="yes"/>
+		 </mapper>
+		</copy>
+	</target>
+
+	<!-- 
+		  a) Create a directory "dpp" in  $APPLRGF/TXK/bpelpayload/appsutil/bpel
+		  b) Execute the Ant script DppSoaInstall.xml, to create the DPP build (DppSoa.zip)
+				in $APPLRGF/TXK/bpelpayload/appsutil/bpel/dpp  	
+	-->	
+
+	<target name="dppBuild" depends="checkenv,checkDppSoaInstallxml" if="present.DppSoaInstallxml">
+		<mkdir dir="${dest}/dpp"/>
+		<ant inheritAll="true" antfile="${xmlsrc}/dpp/soa/util/DppSoaInstall.xml"  dir="${dest}/dpp"/>
+		<property file="${xmlsrc}/dpp/soa/util/DppSoaBuild.properties" />
+	</target>
+
+
+	<!-- Create a zip EBS_BPEL_payload.zip in $FND_TOP/patch/115/etc
+			    and delete the temporary directory created at $APPLRGF}/TXK/bpelpayload
+	-->
+
+
+	<target name="zipPayload" depends="checkenv">
+		<zip destfile="${zipdestdir}/EBS_BPEL_payload.zip"
+			   basedir="${zipbasedir}"/>
+		<delete dir="${zipbasedir}"/>
+	</target>
+
+	<!-- Get the value of DB Hostname from the context variable s_dbhost in contextfile. -->
+
+	<target name="getEbsDBHost">
+		<exec executable="grep"  outputproperty="dbhostline">
+			<arg line="s_dbhost "/>
+			<arg line="${env.CONTEXT_FILE}"/>
+		</exec>
+		<pathconvert property="dbhostname">
+		   <path path="${dbhostline}"/>
+			<chainedmapper>
+			 <regexpmapper from="^.*&quot;s_dbhost&quot;[^&gt;]*&gt;[ ]*([^&lt;]*).*" to="\1"/>
+			</chainedmapper>
+		</pathconvert>
+	</target>
+
+	<!-- Find the current working directory -->
+
+	<target name="findPWD">
+		<exec executable="pwd"  outputproperty="currentdirectory"></exec>
+	</target>
+
+
+	<!--  Get the Password for EBS user asadmin in Unix-->
+
+
+	<target name="getPasswordUnix" unless="present.windows">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty -echo -isig  &lt;/dev/tty"/>  
+          </exec>  
+          <input addproperty="EBSuserpsswd">Please enter password for user ${EBSDBuser} : </input>  
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty echo isig &lt;/dev/tty"/>  
+          </exec>  
+    </target>
+
+	<!--  Get the Password for EBS user asadmin in Windows-->
+
+	<target name="getPasswordWindows" if="present.windows">
+          <input addproperty="EBSuserpsswd">Please enter password for user ${EBSDBuser} : </input>  
+    </target>
+
+	<!-- Execute AdminDesktop.class as java task to generate 
+		 FMW-EBS Connection DBC File
+	-->
+
+	<target name="genFMW_EBS_DBCFile" depends="checkenv,getPasswordUnix,getPasswordWindows,checkFnddsExists,getDbcFile" if="present.fndds">
+        <java classname="oracle.apps.fnd.security.AdminDesktop" fork="yes" failonerror="true">
+            <arg value="${EBSDBuser}/${EBSuserpsswd}"/>
+            <arg value="${ADCommand}"/>
+            <arg value="NODE_NAME=${FMWNodeName}"/>
+            <arg value="IP_ADDRESS=${FMWIpAddress}"/>
+            <arg value="DBC=${EBSDBCFile}"/>
+            <classpath>
+                <pathelement path="${env.FND_TOP}/java/jar/fndds.jar"/>
+                <pathelement path="${env.CLASSPATH}"/>
+            </classpath>
+        </java>
+	</target>
+
+	<!--  Get the DBC Filename -->
+
+	<target name="getDbcFile" depends="checkenv">
+		<exec executable="grep"  outputproperty="dbcfileline">
+			<arg line="s_dbc_file_name"/>
+			<arg line="${env.CONTEXT_FILE}"/>
+		</exec>
+		<pathconvert property="dbcFileName">
+		   <path path="${dbcfileline}"/>
+			<chainedmapper>
+			 <regexpmapper from="^.*&quot;s_dbc_file_name&quot;[^&gt;]*&gt;[ ]*([^&lt;]*).*" to="\1"/>
+			</chainedmapper>
+		</pathconvert>
+        <condition property="present.dbcfile">
+            <available file="${env.FND_SECURE}/${dbcFileName}.dbc"/>
+        </condition>
+		<fail unless="present.dbcfile">${env.FND_SECURE}/${dbcFileName}.dbc doesn't exist </fail>
+		<property name="EBSDBCFile" value="${env.FND_SECURE}/${dbcFileName}.dbc" />
+	</target>
+
+	<!-- Copy the generated FMW-EBS Connection DBC File to
+		$APPLRGF/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel
+	-->
+
+	<target name="copyDBC" depends="genFMW_EBS_DBCFile">
+		<copy todir="${dest}">
+			 <fileset dir="${currentdirectory}" casesensitive="no">
+				<include name="*_${FMWNodeName}.dbc" />
+			  </fileset>	
+		</copy>
+	</target>
+
+	<!-- Copy ${env.FND_TOP}/java/jar/fndds.jar to 
+		$APPLRGF/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel
+	-->
+
+	<target name="copyfnddsjar" depends="genFMW_EBS_DBCFile,checkFnddsExists" if="present.fndds">
+		 <copy file="${env.FND_TOP}/java/jar/fndds.jar" todir="${dest}"/>
+	</target>
+
+
+	<!-- Check if env is set -->
+
+    <target name="checkenv" depends="check.appl_top,check.java_top,check.applrgf,check.fnd_top,check.contextfile,check.unix,check.windows,getEbsDBHost,findPWD">
+		<echo message="Preparing to create Bpel Payload. Please wait.." />
+		<property name="dest" value="${env.APPLRGF}/TXK/bpelpayload/appsutil/${dbsid}_${dbhostname}/bpel" />
+	</target>
+
+    <target name="check.appl_top" depends="checkenvset"
+            unless="present.APPL_TOP">
+        <fail message="environment variable APPL_TOP is not set"/>
+    </target>
+
+    <target name="check.java_top" depends="checkenvset"
+            unless="present.JAVA_TOP">
+        <fail message="environment variable JAVA_TOP is not set"/>
+    </target>
+
+    <target name="check.fnd_top" depends="checkenvset"
+            unless="present.FND_TOP">
+        <fail message="environment variable FND_TOP is not set"/>
+    </target>
+
+    <target name="check.applrgf" depends="checkenvset"
+            unless="present.APPLRGF">
+        <fail message="environment variable APPLRGF is not set"/>
+    </target>
+
+    <target name="check.contextfile" depends="checkenvset"
+            unless="present.CONTEXT_FILE">
+        <fail message="environment variable CONTEXT_FILE is not set"/>
+    </target>
+
+	<target name="check.windows" depends="checkenvset"
+            if="present.windows">
+		<property name="dbsid" value="${env.LOCAL}" />
+    </target>
+
+	<target name="check.unix" depends="checkenvset"
+            unless="present.windows">
+		<property name="dbsid" value="${env.TWO_TASK}"/>
+    </target>
+
+	<target name="checkenvset">
+        <condition property="present.APPL_TOP">
+            <available file="${env.APPL_TOP}" type="dir"/>
+        </condition>
+        <condition property="present.FND_TOP">
+            <available file="${env.FND_TOP}" type="dir"/>
+        </condition>
+        <condition property="present.JAVA_TOP">
+            <available file="${env.JAVA_TOP}" type="dir"/>
+        </condition>
+        <condition property="present.APPLRGF">
+            <available file="${env.APPLRGF}" type="dir"/>
+        </condition>
+		<condition property="present.windows">
+		    <os family="windows"/>
+		</condition>
+        <condition property="present.CONTEXT_FILE">
+            <available file="${env.CONTEXT_FILE}"/>
+        </condition>
+    </target>
+
+	<target name="checkDppSoaInstallxml">
+        <condition property="present.DppSoaInstallxml">
+            <available file="${xmlsrc}/dpp/soa/util/DppSoaInstall.xml"/>
+        </condition>
+	</target>
+
+	<target name="checkFnddsExists">
+        <condition property="present.fndds">
+            <available file="${env.FND_TOP}/java/jar/fndds.jar"/>
+        </condition>
+		  <fail unless="present.fndds"> ${env.FND_TOP}/java/jar/fndds.jar doesn't exist </fail>
+	</target>
+
+</project>
+

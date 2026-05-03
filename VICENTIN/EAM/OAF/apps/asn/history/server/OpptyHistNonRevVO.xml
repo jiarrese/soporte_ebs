@@ -1,0 +1,268 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: OpptyHistNonRevVO.xml 120.7 2006/02/22 22:11:00 annnatar noship $-->
+
+<ViewObject
+   Name="OpptyHistNonRevVO"
+   OrderBy="last_update_date desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.history.server.OpptyHistNonRevVORowImpl"
+   ComponentClass="oracle.apps.asn.history.server.OpptyHistNonRevVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+rset.last_update_date,
+rset.last_updated_by,
+res.resource_id updated_by_resource_id,
+nvl(source_name,'N/A') updated_by_name,
+(select substrb(category_desc,1,2000)
+   from ENI_DENORM_HRCHY_PARENTS  e, 
+        as_lead_lines_log l
+  where e.CATEGORY_ID=l.PRODUCT_CATEGORY_ID
+    and e.OBJECT_ID =l.PRODUCT_CAT_SET_ID
+    and e.OBJECT_TYPE = 'CATEGORY_SET' 
+    and e.LANGUAGE = USERENV('LANG') 
+    and l.log_id IN (select max(log_id) from as_lead_lines_log
+                      where  lead_id=rset.lead_id
+                        and lead_line_id=rset.lead_line_id
+                        and log_mode <> 'D')
+) product,
+field,
+meaning,
+old_value,
+new_value,
+currency_code
+from
+(select 
+       a.lead_id,
+       a.lead_line_id,
+       a.last_updated_by,
+       a.last_update_date,
+       lkp.meaning,
+       lkp.lookup_code Field,
+       decode(a.log_mode,'I',null,
+       CASE WHEN lkp.lookup_code = 'BEST' THEN
+                 to_char(b.OPP_BEST_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'FORECAST' THEN
+                 to_char(b.OPP_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'WORST' THEN
+                 to_char(b.OPP_WORST_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'REVENUE_TYPE' THEN
+                 to_char(b.credit_Type_id)
+            WHEN lkp.lookup_code = 'FORECAST_OWNER' THEN
+                 to_char(b.SALESFORCE_ID)
+            WHEN lkp.lookup_code = 'FORECAST_GROUP' THEN
+                 to_char(b.SALESGROUP_ID)
+       END ) old_value,
+       CASE WHEN lkp.lookup_code = 'BEST' THEN 
+		 TO_CHAR(a.OPP_BEST_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'FORECAST' THEN 
+		 TO_CHAR(a.OPP_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'WORST' THEN 
+		 TO_CHAR(a.OPP_WORST_FORECAST_AMOUNT)
+            WHEN lkp.lookup_code = 'REVENUE_TYPE' THEN
+                 to_char(a.credit_type_id)
+            WHEN lkp.lookup_code = 'FORECAST_OWNER' THEN
+                 to_char(a.SALESFORCE_ID)
+            WHEN lkp.lookup_code = 'FORECAST_GROUP' THEN
+                 to_char(a.SALESGROUP_ID)
+       END new_value,
+       l.currency_code
+from   as_sales_credits_log a,
+       as_sales_credits_log b,
+       as_leads_all l ,
+       fnd_lookup_values lkp
+where  a.lead_id = :1
+and    a.lead_id=b.lead_id
+and    a.lead_line_id=b.lead_line_id
+and    a.sales_credit_id=b.sales_credit_id
+and    a.credit_type_id<>1
+and    b.log_id=(Select max(log_id) from as_sales_credits_log 
+                  where lead_id=a.lead_id 
+                    and lead_line_id=a.lead_line_id
+                    and sales_credit_id=a.sales_credit_id 
+                    and ( ( log_id < a.log_id)  or (log_mode='I' 
+                    and log_id=a.log_id) ))
+and    l.lead_id(+) = a.lead_id
+and    CASE WHEN lkp.lookup_code = 'BEST' THEN
+                 decode(a.OPP_BEST_FORECAST_AMOUNT,
+                        decode(a.log_mode,'I',null,
+                               b.OPP_BEST_FORECAST_AMOUNT),null,'BEST')
+            WHEN lkp.lookup_code = 'FORECAST' THEN
+                 decode(a.OPP_FORECAST_AMOUNT,
+                        decode(a.log_mode,'I',null,
+                               b.OPP_FORECAST_AMOUNT),null,'FORECAST') 
+            WHEN lkp.lookup_code = 'WORST' THEN
+                 decode(a.OPP_WORST_FORECAST_AMOUNT,
+                        decode(a.log_mode,'I',null,
+                               b.OPP_WORST_FORECAST_AMOUNT),null,'WORST')
+            WHEN lkp.lookup_code = 'REVENUE_TYPE' THEN
+                 decode(a.credit_type_id,
+                        decode(a.log_mode,'I',null,b.credit_type_id),
+                               null,'REVENUE_TYPE')
+            WHEN lkp.lookup_code = 'FORECAST_OWNER' THEN
+                 decode(a.SALESFORCE_ID,decode(a.log_mode,'I',null,
+                        b.SALESFORCE_ID), null,'FORECAST_OWNER')
+            WHEN lkp.lookup_code = 'FORECAST_GROUP' THEN
+                 decode(a.SALESGROUP_ID,decode(a.log_mode,'I',null,
+                        b.SALESGROUP_ID),null,'FORECAST_GROUP')
+       END =lkp.lookup_code
+and lkp.lookup_type='ASN_OPPTY_HIST_NREV'
+and lkp.language = USERENV('LANG')) rset,
+jtf_rs_resource_extns res 
+where field is not null
+      and res.user_id = rset.last_updated_by
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="updateDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LAST_UPDATED_BY"
+      Expression="LAST_UPDATED_BY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdatedByResourceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="UPDATED_BY_RESOURCE_ID"
+      Expression="UPDATED_BY_RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="updatedBy"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATED_BY_NAME"
+      Expression="UPDATED_BY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="product"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT"
+      Expression="PRODUCT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Field"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIELD"
+      Expression="FIELD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="fieldName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="oldValue"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_VALUE"
+      Expression="OLD_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="newValue"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_VALUE"
+      Expression="NEW_VALUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="updateDateDisp"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="updateDateDisp"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

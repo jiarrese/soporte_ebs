@@ -1,0 +1,829 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- "$Header: BatchDetailVO.xml 120.5 2007/09/18 13:40:02 rthumma ship $" -->
+
+<ViewObject
+   Name="BatchDetailVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pn.salesopenint.server.BatchDetailVORowImpl"
+   ComponentClass="oracle.apps.pn.salesopenint.server.BatchDetailVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select BatchDetailEO.rowid as ROW_ID,
+       BatchDetailEO.batch_id as BATCH_ID,
+       BatchDetailEO.var_rent_id as VAR_RENT_ID,
+       pnvr.rent_num  as VAR_RENT_NUM,
+       BatchDetailEO.line_item_id as LINE_ITEM_ID,
+       pnvl.sales_type_code as sales_type_code,
+       st.meaning as SALES_CHANNEL,
+       pnvl.item_category_code  as ITEM_CATEGORY_CODE,
+       it.meaning  as PRODUCT_CATEGORY,
+       BatchDetailEO.rep_str_date as REP_START_DATE,
+       BatchDetailEO.rep_end_date as REP_END_DATE,
+       BatchDetailEO.amount as AMOUNT,
+       pnvr.location_id as LOCATION_ID,
+       pnl.location_code as LOCATION_CODE,
+       BatchDetailEO.status as STATUS,
+       l.name as LEASE_NAME,
+       l.lease_num as LEASE_NUMBER,
+       l.ABSTRACTED_BY_USER AS USER_ID,
+       us.user_name as LEASE_ABSTRACTED_BY,
+       l.LEASE_CLASS_CODE  as LEASE_CLASS_CODE,
+       lc.meaning  LEASE_CLASS,
+       BatchDetailEO.group_date as GROUP_DATE,
+       pndt.REPTG_FREQ_CODE  as REPTG_FREQ_CODE,
+       rp.meaning   as REPORTING_FREQUENCY,
+       PNDT.INVG_FREQ_CODE AS INVG_FREQ_CODE,
+       INV.MEANING AS INVOICING_FREQUENCY,
+       pnvr.ABSTRACTED_BY_USER AS CERT_USER_ID,
+       CB.user_name as CERTIFIED_BY,
+       'N' as DETAIL_FLAG,
+    decode(BatchDetailEO.status,
+           'I','Imported',
+           'P','NotImported',
+           'E','InError') as LINE_STATUS,
+  BatchDetailEO.Error_log as ERROR_LOG,
+  pnvl.period_id as PERIOD_ID,
+'DupDisabled' as DUPLICATE,
+'SalesChnlDisabled' AS SALESCHNL_SWITCHER,
+'ProdCatgDisabled' AS PRODCATG_SWITCHER,
+decode(BatchDetailEO.status, 'I', 'RepStartDisabled', 
+		  	          'RepStartEnabled') AS REPSTARTDATE_SWITCHER,
+decode(BatchDetailEO.status, 'I', 'RepEndDisabled', 
+		  	          'RepEndEnabled') AS REPENDDATE_SWITCHER,
+decode(BatchDetailEO.status, 'I', 'AmountDisabled', 
+		  	          'AmountEnabled') AS AMOUNT_SWITCHER,
+decode(BatchDetailEO.status, 'I',
+        'Y','N') as LINE_SELECT_STATUS,
+       BatchDetailEO.DEDUCTION_TYPE_CODE,
+       DED.MEANING as DEDUCTION_TYPE,
+       STAT.MEANING as STATUS_MEANING,
+BatchDetailEO.REPORT_TYPE_CODE REPORT_TYPE_CODE,
+BatchDetailEO.VOL_HIST_STATUS_CODE VOL_HIST_STATUS_CODE,
+BatchDetailEO.REPORTING_DATE,
+VRP.MEANING VRG_REPTG_FREQ_CODE,
+decode (NVL(BatchDetailEO.VOL_DEDUCT_ID, -1),
+        -1, null,
+	'Y') update_flag,
+BatchDetailEO.VOL_DEDUCT_ID VOL_DEDUCT_ID
+ from  pn_vol_hist_lines_itf BatchDetailEO , pn_var_rents_All pnvr,
+       pn_var_lines_All pnvl , 
+(select distinct location_id , location_code from pn_locations_all )pnl,
+       fnd_lookups st, fnd_lookups it,
+       PN_LEASES_all L , FND_LOOKUPS LC,
+       pn_var_rent_dates_all PNDT,
+       FND_USER US,
+       FND_USER CB,
+       FND_LOOKUPS RP,
+       FND_LOOKUPS VRP,
+       FND_LOOKUPS INV,
+       FND_LOOKUPS DED,
+       FND_LOOKUPS STAT
+where BatchDetailEO.batch_id = :1
+       AND pndt.REPTG_FREQ_CODE = RP.LOOKUP_CODE(+)
+       AND RP.LOOKUP_TYPE(+) = 'PN_PAYMENT_FREQUENCY_TYPE'
+       AND pndt.VRG_REPTG_FREQ_CODE = VRP.LOOKUP_CODE(+)
+       AND VRP.LOOKUP_TYPE(+) = 'PN_PAYMENT_FREQUENCY_TYPE'
+       AND PNDT.INVG_FREQ_CODE = INV.LOOKUP_CODE(+)
+       AND INV.LOOKUP_TYPE(+) = 'PN_PAYMENT_FREQUENCY_TYPE'
+       AND US.USER_ID = l.ABSTRACTED_BY_USER
+       AND CB.USER_ID = PNVR.ABSTRACTED_BY_USER
+       AND PNDT.VAR_RENT_ID = PNVR.VAR_RENT_ID
+       AND PNVR.LEASE_ID = L.LEASE_ID
+       AND L.LEASE_CLASS_CODE = LC.LOOKUP_CODE
+       AND LC.LOOKUP_TYPE= 'PN_LEASE_CLASS'
+      and pnvr.location_id = pnl.location_id(+)
+      and BatchDetailEO.var_rent_id = pnvr.var_rent_id
+      and BatchDetailEO.line_item_id = pnvl.line_item_id
+      and pnvl.sales_type_code = st.lookup_code(+)
+      and st.lookup_type(+) ='PN_SALES_CHANNEL'
+      and pnvl.item_category_code =it.lookup_code(+)
+      and it.lookup_type(+) ='PN_ITEM_CATEGORY'
+      AND ded.LOOKUP_TYPE (+) = 'PN_DEDUCTION_TYPE'
+      AND ded.LOOKUP_CODE (+) = BatchDetailEO.DEDUCTION_TYPE_CODE
+      AND TRUNC(SYSDATE) BETWEEN TRUNC(NVL(ded.start_date_active(+),SYSDATE))
+                         AND TRUNC(NVL(ded.end_date_active(+),SYSDATE))
+      AND ded.ENABLED_FLAG(+) = 'Y'
+      AND stat.LOOKUP_TYPE (+) = 'PN_BATCH_TRANS_STATUS'
+      AND stat.LOOKUP_CODE (+) = BatchDetailEO.STATUS
+      AND TRUNC(SYSDATE) BETWEEN TRUNC(NVL(stat.start_date_active(+),SYSDATE))
+                         AND TRUNC(NVL(stat.end_date_active(+),SYSDATE))
+      AND stat.ENABLED_FLAG(+) = 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="BatchDetailEO"
+      Entity="oracle.apps.pn.schema.server.VolHistLineItfEO" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="st"
+      Entity="oracle.apps.pn.schema.server.FndLookupEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.BatchDetailEO"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="lt"
+      Entity="oracle.apps.pn.schema.server.FndLookupEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.st"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="lc"
+      Entity="oracle.apps.pn.schema.server.FndLookupEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.lt"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="rp"
+      Entity="oracle.apps.pn.schema.server.FndLookupEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.lc"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="inv"
+      Entity="oracle.apps.pn.schema.server.FndLookupEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.rp"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupType" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.LookupCode" />
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Meaning" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="us"
+      Entity="oracle.apps.pn.schema.server.FndUserEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.inv"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndLookupEO.Description" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.Description" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="cb"
+      Entity="oracle.apps.pn.schema.server.FndUserEO"
+      SourceUsage="oracle.apps.pn.salesopenint.server.BatchDetailVO.us"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.UserId" />
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.UserName" />
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.LastUpdateDate" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.UserId" />
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.UserName" />
+            <Item Value="oracle.apps.pn.schema.server.FndUserEO.LastUpdateDate" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="RowID"
+      IsUpdateable="while_insert"
+      EntityAttrName="RowID"
+      EntityUsage="BatchDetailEO"
+      AliasName="ROW_ID"
+      ColumnType="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      EntityAttrName="BatchId"
+      EntityUsage="BatchDetailEO"
+      AliasName="BATCH_ID"
+      ColumnType="NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VarRentId"
+      EntityAttrName="VarRentId"
+      EntityUsage="BatchDetailEO"
+      AliasName="VAR_RENT_ID"
+      ColumnType="NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VarRentNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="VAR_RENT_NUM"
+      ColumnType="VARCHAR2"
+      Expression="VAR_RENT_NUM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineItemId"
+      EntityAttrName="LineItemId"
+      EntityUsage="BatchDetailEO"
+      AliasName="LineItemId"
+      ColumnType="NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalesTypeCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SALES_TYPE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="SALES_TYPE_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalesChannel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SALES_CHANNEL"
+      ColumnType="VARCHAR2"
+      Expression="SALES_CHANNEL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCategoryCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ITEM_CATEGORY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_CATEGORY_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCategory"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PRODUCT_CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="PRODUCT_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepStrDate"
+      EntityAttrName="RepStrDate"
+      EntityUsage="BatchDetailEO"
+      AliasName="REP_START_DATE"
+      ColumnType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepEndDate"
+      EntityAttrName="RepEndDate"
+      EntityUsage="BatchDetailEO"
+      AliasName="REP_END_DATE"
+      ColumnType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      EntityAttrName="Amount"
+      EntityUsage="BatchDetailEO"
+      AliasName="AMOUNT"
+      ColumnType="NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOCATION_ID"
+      ColumnType="NUMBER"
+      Expression="LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      AliasName="LOCATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      EntityAttrName="Status"
+      EntityUsage="BatchDetailEO"
+      AliasName="Status"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeaseName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="LEASE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="LEASE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeaseNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="LEASE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="LEASE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USER_ID"
+      ColumnType="NUMBER"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeaseAbstractedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="LEASE_ABSTRACTED_BY"
+      ColumnType="VARCHAR2"
+      Expression="LEASE_ABSTRACTED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeaseClassCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="LEASE_CLASS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="LEASE_CLASS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeaseClass"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="LEASE_CLASS"
+      ColumnType="VARCHAR2"
+      Expression="LEASE_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="GROUP_DATE"
+      ColumnType="DATE"
+      Expression="GROUP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReptgFreqCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="REPTG_FREQ_CODE"
+      ColumnType="VARCHAR2"
+      Expression="REPTG_FREQ_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportingFrequency"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="REPORTING_FREQUENCY"
+      ColumnType="VARCHAR2"
+      Expression="REPORTING_FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvgFreqCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="INVG_FREQ_CODE"
+      ColumnType="VARCHAR2"
+      Expression="INVG_FREQ_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoicingFrequency"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="INVOICING_FREQUENCY"
+      ColumnType="VARCHAR2"
+      Expression="INVOICING_FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertUserId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CERT_USER_ID"
+      ColumnType="NUMBER"
+      Expression="CERT_USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertifiedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="CERTIFIED_BY"
+      ColumnType="VARCHAR2"
+      Expression="CERTIFIED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="DETAIL_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="DETAIL_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="LINE_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="LINE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ErrorLog"
+      EntityAttrName="ErrorLog"
+      EntityUsage="BatchDetailEO"
+      AliasName="ERROR_LOG"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERIOD_ID"
+      ColumnType="NUMBER"
+      Expression="PERIOD_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Duplicate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="DUPLICATE"
+      ColumnType="VARCHAR2"
+      Expression="DUPLICATE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SalesChnlSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="SALESCHNL_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="SALESCHNL_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="SELECTFLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProdCatgSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="PRODCATG_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="PRODCATG_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepStartDateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="REPSTARTDATE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="REPSTARTDATE_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepEndDateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="REPENDDATE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="REPENDDATE_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="AMOUNT_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineSelectStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="LineSelectStatus"
+      ColumnType="VARCHAR2"
+      Expression="LineSelectStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeductionTypeCode"
+      EntityAttrName="DeductionTypeCode"
+      EntityUsage="BatchDetailEO"
+      AliasName="DEDUCTION_TYPE_CODE"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeductionType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="DeductionType"
+      ColumnType="VARCHAR2"
+      Expression="DeductionType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="StatusMeaning"
+      ColumnType="VARCHAR2"
+      Expression="StatusMeaning"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportTypeCode"
+      EntityAttrName="ReportTypeCode"
+      EntityUsage="BatchDetailEO"
+      AliasName="ReportTypeCode"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VolHistStatusCode"
+      EntityAttrName="VolHistStatusCode"
+      EntityUsage="BatchDetailEO"
+      AliasName="VolHistStatusCode"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportingDate"
+      EntityAttrName="ReportingDate"
+      EntityUsage="BatchDetailEO"
+      AliasName="ReportingDate"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VrgReptgFreqCode"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="VRG_REPTG_FREQ_CODE"
+      ColumnType="VARCHAR2"
+      Expression="VRG_REPTG_FREQ_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReadOnlySwitcher"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      AliasName="READ_ONLY_SWITCHER"
+      ColumnType="BOOLEAN"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="UPDATE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="UPDATE_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VolDeductId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VOL_DEDUCT_ID"
+      ColumnType="Number"
+      Expression="VOL_DEDUCT_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertifiedBy1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

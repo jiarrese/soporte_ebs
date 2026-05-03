@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CurrentPlanningPeriodLOVVO.xml 120.3 2005/07/19 13:12:29 rnamburi noship $ -->
+
+<ViewObject
+   Name="CurrentPlanningPeriodLOVVO"
+   OrderBy="start_date"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pa.finplan.server.CurrentPlanningPeriodLOVVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+period_name header_period_name,
+start_date,
+end_date
+FROM
+gl_periods glp,
+(select
+ a.period_set_name gl_period_set_name,
+ a.time_phase_code gl_time_phase_code,
+ a.accounted_period_type gl_accounted_period_type,
+ a.pa_period_type gl_pa_period_type,
+ (SELECT gp.start_date 
+        FROM gl_periods gp
+       WHERE (select MIN(pra.PLANNING_START_DATE) from pa_resource_assignments pra
+              where pra.budget_version_id=:1) BETWEEN gp.start_date AND gp.end_date
+       AND gp.period_set_name        = a.period_set_name 
+       AND gp.period_type            = decode(a.time_phase_code,'G',a.accounted_period_type,'P',a.pa_period_type)
+       AND gp.adjustment_period_flag = 'N') gl_start_date,
+(SELECT gp.end_date       
+      FROM gl_periods gp
+     WHERE (select MAX(pra.PLANNING_END_DATE) from pa_resource_assignments pra
+        where pra.budget_version_id=:2) BETWEEN gp.start_date AND gp.end_date
+       AND gp.period_set_name        = a.period_set_name 
+       AND gp.period_type            = decode(a.time_phase_code,'G',a.accounted_period_type,'P',a.pa_period_type)
+       AND gp.adjustment_period_flag = 'N') gl_end_date
+from
+(SELECT gsb.period_set_name
+      ,gsb.accounted_period_type
+	  ,pia.pa_period_type
+	  ,decode(pbv.version_type,
+	        'COST',ppfo.cost_time_phased_code,
+                'REVENUE',ppfo.revenue_time_phased_code,
+				 ppfo.all_time_phased_code) time_phase_code
+	 FROM gl_sets_of_books       gsb
+	     ,pa_implementations_all pia
+         ,pa_projects_all        ppa
+	     ,pa_budget_versions     pbv
+	     ,pa_proj_fp_options     ppfo
+	WHERE ppa.project_id        = pbv.project_id
+	  AND pbv.budget_version_id = ppfo.fin_plan_version_id
+	  AND ppa.org_id = pia.org_id
+	  AND gsb.set_of_books_id   = pia.set_of_books_id  
+	  AND pbv.budget_version_id = :3) a) 
+    WHERE glp.start_date >= nvl(gl_start_date,glp.start_date)
+      AND glp.end_date         <=  nvl(gl_end_date,glp.end_date)    
+      AND glp.period_set_name   = gl_period_set_name 
+      AND glp.period_type       = decode(gl_time_phase_code,'G',gl_accounted_period_type,'P',gl_pa_period_type)
+      AND glp.adjustment_period_flag = 'N'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.25" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="HeaderPeriodName"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="HEADER_PERIOD_NAME"
+      ColumnType="VARCHAR2"
+      Expression="HEADER_PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

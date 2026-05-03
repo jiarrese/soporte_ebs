@@ -1,0 +1,347 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IncidentContactPointEOVO.xml 120.7.12010000.3 2009/10/08 10:22:39 sanjrao ship $ -->
+
+<ViewObject
+   Name="IncidentContactPointEOVO"
+   OrderBy="primary_flag DESC ,lookup_meaning ,contact_name,contact_point_type"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cs.csz.contact.server.IncidentContactPointEOVORowImpl"
+   ComponentClass="oracle.apps.cs.csz.contact.server.IncidentContactPointEOVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select
+  srcp.sr_contact_point_id sr_contact_point_id,
+  srcp.party_id contact_party_id,
+  srcp.incident_id incident_id,
+  srcp.contact_point_type contact_point_type,
+  srcp.contact_point_id contact_point_id,
+  srcp.primary_flag primary_flag,
+  srcp.contact_type contact_type,
+  (select lkp.meaning
+   from cs_lookups lkp
+   where srcp.contact_type = lkp.lookup_code
+   and lkp.lookup_type = 'CS_SR_CONTACT_TYPE'
+  ) lookup_meaning,
+  decode(srcp.contact_type, 'PARTY_RELATIONSHIP',
+  (select r.relationship_id
+   from hz_relationships r
+   where srcp.party_id = r.party_id
+   and r.subject_type = 'PERSON'
+   and r.subject_table_name = 'HZ_PARTIES'
+   and r.directional_flag = 'F'),  null
+  ) relationship_id,
+  decode(srcp.contact_type, 'PARTY_RELATIONSHIP',
+  (select r.subject_id
+   from hz_relationships r
+   where srcp.party_id = r.party_id
+   and r.subject_type = 'PERSON'
+   and r.subject_table_name = 'HZ_PARTIES'
+   and r.directional_flag = 'F'),  null
+  ) subject_party_id,
+  decode(srcp.contact_type, 'PARTY_RELATIONSHIP',
+  (select p.person_first_name||' '||p.person_last_name
+   from hz_parties p, hz_relationships r
+   where srcp.party_id = r.party_id
+   and r.subject_id = p.party_id
+   and r.subject_type = 'PERSON'
+   and r.subject_table_name = 'HZ_PARTIES'
+   and r.directional_flag = 'F'),
+   'PERSON',(select p.person_first_name||' '||p.person_last_name
+   from hz_parties p
+   where srcp.party_id = p.party_id  ),
+   'EMPLOYEE', (select first_name||' '||last_name 
+   from PER_ALL_PEOPLE_F P
+   where srcp.party_id = p.person_id
+   and P.EFFECTIVE_START_DATE = (select max(q.EFFECTIVE_START_DATE)
+                                 from PER_ALL_PEOPLE_F q
+                                 where q.person_id = p.person_id))
+  )contact_name,
+  decode (srcp.contact_type, 'EMPLOYEE', decode(srcp.contact_point_type, 
+   'PHONE',(select pho.phone_number from per_phones pho
+            where srcp.contact_point_id = pho.phone_id),
+   'EMAIL',(select p.email_address from PER_ALL_PEOPLE_F p
+            where srcp.party_id = p.person_id
+            and P.EFFECTIVE_START_DATE = (select max(q.EFFECTIVE_START_DATE)
+                                          from PER_ALL_PEOPLE_F q
+                                          where q.person_id = p.person_id))),
+   decode(srcp.contact_point_type, 'PHONE', (select decode(hzcp.phone_area_code,'','', '('|| hzcp.phone_area_code || ')' ) || hzcp.phone_number
+                                             from hz_contact_points hzcp
+                                             where  srcp.contact_point_id  = hzcp.contact_point_id ) ,
+                                   'EMAIL',(select hzcp.email_address from hz_contact_points hzcp
+                                            where  srcp.contact_point_id  = hzcp.contact_point_id ))
+  ) contact_by,
+  decode (srcp.contact_type, 'EMPLOYEE', decode(srcp.contact_point_type, 
+   'PHONE',(select hrl.meaning from hr_lookups hrl, per_phones pho
+            where srcp.contact_point_id = pho.phone_id
+            and pho.phone_type = hrl.lookup_code
+            and hrl.lookup_type  = 'PHONE_TYPE' ),
+   'EMAIL',(select ar.meaning from ar_lookups ar
+            where ar.lookup_code = 'EMAIL'
+            and ar.lookup_type = 'COMMUNICATION_TYPE' )),
+   decode(srcp.contact_point_type, 'PHONE',(select ar1.meaning from ar_lookups ar1, hz_contact_points hzcp
+                                            where srcp.contact_point_id  = hzcp.contact_point_id
+                                            and hzcp.phone_line_type = ar1.lookup_code
+                                            and ar1.lookup_type = 'PHONE_LINE_TYPE') ,
+                                   'EMAIL',(select ar.meaning from ar_lookups ar, hz_contact_points hzcp
+                                            where srcp.contact_point_id  = hzcp.contact_point_id
+                                            and hzcp.contact_point_type = ar.lookup_code
+                                            and ar.lookup_type = 'COMMUNICATION_TYPE'))
+ ) contact_method,
+ 1 AS MODIFIABLE_TYPE,
+ 1 AS MODIFIABLE_NAME,
+ decode(srcp.primary_flag, 'Y', 'PrimaryEnabled', 'PrimaryDisabled') Primary_Switcher,
+ decode(srcp.contact_type, 'EMPLOYEE', 'UpdateDisabled', 'UpdateEnabled') Update_Switcher,
+ decode(srcp.contact_type, 'PERSON', 'PARTY_RELATIONSHIP', srcp.contact_type) display_contact_type,
+ decode(srcp.primary_flag, 'Y', srcp.primary_flag, 'N') display_primary_flag,
+ srcp.end_date_active end_date_active,
+ decode(srcp.end_date_active,null,'N','Y') inactive_flag
+from
+cs_hz_sr_contact_points srcp
+Where srcp.contact_type in('PARTY_RELATIONSHIP', 'PERSON', 'EMPLOYEE')
+and PARTY_ROLE_CODE = 'CONTACT'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="IncidentContactPointEO"
+      Entity="oracle.apps.cs.csz.incident.server.IncidentContactPointEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="SrContactPointId"
+      IsNotNull="true"
+      EntityAttrName="SrContactPointId"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="SR_CONTACT_POINT_ID"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyId"
+      EntityAttrName="PartyId"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="PartyId"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncidentId"
+      IsNotNull="true"
+      EntityAttrName="IncidentId"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="INCIDENT_ID"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactPointType"
+      EntityAttrName="ContactPointType"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="ContactPointType"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactPointId"
+      EntityAttrName="ContactPointId"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="ContactPointId"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryFlag"
+      EntityAttrName="PrimaryFlag"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="PrimaryFlag"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactType"
+      EntityAttrName="ContactType"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="ContactType"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LookupMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP_MEANING"
+      Passivate="true"
+      Expression="LOOKUP_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RelationshipId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RELATIONSHIP_ID"
+      Passivate="true"
+      Expression="RELATIONSHIP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubjectPartyId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUBJECT_PARTY_ID"
+      Passivate="true"
+      Expression="SUBJECT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="391"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTACT_NAME"
+      Passivate="true"
+      Expression="CONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="391" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTACTBY"
+      Passivate="true"
+      Expression="ContactBy"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactMethod"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTACTMETHOD"
+      Passivate="true"
+      Expression="ContactMethod"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ModifiableType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="MODIFIABLETYPE"
+      Passivate="true"
+      Expression="ModifiableType"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ModifiableName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="MODIFIABLENAME"
+      Passivate="true"
+      Expression="ModifiableName"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimarySwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARYSWITCHER"
+      Passivate="true"
+      Expression="PrimarySwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATESWITCHER"
+      Passivate="true"
+      Expression="UpdateSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayContactType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPLAYCONTACTTYPE"
+      Passivate="true"
+      Expression="DisplayContactType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayPrimaryFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPLAYPRIMARYFLAG"
+      Passivate="true"
+      Expression="DisplayPrimaryFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateActive"
+      EntityAttrName="EndDateActive"
+      EntityUsage="IncidentContactPointEO"
+      AliasName="EndDateActive"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InactiveFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INACTIVEFLAG"
+      Passivate="true"
+      Expression="InactiveFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

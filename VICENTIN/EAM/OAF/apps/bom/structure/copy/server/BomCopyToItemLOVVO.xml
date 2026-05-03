@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BomCopyToItemLOVVO.xml 120.6.12010000.2 2010/04/14 07:20:56 jatian ship $ -->
+
+<ViewObject
+   Name="BomCopyToItemLOVVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bom.structure.copy.server.BomCopyToItemLOVVORowImpl"
+   ComponentClass="oracle.apps.bom.structure.copy.server.BomCopyToItemLOVVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+       msv.inventory_item_id Inventory_Item_Id,
+       msv.concatenated_segments Item_Name,
+       msv.organization_id Org_Id,
+       msv.bom_item_type Bom_Item_Type,
+       mp.organization_code Org_Code,
+       CASE 
+         WHEN (msv.effectivity_control = 2 AND msv.eam_item_type = 1 AND BOM_EAMUTIL.Enabled = 'Y') THEN
+         3
+         WHEN (msv.effectivity_control = 2 AND PJM_UNIT_EFF.Enabled = 'Y') THEN
+          2
+       ELSE
+         msv.effectivity_control
+       END AS Effectivity_Control,
+       msv.Replenish_To_Order_Flag Replenish_To_Order_Flag,
+       msv.Pick_Components_Flag Pick_Components_Flag,
+       msv.Eng_Item_Flag Eng_Item_Flag,
+       (SELECT MSITL.DESCRIPTION FROM MTL_SYSTEM_ITEMS_TL MSITL 
+        WHERE MSITL.INVENTORY_ITEM_ID = msv.INVENTORY_ITEM_ID
+        AND MSITL.ORGANIZATION_ID = msv.ORGANIZATION_ID
+        AND MSITL.LANGUAGE = USERENV('LANG')) ITEM_DESCRIPTION,
+       mcgkfv.concatenated_segments Item_Catalog_Group_Name,
+       mcgkfv.item_catalog_group_id Item_Catalog_Group_Id,
+       bom_copy_bill.get_current_item_rev(msv.inventory_item_id,
+            msv.organization_id, sysdate) Current_Item_Revision,
+       mirb.revision_id Current_Item_Revision_Id,
+       mirb.revision_label Current_Item_Revision_Label
+FROM 
+       MTL_SYSTEM_ITEMS_B_KFV msv,
+       MTL_PARAMETERS mp,
+       mtl_item_catalog_groups_b_kfv mcgkfv,
+       mtl_item_revisions_b mirb
+WHERE      
+         'T' = BOM_SECURITY_PUB.CHECK_ITEM_PRIVILEGE( 
+                'EGO_EDIT_ITEM',
+                to_char(msv.inventory_item_id), to_char(msv.organization_id))
+       AND mcgkfv.item_catalog_group_id(+) = msv.item_catalog_group_id
+       AND mirb.revision = bom_copy_bill.get_current_item_rev(msv.inventory_item_id, msv.organization_id, sysdate)
+       AND mirb.inventory_item_id = msv.inventory_item_id
+       AND mirb.organization_id = msv.organization_id
+       AND mp.organization_id = msv.organization_id
+       
+       AND (:1 = 1 or
+            (:2 != 1
+               and
+                 (
+                  (decode(PJM_UNIT_EFF.enabled,'Y','Y','N') = 'N' and
+                             nvl(msv.eam_item_type,0) != 1)
+                         or
+                  (decode(PJM_UNIT_EFF.enabled,'Y','Y','N') = 'Y')
+                  )
+             )
+          )
+       AND ( (msv.pick_components_flag = :3
+                                    and msv.replenish_to_order_flag = :4
+             )
+            or msv.bom_item_type = 4
+           )
+       AND msv.effectivity_control = :5
+       AND msv.organization_id = :6
+       AND msv.BOM_ITEM_TYPE = :7
+       AND msv.bom_enabled_flag ='Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INVENTORY_ITEM_ID"
+      ColumnType="NUMBER"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemName"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      AliasName="ITEM_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGID"
+      ColumnType="NUMBER"
+      Expression="OrgId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BomItemType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BOM_ITEM_TYPE"
+      ColumnType="NUMBER"
+      Expression="BOM_ITEM_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="ORG_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ORG_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EFFECTIVITY_CONTROL"
+      ColumnType="NUMBER"
+      Expression="EFFECTIVITY_CONTROL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReplenishToOrderFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="REPLENISH_TO_ORDER_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="REPLENISH_TO_ORDER_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PickComponentsFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PICK_COMPONENTS_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PICK_COMPONENTS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EngItemFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ENG_ITEM_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ENG_ITEM_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="255" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCatalogGroupName"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="ITEM_CATALOG_GROUP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_CATALOG_GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCatalogGroupId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ITEM_CATALOG_GROUP_ID"
+      ColumnType="NUMBER"
+      Expression="ITEM_CATALOG_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentItemRevision"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CURRENT_ITEM_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="CURRENT_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentItemRevisionId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CURRENT_ITEM_REVISION_ID"
+      ColumnType="NUMBER"
+      Expression="CURRENT_ITEM_REVISION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentItemRevisionLabel"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="CURRENT_ITEM_REVISION_LABEL"
+      ColumnType="VARCHAR2"
+      Expression="CURRENT_ITEM_REVISION_LABEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

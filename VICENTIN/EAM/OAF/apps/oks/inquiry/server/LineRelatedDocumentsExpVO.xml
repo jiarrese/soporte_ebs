@@ -1,0 +1,416 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LineRelatedDocumentsExpVO.xml 120.18 2006/09/21 19:08:17 hmnair noship $ -->
+
+<ViewObject
+   Name="LineRelatedDocumentsExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.inquiry.server.LineRelatedDocumentsExpVORowImpl"
+   ComponentClass="oracle.apps.oks.inquiry.server.LineRelatedDocumentsExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT x.line_number line
+       ,null name 
+       ,linestyle.name line_type
+       ,x.document_reference    
+       ,x.line1 line1   
+       ,x.status
+       ,x.start_date
+       ,x.end_date
+       ,x.total_amount + nvl(oksln.tax_amount,0) total_amount
+       ,x.currency
+       ,x.line1id
+       ,x.headerid
+       ,x.lineid
+       ,x.orginated_from
+       ,x.lse_id
+       ,x.source
+       ,x.docrefernce
+       ,x.org_id
+       ,x.opn_code
+       ,x.cle_id
+       ,x.linereference
+       ,x.s toLine
+       ,lpad(top_line_num,20,'0') || '.' || lpad(sub_line_num,20,'0') sortLine
+       ,lpad(x.line_number,20,'0') sortSL 
+  FROM okc_line_styles_tl linestyle,
+       (SELECT line.line_number
+               ,okchdr.contract_number || ' ' || okchdr.contract_number_modifier document_reference
+               ,nvl2 (ln2.cle_id, ln3.line_number || '.' || ln2.line_number
+               ,ln2.line_number) line1
+               ,ln3.line_number top_line_num
+               ,ln2.line_number sub_line_num
+               ,ln2.line_number s 
+               ,status.meaning status, ln2.start_date,ln2.end_date
+               ,nvl(ln2.price_negotiated, 0) total_amount
+               ,ln2.currency_code	currency
+               ,line.id line1id, okchdr.id headerid
+               ,ln3.id lineid
+	       ,ln2.id orginated_from
+               ,line.lse_id
+               ,decode(line.id,opln.subject_cle_id,'RENFROM','RENTO') source
+               ,'CON' docrefernce
+	       ,okchdr.authoring_org_id org_id, clsops.opn_code
+               ,line.cle_id
+               ,nvl2(line.cle_id, 'SubLine', 'TopLine') linereference
+         FROM  (SELECT id, cle_id, lse_id,line_number
+                FROM   okc_k_lines_b
+                start with id =  :1
+          	and lse_id in (1,12,14,19,46)
+                connect by prior id = cle_id
+          	and lse_id in (7, 8, 9, 10, 11,13, 14, 18, 25, 35)) line
+	        ,okc_operation_lines opln
+                ,okc_class_operations clsops
+	        ,okc_operation_instances opi
+                ,okc_k_headers_all_b okchdr
+	        ,okc_k_lines_b ln2
+	        ,okc_k_lines_b ln3
+	        ,okc_statuses_tl status
+         WHERE (opln.subject_cle_id = line.id
+           and opln.object_chr_id = okchdr.id
+           and opln.object_cle_id = ln2.id
+           or  opln.object_cle_id = line.id
+           and opln.subject_chr_id = okchdr.id
+           and opln.subject_cle_id = ln2.id)
+         and ln2.cle_id = ln3.id (+)
+         and status.code = ln2.sts_code
+         and status.language = userenv ('LANG')
+         and opln.oie_id = opi.id
+         and opi.cop_id = clsops.id
+         and clsops.cls_code = 'SERVICE'
+         and clsops.opn_code in ('RENEWAL', 'REN_CON', 'TRANSFER', 'IBSPLIT',
+         'REPLACE', 'SPLIT', 'IBUPDATE')
+         UNION ALL
+         SELECT l.line_number 
+               ,to_char (oehdr.order_number) document_reference
+               ,to_char (oeline.line_number) line1
+               ,to_char (oeline.line_number) top_line_num
+               ,null sub_line_num
+               ,to_char(oeline.line_number) s
+               ,oelkup.meaning status
+               ,l.start_date
+               ,l.end_date
+               ,((Nvl(oeline.Ordered_Quantity, 0) * oeline.Unit_Selling_Price) *
+                Decode(oeline.Line_Category_Code, 'RETURN', -1, 1) +
+                Oe_Oe_Totals_Summary.Line_Charges(oeline.Header_Id, oeline.Line_Id) 
+                ) total_amount
+               ,l.currency_code currency, l.id line1id, oehdr.header_id
+               ,l.id lineid, l.id originated_from, l.lse_id, 'OM' source
+               ,'OM' docrefernce, h.authoring_org_id org_id, null opn_code
+              ,l.cle_id, 'SubLine' 
+        FROM okc_k_lines_b l
+	     ,okc_k_headers_all_b h 
+	     ,okc_k_rel_objs relobjs
+	     ,oe_order_headers_all oehdr
+	     ,oe_order_lines_all oeline
+	     ,fnd_lookup_values oelkup
+        WHERE l.cle_id = :2   
+          and l.lse_id in (9, 18, 25, 14)
+          and l.dnz_chr_id = h.id
+          and relobjs.cle_id = l.id
+          and relobjs.object1_id1 = oeline.line_id
+          and oeline.header_id = oehdr.header_id
+          and oelkup.lookup_type = 'LINE_FLOW_STATUS'
+          and oelkup.lookup_code = oeline.flow_status_code
+          and oelkup.language = userenv ('LANG')
+          and oelkup.view_application_id = 660
+          and oelkup.security_group_id = 0) x
+          ,oks_k_lines_b oksln
+    WHERE linestyle.id = x.lse_id
+    and   linestyle.language = userenv ('LANG')
+    and   oksln.cle_id = x.orginated_from
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Relationship"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocType"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FormattedTotalAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Line"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE"
+      Expression="Line"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="Name"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_TYPE"
+      Expression="LINE_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentReference"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="241"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_REFERENCE"
+      Expression="DOCUMENT_REFERENCE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Line1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="301"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE1"
+      Expression="Line1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_AMOUNT"
+      Expression="TOTAL_AMOUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="Currency"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Line1id"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE1ID"
+      Expression="Line1id"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Headerid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HEADERID"
+      Expression="Headerid"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lineid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINEID"
+      Expression="Lineid"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrginatedFrom"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGINATEDFROM"
+      Expression="OrginatedFrom"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LseId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LSEID"
+      Expression="LseId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Source"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE"
+      Expression="Source"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Docrefernce"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCREFERNCE"
+      Expression="Docrefernce"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGID"
+      Expression="OrgId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpnCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPN_CODE"
+      Expression="OPN_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CleId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CLEID"
+      Expression="CleId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Linereference"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Linereference"
+      Expression="Linereference"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Toline"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Toline"
+      Expression="Toline"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sortline"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Sortline"
+      Expression="Sortline"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sortsl"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Sortsl"
+      Expression="Sortsl"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

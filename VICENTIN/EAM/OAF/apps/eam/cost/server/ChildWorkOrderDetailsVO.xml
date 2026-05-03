@@ -1,0 +1,291 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChildWorkOrderDetailsVO.xml 120.6 2006/04/21 03:10:22 pkathoti noship $ -->
+
+<ViewObject
+   Name="ChildWorkOrderDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.cost.server.ChildWorkOrderDetailsVORowImpl"
+   ComponentClass="oracle.apps.eam.cost.server.ChildWorkOrderDetailsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT distinct
+      NORMAL_COST.parent_object_id AS parent_object_id,
+      NORMAL_COST.object_id as object_id,
+      (Select wip_entity_name 
+      from wip_entities
+      where wip_entity_id = NORMAL_COST.object_id 
+      and organization_id = :0)as wip_entity_name,
+      cii.instance_number as Asset_Number ,
+      msik.concatenated_segments as asset_group,
+      ml.meaning as asset_type,
+       nvl(NORMAL_COST.Actual_Total_Cost,0) as Actual_Total_Cost,
+       nvl(NORMAL_COST.Estimated_Total_Cost,0) as Estimated_Total_Cost,
+       nvl(NORMAL_COST.Variance_Total_Cost,0) as Variance_Total_Cost,
+       nvl(CUMULATIVE_COST.Cumulative_Actual_Cost,0) as Cumulative_Actual_Cost,
+       nvl(CUMULATIVE_COST.Cumulative_Estimated_Cost,0) as Cumulative_Estimated_Cost,
+       nvl(CUMULATIVE_COST.Cumulative_Variance_Cost,0) as Cumulative_Variance_Cost ,
+       ml2.meaning AS estimate_status 
+FROM
+(SELECT cehs.object_id as object_id,
+       cehs.parent_object_id as parent_object_id,
+       nvl(WorkOrder_Cost.Actual_Total_Cost,0) as Actual_Total_Cost,
+       nvl(WorkOrder_Cost.Estimated_Total_Cost,0) as Estimated_Total_Cost,
+       nvl(WorkOrder_Cost.Variance_Total_Cost,0) as Variance_Total_Cost
+FROM CST_EAM_HIERARCHY_SNAPSHOT cehs,
+  (
+    Select cehs.object_id,cehs.parent_object_id,
+      nvl((SUM(wepb.actual_mat_cost) + SUM(wepb.actual_lab_cost) + SUM(wepb.actual_eqp_cost)),0) as Actual_Total_Cost,
+      nvl((SUM(wepb.system_estimated_mat_cost) + SUM(wepb.system_estimated_lab_cost) + SUM(wepb.system_estimated_eqp_cost)),0) as Estimated_Total_Cost,
+      nvl(( (- SUM(wepb.actual_mat_cost) - SUM(wepb.actual_lab_cost) - SUM(wepb.actual_eqp_cost)) + (SUM(wepb.system_estimated_mat_cost) + SUM(wepb.system_estimated_lab_cost) + SUM(wepb.system_estimated_eqp_cost))),0) as Variance_Total_Cost
+    from WIP_EAM_PERIOD_BALANCES wepb,
+      CST_EAM_HIERARCHY_SNAPSHOT cehs
+    WHERE  cehs.group_id = :1 and cehs.level_num <> 0
+      AND cehs.object_id = wepb.wip_entity_id (+)
+      AND wepb.organization_id(+) = :2
+      AND ((wepb.period_name IS NULL) 
+        OR (wepb.period_name,wepb.period_set_name) IN (
+                  SELECT period_name,period_set_name
+               FROM ORG_ACCT_PERIODS_V oap
+               WHERE TO_CHAR(oap.START_DATE,'yyyy-mm-dd') >= NVL(:3,TO_CHAR(oap.START_DATE,'yyyy-mm-dd')) 
+                 AND TO_CHAR(oap.END_DATE,'yyyy-mm-dd') <= NVL(:4,TO_CHAR(oap.END_DATE,'yyyy-mm-dd'))))
+    GROUP BY cehs.object_id,cehs.parent_object_id
+  ) WorkOrder_Cost
+where cehs.group_id = :5 and cehs.level_num <> 0
+  and cehs.object_id = WorkOrder_Cost.object_id(+)
+  and cehs.parent_object_id = WorkOrder_Cost.parent_object_id(+)
+ ) NORMAL_COST,
+(
+SELECT cerc.object_id as object_id,
+               nvl((SUM(cerc.actual_mat_cost) + SUM(cerc.actual_lab_cost) + SUM(cerc.actual_eqp_cost)),0) as Cumulative_Actual_Cost,
+       nvl((SUM(cerc.estimated_mat_cost) + SUM(cerc.estimated_lab_cost) + SUM(cerc.estimated_eqp_cost)),0) as Cumulative_Estimated_Cost,
+       nvl(( (- SUM(cerc.actual_mat_cost) - SUM(cerc.actual_lab_cost) - SUM(cerc.actual_eqp_cost)) + (SUM(cerc.estimated_mat_cost) + SUM(cerc.estimated_lab_cost) + SUM(cerc.estimated_eqp_cost ))),0) as Cumulative_Variance_Cost
+  FROM  cst_eam_rollup_costs cerc
+  WHERE cerc.object_type = :6
+    AND cerc.group_id = :7
+    AND ( (cerc.period_set_name,period_name) IN (SELECT period_set_name,period_name
+                            FROM ORG_ACCT_PERIODS_v oap
+                            WHERE TO_CHAR(oap.START_DATE,'yyyy-mm-dd') >= NVL(:8,TO_CHAR(oap.START_DATE,'yyyy-mm-dd')) 
+                            AND TO_CHAR(oap.END_DATE,'yyyy-mm-dd') <= NVL(:9,TO_CHAR(oap.END_DATE,'yyyy-mm-dd')))  )
+GROUP BY cerc.object_id) CUMULATIVE_COST ,
+      wip_discrete_jobs wdj,
+      mtl_system_items_kfv msik,
+      MFG_LOOKUPS ml,
+      MFG_LOOKUPS ml2,
+mtl_parameters mp, csi_item_instances cii 
+WHERE NORMAL_COST.object_id  = CUMULATIVE_COST.object_id(+) 
+and wdj.wip_entity_id = NORMAL_COST.object_id
+and wdj.organization_id = :10
+and cii.instance_id (+) = decode(wdj.maintenance_object_type, 3, wdj.maintenance_object_id, NULL)
+      AND (msik.inventory_item_id = nvl(wdj.asset_group_id,wdj.rebuild_item_id))
+      AND msik.organization_id = mp.organization_id
+      and mp.maint_organization_id = :11
+      AND ml.lookup_type = 'MTL_EAM_ASSET_TYPE' 
+      AND ml.lookup_code = msik.eam_item_type
+      AND ml2.lookup_type = 'CST_EAM_ESTIMATION_STATUS'       AND ml2.lookup_code = NVL(wdj.estimation_status,1)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ParentObjectId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_OBJECT_ID"
+      Expression="PARENT_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OBJECT_ID"
+      Expression="OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WipEntityName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WIP_ENTITY_NAME"
+      Expression="WIP_ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_NUMBER"
+      Expression="ASSET_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetGroup"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSET_GROUP"
+      Expression="ASSET_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="ASSET_TYPE"
+      Expression="ASSET_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTotalCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACTUAL_TOTAL_COST"
+      Expression="ACTUAL_TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedTotalCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ESTIMATED_TOTAL_COST"
+      Expression="ESTIMATED_TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VarianceTotalCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VARIANCE_TOTAL_COST"
+      Expression="VARIANCE_TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CumulativeActualCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUMULATIVE_ACTUAL_COST"
+      Expression="CUMULATIVE_ACTUAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CumulativeEstimatedCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUMULATIVE_ESTIMATED_COST"
+      Expression="CUMULATIVE_ESTIMATED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CumulativeVarianceCost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUMULATIVE_VARIANCE_COST"
+      Expression="CUMULATIVE_VARIANCE_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimateStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ESTIMATE_STATUS"
+      Expression="ESTIMATE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MultiSelectFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ObjectIdChildWorkOrderDetailsVO"
+      ViewLink="oracle.apps.eam.cost.server.ChildWOToChildWOViewLink"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

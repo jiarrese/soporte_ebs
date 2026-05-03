@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: GcsConsDSVO.xml 120.18 2007/03/22 11:58:27 sballepu noship $ -->
+
+<ViewObject
+   Name="GcsConsDSVO"
+   OrderBy="entity_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.consolidation.monitor.server.GcsConsDSVORowImpl"
+   ComponentClass="oracle.apps.gcs.consolidation.monitor.server.GcsConsDSVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT fet.entity_name,
+       decode(nvl(gdsd.status_code, 'NOT_STARTED'),
+              'NOT_STARTED',
+              'notstartedind_status.gif',
+              'WARNING',
+              'warningind_status.gif',
+              'ERROR',
+              'criticalind_status.gif',
+              'COMPLETED',
+              'okind_status.gif',
+              'IN_PROGRESS',
+              'different_status.gif',
+              'IMPACTED',
+              'okind_even_status.gif',
+              'UNDONE',
+              'cancelind_status.gif',
+              'notstartedind_status.gif') load_status,
+       decode(nvl(gdsd.status_code, 'NOT_STARTED'),
+              'COMPLETED',
+              'pdf_enabled.gif',
+              'IMPACTED',
+              'pdf_enabled.gif',
+              'WARNING',
+              'pdf_enabled.gif',
+              'pdf_disabled.gif') TBImage,
+       gdsd.end_time,
+       gdsd.notification_text,
+       gdsd.load_id,
+       decode(nvl(gdsd.status_code, 'NOT_STARTED'),
+              'COMPLETED',
+              'spreadsheet_enabled.gif',
+              'IMPACTED',
+              'spreadsheet_enabled.gif',
+              'WARNING',
+              'spreadsheet_enabled.gif',
+              'spreadsheet_disabled.gif') TBImageXls,
+       decode(gdsd.status_code,
+              'COMPLETED',
+              'ViewButtonEnabled',
+              'IMPACTED',
+              'ViewButtonEnabled',
+              'WARNING',
+              'ViewButtonEnabled',
+              'ViewButtonDisabled') view_image_switcher,
+       gdsd.load_id non_null_load_id,
+       fet.entity_id
+  FROM (SELECT gdsd.end_time,
+               gdsd.notification_text,
+               gdsd.load_id,
+               gdsd.status_code,
+               gdsd.entity_id,
+               NVL(gdsd.currency_code, fla.dim_attribute_varchar_member) currency_code
+          FROM gcs_data_sub_dtls gdsd,
+               (SELECT fcpb_source.cal_period_id source_cal_period_id
+                  FROM fem_cal_periods_b       fcpb_source,
+                       fem_cal_periods_b       fcpb_target,
+                       gcs_cal_period_maps     gcpm,
+                       fem_cal_periods_attr    fcpb_source_num,
+                       fem_cal_periods_attr    fcpb_source_year,
+                       fem_cal_periods_attr    fcpb_target_num,
+                       fem_cal_periods_attr    fcpb_target_year,
+                       gcs_cal_period_map_dtls gcpmd
+                 WHERE fcpb_target.cal_period_id = :1
+                   AND fcpb_target.calendar_id = gcpm.target_calendar_id
+                   AND fcpb_target.dimension_group_id =
+                       gcpm.target_dimension_group_id
+                   AND fcpb_target_num.cal_period_id = :2
+                   AND fcpb_target_year.cal_period_id = :3
+                   AND fcpb_target_num.attribute_id = :4
+                   AND fcpb_target_num.version_id = :5
+                   AND fcpb_target_year.attribute_id = :6
+                   AND fcpb_target_year.version_id = :7
+                   AND gcpm.cal_period_map_id = gcpmd.cal_period_map_id
+                   AND gcpmd.target_period_number =
+                       fcpb_target_num.number_assign_value
+                   AND fcpb_source_num.attribute_id = :8
+                   AND fcpb_source_num.version_id = :9
+                   AND fcpb_source_year.attribute_id = :10
+                   AND fcpb_source_year.version_id = :11
+                   AND fcpb_source.cal_period_id =
+                       fcpb_source_num.cal_period_id
+                   AND fcpb_source.cal_period_id =
+                       fcpb_source_year.cal_period_id
+                   AND fcpb_source.calendar_id = gcpm.source_calendar_id
+                   AND fcpb_source.dimension_group_id =
+                       gcpm.source_dimension_group_id
+                   AND fcpb_source_num.number_assign_value =
+                       gcpmd.source_period_number
+                   AND fcpb_source_year.number_assign_value =
+                       DECODE(gcpmd.target_relative_year_code,
+                              'CURRENT',
+                              fcpb_target_year.number_assign_value,
+                              'PRIOR',
+                              fcpb_target_year.number_assign_value + 1,
+                              'FOLLOWING',
+                              fcpb_target_year.number_assign_value - 1)
+                UNION
+                SELECT TO_NUMBER(:12) source_cal_period_id FROM dual) gcpmt,
+               gcs_entities_attr gea,
+               fem_ledgers_attr fla,
+               fem_cal_periods_attr  fcpa_end_date
+         WHERE gdsd.cal_period_id = gcpmt.source_cal_period_id
+           AND gdsd.balance_type_code = :13
+           AND gdsd.most_recent_flag = 'Y'
+           AND gdsd.entity_id = gea.entity_id
+           AND gdsd.balance_type_code = gea.data_type_code
+           AND fcpa_end_date.cal_period_id = gdsd.cal_period_id
+           AND fcpa_end_date.attribute_id = :14
+           AND fcpa_end_date.version_id = :15
+           AND fcpa_end_date.date_assign_value between gea.effective_start_date and nvl(gea.effective_end_date,  fcpa_end_date.date_assign_value)
+           AND gea.ledger_id = fla.ledger_id
+           AND fla.attribute_id = :16
+           AND fla.version_id = :17) gdsd,
+       fem_entities_tl fet,
+       fem_entities_attr fea,
+       gcs_cons_relationships gcr,
+       fem_cal_periods_attr fcpa,
+       gcs_entity_cons_attrs eca
+ WHERE gdsd.entity_id(+) = eca.entity_id
+   AND gdsd.currency_code(+) = eca.currency_code
+   AND gcr.hierarchy_id = :18
+   AND gcr.parent_entity_id = :19
+   AND gcr.dominant_parent_flag = 'Y'
+   AND fcpa.date_assign_value between gcr.start_date and
+       nvl(gcr.end_date, fcpa.date_assign_value)
+   AND fcpa.cal_period_id = :20
+   AND fcpa.attribute_id = :21
+   AND fcpa.version_id = :22
+   AND fet.entity_id = gcr.child_entity_id
+   AND fet.language = USERENV('LANG')
+   AND fea.entity_id = gcr.child_entity_id
+   AND fea.attribute_id = :23
+   AND fea.version_id = :24
+   AND fea.dim_attribute_varchar_member = 'O'
+   AND eca.hierarchy_id = gcr.hierarchy_id
+   AND eca.entity_id = gcr.child_entity_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EntityName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="ENTITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoadStatus"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      AliasName="LOAD_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="LOAD_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TBImage"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="TBIMAGE"
+      ColumnType="VARCHAR2"
+      Expression="TBIMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="21" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndTime"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_TIME"
+      ColumnType="VARCHAR2"
+      Expression="END_TIME"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NotificationText"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.ClobDomain"
+      AliasName="NOTIFICATION_TEXT"
+      ColumnType="VARCHAR2"
+      Expression="NOTIFICATION_TEXT"
+      SQLType="CLOB" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoadId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOAD_ID"
+      ColumnType="VARCHAR2"
+      Expression="LOAD_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TBImageXls"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="TBImageXls"
+      ColumnType="VARCHAR2"
+      Expression="TBImageXls"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewImageSwitcher"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="ViewImageSwitcher"
+      ColumnType="VARCHAR2"
+      Expression="ViewImageSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonNullLoadId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NonNullLoadId"
+      ColumnType="NUMBER"
+      Expression="NonNullLoadId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowLoadFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EntityId"
+      ColumnType="VARCHAR2"
+      Expression="EntityId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="LoadId" />
+   </AttrArray>
+</ViewObject>

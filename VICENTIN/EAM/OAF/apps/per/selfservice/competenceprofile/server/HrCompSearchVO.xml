@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HrCompSearchVO.xml 120.6 2007/03/12 10:50:50 rvagvala noship $ -->
+
+<ViewObject
+   Name="HrCompSearchVO"
+   OrderBy="name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.competenceprofile.server.HrCompSearchVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.competenceprofile.server.HrCompSearchVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct '' Checks, pc.name, pc.competence_alias , pc.competence_id, nvl(pc.Competence_cluster,'NORMAL') Competence_cluster,
+pce1.Qualification_type_id
+from per_competences_vl pc, per_competence_elements pce,
+per_competence_elements pce1
+where trunc(sysdate) between pc.date_from and nvl(pc.date_to,sysdate)
+  and nvl(pc.business_group_id, :1) = :2
+  and pc.competence_id = pce.competence_id(+)
+  and pce.type(+) = 'COMPETENCE_USAGE'
+  and pc.competence_id = pce1.competence_id(+)
+  and pce1.type(+) = 'QUALIFICATION'
+  and nvl(:3 ,nvl(pce.competence_type,'###')) = nvl(pce.competence_type,'###')
+  and nvl(pce.effective_date_to(+),trunc(sysdate)) >= trunc(sysdate)
+/* Excluding saved competencies */
+  and not exists (select 'e' from per_competence_elements ipce
+                  where ipce.person_id = :4
+                  and ipce.type = 'PERSONAL'
+                  and ipce.competence_id = pc.competence_id
+                  and nvl(ipce.effective_date_to,trunc(sysdate)) >= trunc(sysdate))
+/* Excluding current session changes */
+  and not exists (select 'e' From hr_api_transaction_steps s,
+                                  hr_api_transaction_values c
+	          where s.item_type = :5
+	          and s.item_key  = :6
+	          and s.transaction_step_id = c.transaction_step_id
+                  and c.name = 'P_COMPETENCE_ID' and pc.competence_id = c.number_value)
+/* Excluding any pending approvals */
+and not exists (Select 'e' From hr_api_transaction_steps ts, hr_api_transactions t
+                Where ts.api_name = 'HR_COMP_PROFILE_SS.PROCESS_API'
+                and ts.transaction_id = t.transaction_id
+                and t.selected_person_id = :7 and t.status = 'Y'
+                and exists (Select 'e' From hr_api_transaction_values c
+                          Where c.transaction_step_id = ts.transaction_step_id
+                          and c.name = 'P_COMPETENCE_ID' and c.number_value = pc.competence_id))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Check"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHECKS"
+      Expression="Checks"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="Name"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompetenceAlias"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPETENCE_ALIAS"
+      Expression="Competence_Alias"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompetenceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COMPETENCE_ID"
+      Expression="COMPETENCE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompetenceCluster"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPETENCE_CLUSTER"
+      Expression="COMPETENCE_CLUSTER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QualificationTypeId"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUALIFICATION_TYPE_ID"
+      Expression="QUALIFICATION_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

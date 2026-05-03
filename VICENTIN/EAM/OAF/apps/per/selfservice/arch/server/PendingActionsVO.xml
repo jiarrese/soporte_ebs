@@ -1,0 +1,678 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PendingActionsVO.xml 120.14.12010000.6 2010/05/13 11:59:56 pthoonig ship $ -->
+
+<ViewObject
+   Name="PendingActionsVO"
+   OrderBy="BEGIN_DATE DESC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.arch.server.PendingActionsVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.arch.server.PendingActionsVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select hr_sflutil_ss.GETSUBJECT(t.transaction_id, null) subject, 'SubjectText' subjectSwitch
+       ,to_number(null) notification_id, t.transaction_id, t.creator_person_id, t.selected_person_id
+       ,nvl(t.product_code, 'PER') product_code, t.function_id, t.transaction_ref_table, t.transaction_ref_id, t.transaction_type
+       ,t.item_type, t.transaction_group, t.transaction_identifier
+       ,decode(t.effective_date_option, 'A', sysdate, t.transaction_effective_date)  effective_date
+       ,decode(t.effective_date_option, 'A', 'A', 'E') date_switch
+       ,decode(hr_transaction_swi.isEditAllowed(t.transaction_id, t.status, null, 0, :1, :2, 0),'Y','EditEnabled','EditDisabled') editAllowed
+       ,decode(hr_transaction_swi.isDeleteAllowed(t.transaction_id, t.status, null, 0, 0),'Y','DeleteEnabled','DeleteDisabled') deleteAllowed
+       ,nvl(hr_general.decode_lookup('PQH_SS_TRANSACTION_STATUS', decode(t.status, 'RI', 'C', 'RIS', 'C', 'RO', 'C', 'ROS', 'C', 'N', 'W', '#')), hrl.meaning) status
+       ,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name) full_name
+       ,ppf.employee_number
+       ,ppf.npw_number
+       ,paf.assignment_number
+       ,decode(ppf.current_npw_flag, 'Y', 'C', 'E') person_type
+       ,hr_util_misc_ss.getJobName(paf.job_id, paf.business_group_id) job
+       ,hr_util_misc_ss.getPositionName(paf.position_id, paf.business_group_id) position
+       ,hr_util_misc_ss.getGradeName(paf.grade_id, paf.business_group_id) grade
+       ,hr_util_misc_ss.getOrgName(paf.organization_id, paf.business_group_id) department
+       ,hr_util_misc_ss.getLocName(paf.location_id, paf.business_group_id) location_code
+       , decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',sup.global_name,sup.local_name)  manager,'N' SelectedColumn
+       ,t.last_update_date begin_date
+       ,to_date(null) end_date
+       ,to_date(null) due_date
+  from hr_api_transactions t, per_all_people_f ppf, per_all_assignments_f paf,
+       per_all_people_f sup, hr_lookups hrl
+where t.creator_person_id = :3
+and ( 
+      ( t.status in ('N','W') )
+      or 
+      ( t.status in ( 'S' ) 
+        and HR_SFLUTIL_SS.isCurrentTxnSFLClose (t.transaction_id)='TRUE'
+      )           
+    )
+and t.transaction_type not in ('#WF')
+and t.selected_person_id = ppf.person_id (+)
+and t.selected_person_id = paf.person_id (+)
+and t.assignment_id = paf.assignment_id (+)
+and nvl(t.product_code, 'PER')  = 'PER'
+and paf.supervisor_id = sup.person_id (+)
+and t.status = hrl.lookup_code(+)
+and hrl.lookup_type(+) = 'PQH_SS_TRANSACTION_STATUS'
+and sysdate between ppf.effective_start_date(+) and ppf.effective_end_date(+)
+and sysdate between paf.effective_start_date(+) and paf.effective_end_date(+)
+and sysdate between sup.effective_start_date(+) and sup.effective_end_date(+)
+and not (hr_absutil_ss.getabsencetype(t.transaction_id,null) is null and t.status='W' and t.TRANSACTION_REF_TABLE='PER_ABSENCE_ATTENDANCES')
+union
+select hr_sflutil_ss.GETSUBJECT(t.transaction_id, wn.notification_id) subject, 'SubjectLink' subjectSwitch
+       ,wn.notification_id, t.transaction_id, t.creator_person_id, t.selected_person_id
+       ,nvl(t.product_code, 'PER') product_code, t.function_id, t.transaction_ref_table, t.transaction_ref_id, t.transaction_type
+       ,t.item_type, t.transaction_group, t.transaction_identifier
+       ,decode(t.effective_date_option, 'A', sysdate, t.transaction_effective_date)  effective_date
+       ,decode(t.effective_date_option, 'A', 'A', 'E') date_switch
+       ,decode(hr_transaction_swi.isEditAllowed(t.transaction_id, t.status, wn.notification_id, 0, :4, :5, 0),'Y','EditEnabled','EditDisabled') editAllowed
+       ,decode(hr_transaction_swi.isDeleteAllowed(t.transaction_id, t.status, wn.notification_id, 0, 0),'Y','DeleteEnabled','DeleteDisabled') deleteAllowed
+       ,nvl(hr_general.decode_lookup('PQH_SS_TRANSACTION_STATUS', decode(t.status, 'RI', 'C', 'RIS', 'C', 'RO', 'C', 'ROS', 'C', 'N', 'W', '#')), hrl.meaning) status
+       ,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name) full_name
+       ,ppf.employee_number
+       ,ppf.npw_number
+       ,paf.assignment_number
+       ,decode(ppf.current_npw_flag, 'Y', 'C', 'E') person_type
+       ,hr_util_misc_ss.getJobName(paf.job_id, paf.business_group_id) job
+       ,hr_util_misc_ss.getPositionName(paf.position_id, paf.business_group_id) position
+       ,hr_util_misc_ss.getGradeName(paf.grade_id, paf.business_group_id) grade
+       ,hr_util_misc_ss.getOrgName(paf.organization_id, paf.business_group_id) department
+       ,hr_util_misc_ss.getLocName(paf.location_id, paf.business_group_id) location_code
+       , decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',sup.global_name,sup.local_name)  manager,'N' SelectedColumn 
+       ,wn.begin_date, wn.end_date, wn.due_date
+ from wf_notifications wn, hr_api_transactions t,
+      wf_notification_attributes wna, per_all_people_f ppf, per_all_assignments_f paf,
+       per_all_people_f sup, hr_lookups hrl
+where 
+( 
+  ( wn.more_info_role is null and wn.recipient_role = :6 )
+   or 
+  ( wn.more_info_role = :7 )
+)
+and wn.status='OPEN'
+and substr(context,1,instr(context,':') -1) = 'HRSFL'
+and ( 
+      ( 
+        t.item_key is not null and substr(context,instr(context,':')+1, instr(context,':',1,2)-instr(context,':') -1 ) /* = to_char(to_number(t.item_key) +1) */  in
+            (select to_char(wi.item_key) from wf_items wi where wi.item_type = 'HRSFL' and wi.user_key = t.transaction_id) 
+      )
+      or
+      ( 
+        t.item_key is null and to_char(substr(context,instr(context,':')+1, instr(context,':',1,2)-instr(context,':') -1 )) in
+            (select to_char(wi.item_key) from wf_items wi where wi.item_type = 'HRSFL' and wi.user_key = t.transaction_id) 
+      )
+    )
+and wn.notification_id = wna.notification_id
+and wna.name = 'HR_TRANSACTION_REF_ID_ATTR'
+and wna.number_value = t.transaction_id
+and t.status not in ('E','D','AC')
+and t.selected_person_id = ppf.person_id (+)
+and t.selected_person_id = paf.person_id (+)
+and t.assignment_id = paf.assignment_id (+)
+and nvl(t.product_code, 'PER') = 'PER'
+and paf.supervisor_id = sup.person_id (+)
+and t.status = hrl.lookup_code(+)
+and hrl.lookup_type(+) = 'PQH_SS_TRANSACTION_STATUS'
+and sysdate between ppf.effective_start_date(+) and ppf.effective_end_date(+)
+and sysdate between paf.effective_start_date(+) and paf.effective_end_date(+)
+and sysdate between sup.effective_start_date(+) and sup.effective_end_date(+)
+union
+select hr_sflutil_ss.GETSUBJECT(t.transaction_id, wn.notification_id) subject, 'SubjectLink' subjectSwitch
+       ,wn.notification_id, t.transaction_id, t.creator_person_id, t.selected_person_id
+       ,nvl(t.product_code, 'PER') product_code, t.function_id, t.transaction_ref_table, t.transaction_ref_id, t.transaction_type
+       ,t.item_type, t.transaction_group, t.transaction_identifier
+       ,decode(t.effective_date_option, 'A', sysdate, t.transaction_effective_date)  effective_date
+       ,decode(t.effective_date_option, 'A', 'A', 'E') date_switch
+       ,decode(hr_transaction_swi.isEditAllowed(t.transaction_id, t.status, wn.notification_id, 0, :8, :9, 0),'Y','EditEnabled','EditDisabled') editAllowed
+       ,decode(hr_transaction_swi.isDeleteAllowed(t.transaction_id, t.status, wn.notification_id, 0, 0),'Y','DeleteEnabled','DeleteDisabled') deleteAllowed
+       ,nvl(hr_general.decode_lookup('PQH_SS_TRANSACTION_STATUS', decode(t.status, 'RI', 'C', 'RIS', 'C', 'RO', 'C', 'ROS', 'C', 'N', 'W', '#')), hrl.meaning) status
+       ,
+decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name) full_name
+       ,ppf.employee_number
+       ,ppf.npw_number
+       ,paf.assignment_number
+       ,decode(ppf.current_npw_flag, 'Y', 'C', 'E') person_type
+       ,hr_util_misc_ss.getJobName(paf.job_id, paf.business_group_id) job
+       ,hr_util_misc_ss.getPositionName(paf.position_id, paf.business_group_id) position
+       ,hr_util_misc_ss.getGradeName(paf.grade_id, paf.business_group_id) grade
+       ,hr_util_misc_ss.getOrgName(paf.organization_id, paf.business_group_id) department
+       ,hr_util_misc_ss.getLocName(paf.location_id, paf.business_group_id) location_code
+       ,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',sup.global_name,sup.local_name)manager,'N' SelectedColumn
+       ,wn.begin_date, wn.end_date, wn.due_date
+ from wf_notifications wn, hr_api_transactions t,
+      -- wf_message_attributes mat, 
+      per_all_people_f ppf, per_all_assignments_f paf,
+      per_all_people_f sup, hr_lookups hrl
+where 
+( 
+  ( wn.more_info_role is null and wn.recipient_role = :10 )
+   or 
+  ( wn.more_info_role = :11 )
+)
+and wn.status='OPEN'
+and substr(context,1,instr(context,':') -1) = t.item_type
+and substr(context,instr(context,':')+1, instr(context,':',1,2)-instr(context,':') -1 ) = t.item_key
+and t.status not in ('E','D','AC')
+and ( (decode( fnd_profile.value('HR_APRVL_TXN_INITIATOR_DEL_ENABLED'),'Y','Y','N' )='N') or ( (decode( fnd_profile.value('HR_APRVL_TXN_INITIATOR_DEL_ENABLED'),'Y','Y','N' )='Y') and exists (  select 'a' 
+	 from wf_message_attributes mat
+	 where mat.message_name = wn.message_name 
+	 and mat.message_type =  wn.message_type  
+	 and mat.name =  'RESULT'  ) ))
+/* and wn.message_name = mat.message_name
+and wn.message_type = mat.message_type
+and mat.name = 'RESULT' */
+and t.selected_person_id = ppf.person_id (+)
+and t.selected_person_id = paf.person_id (+)
+and t.assignment_id = paf.assignment_id (+)
+and nvl(t.product_code, 'PER') = 'PER'
+and paf.supervisor_id = sup.person_id (+)
+and t.status = hrl.lookup_code(+)
+and hrl.lookup_type(+) = 'PQH_SS_TRANSACTION_STATUS'
+and sysdate between ppf.effective_start_date(+) and ppf.effective_end_date(+)
+and sysdate between paf.effective_start_date(+) and paf.effective_end_date(+)
+and sysdate between sup.effective_start_date(+) and sup.effective_end_date(+)
+union
+select hr_sflutil_ss.GETSUBJECT(t.transaction_id, wn.notification_id) subject, 'SubjectLink' subjectSwitch
+       ,wn.notification_id, t.transaction_id, t.creator_person_id, t.selected_person_id
+       ,nvl(t.product_code, 'PER') product_code, t.function_id, t.transaction_ref_table, t.transaction_ref_id, t.transaction_type
+       ,t.item_type, t.transaction_group, t.transaction_identifier
+       ,decode(t.effective_date_option, 'A', sysdate, t.transaction_effective_date)  effective_date
+       ,decode(t.effective_date_option, 'A', 'A', 'E') date_switch
+       ,'EditDisabled' editAllowed
+       ,'InitiatorForceDeleteEnabled' deleteAllowed
+       ,nvl(hr_general.decode_lookup('PQH_SS_TRANSACTION_STATUS', decode(t.status, 'RI', 'C', 'RIS', 'C', 'RO', 'C', 'ROS', 'C', 'N', 'W', '#')), hrl.meaning) status
+       ,
+decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name) full_name
+       ,ppf.employee_number
+       ,ppf.npw_number
+       ,paf.assignment_number
+       ,decode(ppf.current_npw_flag, 'Y', 'C', 'E') person_type
+       ,hr_util_misc_ss.getJobName(paf.job_id, paf.business_group_id) job
+       ,hr_util_misc_ss.getPositionName(paf.position_id, paf.business_group_id) position
+       ,hr_util_misc_ss.getGradeName(paf.grade_id, paf.business_group_id) grade
+       ,hr_util_misc_ss.getOrgName(paf.organization_id, paf.business_group_id) department
+       ,hr_util_misc_ss.getLocName(paf.location_id, paf.business_group_id) location_code
+       ,decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',sup.global_name,sup.local_name)manager,'N' SelectedColumn
+       ,wn.begin_date, wn.end_date, wn.due_date
+ from wf_notifications wn, hr_api_transactions t,
+      per_all_people_f ppf, per_all_assignments_f paf,
+      per_all_people_f sup, hr_lookups hrl
+where decode( fnd_profile.value('HR_APRVL_TXN_INITIATOR_DEL_ENABLED'),'Y','Y','N' )='Y'
+and t.CREATOR_PERSON_ID = :12
+and wn.recipient_role = :13
+and substr(context,1,instr(context,':') -1) = t.item_type
+and substr(context,instr(context,':')+1, instr(context,':',1,2)-instr(context,':') -1 ) = t.item_key
+and t.status  in ('Y','YS','RO','ROS')
+and wn.notification_id  = (select max(w1.NOTIFICATION_ID) 
+                            from wf_notifications w1 
+                           where w1.recipient_role = wn.recipient_role
+                           and substr(w1.context,1,instr(w1.context,':') -1) = t.item_type
+                           and substr(w1.context,instr(w1.context,':')+1, instr(w1.context,':',1,2)-instr(w1.context,':') -1 ) = t.item_key)
+and t.selected_person_id = ppf.person_id (+)
+and t.selected_person_id = paf.person_id (+)
+and t.assignment_id = paf.assignment_id (+)
+and nvl(t.product_code, 'PER') = 'PER'
+and paf.supervisor_id = sup.person_id (+)
+and t.status = hrl.lookup_code(+)
+and hrl.lookup_type(+) = 'PQH_SS_TRANSACTION_STATUS'
+and sysdate between ppf.effective_start_date(+) and ppf.effective_end_date(+)
+and sysdate between paf.effective_start_date(+) and paf.effective_end_date(+)
+and sysdate between sup.effective_start_date(+) and sup.effective_end_date(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.per.common.server.PerOAViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.per.common.server.PerOAViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Subject"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBJECT"
+      Expression="SUBJECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubjectSwitch"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SUBJECTSWITCH"
+      Expression="SUBJECTSWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NotificationId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NOTIFICATION_ID"
+      Expression="NotificationId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_ID"
+      Expression="TransactionId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatorPersonId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CREATOR_PERSON_ID"
+      Expression="CreatorPersonId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedPersonId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SELECTED_PERSON_ID"
+      Expression="SelectedPersonId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProductCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCT_CODE"
+      Expression="ProductCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FUNCTION_ID"
+      Expression="FunctionId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionRefTable"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_REF_TABLE"
+      Expression="TransactionRefTable"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionRefId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_REF_ID"
+      Expression="TransactionRefId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_TYPE"
+      Expression="TransactionType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_TYPE"
+      Expression="ItemType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionGroup"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_GROUP"
+      Expression="TransactionGroup"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionIdentifier"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_IDENTIFIER"
+      Expression="TransactionIdentifier"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVE_DATE"
+      Expression="EffectiveDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateSwitch"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DATE_SWITCH"
+      Expression="DateSwitch"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Editallowed"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EDITALLOWED"
+      Expression="EDITALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Deleteallowed"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETEALLOWED"
+      Expression="DELETEALLOWED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="Status"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="301"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FullName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_NUMBER"
+      Expression="EmployeeNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NpwNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NPW_NUMBER"
+      Expression="NpwNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_NUMBER"
+      Expression="AssignmentNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_TYPE"
+      Expression="PersonType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Job"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB"
+      Expression="JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Position"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="POSITION"
+      Expression="Position"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grade"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRADE"
+      Expression="Grade"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Department"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEPARTMENT"
+      Expression="DEPARTMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_CODE"
+      Expression="LocationCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Manager"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MANAGER"
+      Expression="Manager"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Select"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTEDCOLUMN"
+      Expression="SelectedColumn"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BeginDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="BEGIN_DATE"
+      Expression="BEGIN_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubjectSwitch1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUBJECT_SWITCH"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Editallowed1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EDIT_ALLOWED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Deleteallowed1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETE_ALLOWED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Job1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Department1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

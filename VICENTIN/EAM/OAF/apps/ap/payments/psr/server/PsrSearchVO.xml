@@ -1,0 +1,402 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PsrSearchVO.xml 120.11.12010000.5 2010/02/03 00:32:45 bgoyal ship $ -->
+
+<ViewObject
+   Name="PsrSearchVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.payments.psr.server.PsrSearchVORowImpl"
+   ComponentClass="oracle.apps.ap.payments.psr.server.PsrSearchVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT PayProcessRequestEO.CHECKRUN_ID,
+       PayProcessRequestEO.CHECKRUN_NAME,
+       TRUNC(PayProcessRequestEO.CREATION_DATE) AS CREATION_DATE,
+       TRUNC(PayProcessRequestEO.CHECK_DATE) AS CHECK_DATE,
+       PayProcessRequestEO.PAY_THRU_DATE,
+       PayProcessRequestEO.PAY_FROM_DATE,
+       PayProcessRequestEO.CREATED_BY,
+       PayProcessRequestEO.LAST_UPDATED_BY,
+       PayProcessRequestEO.LAST_UPDATE_LOGIN,
+       AP_PAYMENT_UTIL_PKG.GET_PI_COUNT(
+              IPSR.payment_service_request_id) AS  PI_COUNT,
+       AP_PAYMENT_UTIL_PKG.GET_SELECTED_PS_COUNT(
+               PayProcessRequestEO.CHECKRUN_ID, 
+               IPSR.PAYMENT_SERVICE_REQUEST_ID) AS  SELECTED_PS_COUNT,
+       AP_PAYMENT_UTIL_PKG.GET_REJECTED_PS_COUNT(
+            IPSR.payment_service_request_id) AS  REJECTED_PS_COUNT,
+       AP_PAYMENT_UTIL_PKG.GET_PAYMENT_STATUS_FLAG(
+            IPSR.payment_service_request_id) AS PAYMENT_STATUS_FLAG,
+       ALC1.DISPLAYED_FIELD AS PAYMENT_STATUS_DSP,
+       (trunc(SYSDATE) - trunc(PayProcessRequestEO.creation_date)) AS NDAYS,
+       fu.user_name,
+       DECODE(IPSR.PAYMENT_SERVICE_REQUEST_ID, NULL,
+              PayProcessRequestEO.status,
+              AP_PAYMENT_UTIL_PKG.get_psr_status(IPSR.payment_service_request_id,
+                                                 IPSR.payment_service_request_status)
+              ) AS STATUS_CODE,
+       DECODE(IPSR.payment_service_request_id,
+              NULL, ALC2.displayed_field,
+              DECODE(AP_PAYMENT_UTIL_PKG.get_psr_status(IPSR.payment_service_request_id,
+                                                        IPSR.payment_service_request_status),
+                     'FORMATTING', ALC2.displayed_field, 
+                     'CONFIRMED' , ALC2.displayed_field,
+                     'TERMINATED', ALC2.displayed_field, 
+                     'BUILDING', ALC2.displayed_field,
+                     'BUILT', ALC2.displayed_field, 
+                     'BUILD_ERROR', ALC2.displayed_field,
+                      IBY1.meaning 
+                     )
+              ) AS STATUS_CODE_MEANING,
+       AP_PAYMENT_UTIL_PKG.get_action_function(
+             PayProcessRequestEO.CHECKRUN_ID,
+              DECODE(IPSR.PAYMENT_SERVICE_REQUEST_ID, NULL,
+              PayProcessRequestEO.status,
+              IPSR.payment_service_request_status)) AS ACTION_FUNCTION,
+       AP_PAYMENT_UTIL_PKG.get_destination_function(
+             PayProcessRequestEO.CHECKRUN_ID,
+              DECODE(IPSR.PAYMENT_SERVICE_REQUEST_ID, NULL,
+              PayProcessRequestEO.status,
+              IPSR.payment_service_request_status)) AS DESTINATION_FUNCTION,
+       IPSR.PAYMENT_SERVICE_REQUEST_ID AS PAYMENT_SERVICE_REQUEST_ID,
+  /* Bug 9074848 PPR/PI Termination Enhancement
+     Changed status check of PPR and enabling Terminate (former Cancel) icon
+	 always except in fully cancelled states. Detailed checks will be done in 
+	 AP_PAYMENT_UTIL_PKG.Get_request_status after the Terminate icon is clicked
+	 and appropriate error messages are thrown then if PPR cant be terminated.
+  */
+   /*    DECODE(AP_PAYMENT_UTIL_PKG.Get_request_status(
+                         PayProcessRequestEO.CHECKRUN_ID,
+                         IPSR.PAYMENT_SERVICE_REQUEST_ID), 'N', 'CancelDisabled',
+                                                                'CancelEnabled') */
+    DECODE(DECODE(IPSR.PAYMENT_SERVICE_REQUEST_ID,
+               	  NULL,
+				  DECODE (PayProcessRequestEO.request_id, NULL, '11i',
+                  PayProcessRequestEO.status),
+                  AP_PAYMENT_UTIL_PKG.get_psr_status(IPSR.payment_service_request_id,
+                                                 IPSR.payment_service_request_status)
+              ),'11i','CancelDisabled','CANCELED','CancelDisabled','CANCELLED NO PAYMENTS','CancelDisabled','TERMINATED','CancelDisabled','CancelEnabled') AS CANCEL_SWITCHER,
+			 
+   'N' AS DETAIL_FLAG,
+ AP_PAYMENT_UTIL_PKG.Action_Switcher(
+         PayProcessRequestEO.CHECKRUN_ID,
+         IPSR.PAYMENT_SERVICE_REQUEST_ID,
+         DECODE(IPSR.PAYMENT_SERVICE_REQUEST_ID, NULL,
+              	PayProcessRequestEO.status,
+              	IPSR.payment_service_request_status),
+         PayProcessRequestEO.request_id,
+         IPSR.request_id
+                         )   AS ACTION_SWITCHER
+    FROM AP_INV_SELECTION_CRITERIA_ALL PayProcessRequestEO,
+         FND_USER  fu,
+         AP_LOOKUP_CODES           ALC1,
+         IBY_PAY_SERVICE_REQUESTS  IPSR,
+         AP_LOOKUP_CODES           ALC2,
+         fnd_lookups               IBY1
+   WHERE fu.user_id = PayProcessRequestEO.created_by
+     AND PayProcessRequestEO.STATUS <>  'QUICKCHECK'
+     AND ALC1.LOOKUP_TYPE(+)       = 'PSR_PAYMENTS_RECORDED'
+     AND ALC1.LOOKUP_CODE(+)       = AP_PAYMENT_UTIL_PKG.GET_PAYMENT_STATUS_FLAG(IPSR.payment_service_request_id)
+     AND IPSR.call_app_pay_service_req_code(+) = PayProcessRequestEO.checkrun_name
+     AND IBY1.LOOKUP_TYPE(+) = 'IBY_REQUEST_STATUSES'
+     AND IBY1.LOOKUP_CODE(+) = IPSR.payment_service_request_status
+     AND ALC2.LOOKUP_TYPE = 'CHECK BATCH STATUS'
+     AND ALC2.LOOKUP_CODE = DECODE(IPSR.payment_service_request_id, NULL,
+                                     PayProcessRequestEO.status,
+                                      DECODE(AP_PAYMENT_UTIL_PKG.get_psr_status(IPSR.payment_service_request_id,
+                                                                                IPSR.payment_service_request_status ),
+                                             'FORMATTING', 'FORMATTING',
+                                             'CONFIRMED', 'CONFIRMED',
+                                             'TERMINATED', 'TERMINATED',
+                                             'BUILDING', 'BUILDING',
+                                             'BUILT', 'BUILT',
+                                             'BUILD_ERROR', 'BUILD_ERROR',
+                                             'SELECTED' )
+                                     )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="PayProcessRequestEO"
+      Entity="oracle.apps.ap.schema.server.PayProcessRequestEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="CheckrunId"
+      IsNotNull="true"
+      EntityAttrName="CheckrunId"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="CHECKRUN_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CheckrunName"
+      IsNotNull="true"
+      EntityAttrName="CheckrunName"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="CHECKRUN_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      EntityAttrName="CreationDate"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CheckDate"
+      IsNotNull="true"
+      EntityAttrName="CheckDate"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="CHECK_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayThruDate"
+      EntityAttrName="PayThruDate"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="PAY_THRU_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayFromDate"
+      EntityAttrName="PayFromDate"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="PAY_FROM_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      EntityAttrName="CreatedBy"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="PayProcessRequestEO"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PiCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PI_COUNT"
+      Expression="PI_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedPsCount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTED_PS_COUNT"
+      Expression="SELECTED_PS_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RejectedPsCount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REJECTED_PS_COUNT"
+      Expression="REJECTED_PS_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentStatusFlag"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_STATUS_FLAG"
+      Expression="PAYMENT_STATUS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentStatusDsp"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_STATUS_DSP"
+      Expression="PAYMENT_STATUS_DSP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ndays"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NDAYS"
+      Expression="NDAYS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USER_NAME"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCodeMeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE_MEANING"
+      Expression="STATUS_CODE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionFunction"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_FUNCTION"
+      Expression="ACTION_FUNCTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DestinationFunction"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESTINATION_FUNCTION"
+      Expression="DESTINATION_FUNCTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentServiceRequestId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAYMENT_SERVICE_REQUEST_ID"
+      Expression="PAYMENT_SERVICE_REQUEST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancelSwitcher"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCEL_SWITCHER"
+      Expression="CANCEL_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="DETAIL_FLAG"
+      Expression="DETAIL_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionSwitcher"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_SWITCHER"
+      Expression="ACTION_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsCheckrunNameEnabled"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="PmtInstructionsVO"
+      ViewLink="oracle.apps.ap.payments.psr.server.PsrToPmtInstructionsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

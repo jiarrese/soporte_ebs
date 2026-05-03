@@ -1,0 +1,339 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!--$Header: SimulatedCompRelatedShipmtsVO.xml 120.0.12010000.1 2010/04/14 20:33:50 ebarbosa noship $-->
+
+<ViewObject
+   Name="SimulatedCompRelatedShipmtsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.inl.summary.server.SimulatedCompRelatedShipmtsVORowImpl"
+   ComponentClass="oracle.apps.inl.summary.server.SimulatedCompRelatedShipmtsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  ship_header_id, 
+        ship_num,
+        simulation_id,
+        po_header_id,
+        op_unit_name,
+        organization_name,
+        location_code,
+        sum(simulated_amt) simulated_amt,
+        component_ref_code FROM 
+(SELECT ish.ship_header_id, 
+       ish.ship_num,
+       ish.simulation_id,
+       ph.po_header_id,
+       hou.name op_unit_name,
+       ood.organization_name,
+       hl.location_code,
+       SUM(ia.estimated_amt) simulated_amt,
+       DECODE(iasv.assoc_from_parent_table_name, 'INL_CHARGE_LINES',  
+             (select cfcv.charge_line_type_code 
+                from inl_charge_lines cfcl, 
+                     inl_charge_line_types_vl cfcv 
+               where cfcl.charge_line_type_id = cfcv.charge_line_type_id
+                 and cfcl.charge_line_id = b.assoc_from_parent_table_id_vw), 
+             'INL_SHIP_LINES',
+             (select cfv.ship_line_type_code 
+                from inl_ship_lines_all cfl, 
+                     inl_ship_line_types_vl cfv          
+               where cfv.ship_line_type_id = cfl.ship_line_type_id
+                 and cfl.ship_line_id = b.assoc_from_parent_table_id_vw), 
+             NULL,
+             (select cfv.ship_line_type_code 
+                from inl_ship_lines_all cfl, 
+                     inl_ship_line_types_vl cfv          
+               where cfv.ship_line_type_id = cfl.ship_line_type_id
+                 and cfl.ship_line_id = ia.ship_line_id), 
+             'INL_TAX_LINES',
+             (select ctl.tax_code 
+                from inl_tax_lines ctl
+               where ctl.tax_line_id = b.assoc_from_parent_table_id_vw), NULL) component_ref_code                                
+FROM inl_ship_headers_all ish,
+     inl_ship_lines_all isl,
+     inl_allocations_v ia,
+     inl_simulations isi,
+     po_headers_all ph,
+     po_line_locations_all pll,
+     hr_operating_units hou,
+     org_organization_definitions ood,
+     hr_locations hl,
+     (SELECT alloc.allocation_id,
+             assoc.from_parent_table_name assoc_from_parent_table_name
+        FROM inl_ship_headers_all ish, 
+             inl_ship_lines_all isl, 
+             inl_associations assoc, 
+             inl_allocations alloc 
+       WHERE ish.ship_header_id = isl.ship_header_id 
+         AND ish.ship_header_id = alloc.ship_header_id 
+         AND isl.ship_line_id (+) = alloc.ship_line_id 
+         AND assoc.association_id (+) = alloc.association_id) iasv,
+         (SELECT ia2.allocation_id allocation_id_vw, 
+             ia2.ship_line_id ship_line_id_vw, 
+             ia2.adjustment_num adjustment_num_vw, 
+             ia2.ship_header_id ship_header_id_vw,
+             DECODE(ia2.from_parent_table_name, 'INL_CHARGE_LINES', 
+                   (select MAX(ia3.from_parent_table_id)
+                      from inl_allocations_v ia3, 
+                           inl_charge_lines cl3,
+                           inl_charge_line_types_vl clt3
+                     where clt3.charge_line_type_id = cl3.charge_line_type_id
+                       and clt3.charge_line_type_code = (select clt4.charge_line_type_code 
+                                                           from inl_charge_lines cl4,
+                                                                inl_charge_line_types_vl clt4
+                                                          where clt4.charge_line_type_id = cl4.charge_line_type_id
+                                                            and cl4.charge_line_id = ia2.from_parent_table_id)
+                       and cl3.charge_line_id = ia3.from_parent_table_id
+                       and ia3.from_parent_table_name = 'INL_CHARGE_LINES'
+                       and ia3.ship_line_id = ia2.ship_line_id
+                       and ia3.adjustment_num = ia2.adjustment_num
+                       and ia3.ship_header_id = ia2.ship_header_id),
+                    'INL_TAX_LINES', 
+                   (select MAX(ia3.from_parent_table_id)
+                      from inl_allocations_v ia3, 
+                           inl_tax_lines tl3
+                     where tl3.tax_line_id = ia3.from_parent_table_id               
+                       and tl3.tax_code = (select tl4.tax_code
+                                             from inl_tax_lines tl4
+                                            where tl4.tax_line_id = ia2.from_parent_table_id)
+                       and ia3.from_parent_table_name = 'INL_TAX_LINES'
+                       and ia3.ship_line_id = ia2.ship_line_id
+                       and ia3.ship_header_id = ia2.ship_header_id
+                       and ia3.adjustment_num = ia2.adjustment_num) ,ia2.from_parent_table_id) from_parent_table_id_vw, 
+             DECODE(ia2.from_parent_table_name, 'INL_CHARGE_LINES', 
+                   (select MAX(ia3.assoc_from_parent_table_id)
+                      from (SELECT OPH.SHIP_HEADER_ID, ALLOC.ADJUSTMENT_NUM, OPH.ORGANIZATION_ID, OPL.INVENTORY_ITEM_ID, 
+                            OPL.PRIMARY_QTY, OPL.PRIMARY_UOM_CODE, OPL.SHIP_LINE_GROUP_ID, OPL.SHIP_LINE_ID, OPL.SHIP_LINE_NUM, 
+                            ASSOC.ASSOCIATION_ID, ASSOC.FROM_PARENT_TABLE_NAME ASSOC_FROM_PARENT_TABLE_NAME, ASSOC.FROM_PARENT_TABLE_ID ASSOC_FROM_PARENT_TABLE_ID, 
+                            DECODE(ALLOC.TO_PARENT_TABLE_NAME,'INL_CHARGE_LINES',ALLOC.TO_PARENT_TABLE_ID,NULL) CHARGE_LINE_ID, 
+                            DECODE(ALLOC.TO_PARENT_TABLE_NAME,'INL_TAX_LINES', ALLOC.TO_PARENT_TABLE_ID,NULL) TAX_LINE_ID, ALLOC.ALLOCATION_ID, 
+                            ALLOC.ALLOCATION_AMT, ALLOC.LANDED_COST_FLAG 
+                            FROM INL_SHIP_HEADERS_ALL OPH, INL_SHIP_LINES_ALL OPL,INL_ASSOCIATIONS ASSOC, INL_ALLOCATIONS ALLOC 
+                            WHERE OPH.SHIP_HEADER_ID = OPL.SHIP_HEADER_ID 
+                            AND OPH.SHIP_HEADER_ID = ALLOC.SHIP_HEADER_ID 
+                            AND OPL.SHIP_LINE_ID (+) = ALLOC.SHIP_LINE_ID 
+                            AND ASSOC.ASSOCIATION_ID (+) = ALLOC.ASSOCIATION_ID) ia3, 
+                           inl_charge_lines cl3,
+                           inl_charge_line_types_vl clt3
+                     where clt3.charge_line_type_id = cl3.charge_line_type_id
+                       and cl3.charge_line_id = ia3.assoc_from_parent_table_id
+                       and ia3.assoc_from_parent_table_name = 'INL_CHARGE_LINES'
+                       and ia3.ship_line_id = ia2.ship_line_id
+                       and ia3.ship_header_id = ia2.ship_header_id
+                       and ia3.adjustment_num = ia2.adjustment_num
+                       and clt3.charge_line_type_code = (select clt4.charge_line_type_code 
+                                                           from inl_charge_lines cl4,
+                                                                inl_charge_line_types_vl clt4
+                                                          where clt4.charge_line_type_id = cl4.charge_line_type_id
+                                                            and cl4.charge_line_id = ia2.from_parent_table_id)),  
+                  'INL_TAX_LINES', 
+                   (SELECT MAX(ia3.assoc_from_parent_table_id)
+                      FROM (SELECT ish.ship_header_id, 
+                                   alloc.adjustment_num, 
+                                   isl.ship_line_id, 
+                                   assoc.from_parent_table_name assoc_from_parent_table_name, 
+                                   assoc.from_parent_table_id assoc_from_parent_table_id
+                              FROM inl_ship_headers_all ish, 
+                                   inl_ship_lines_all isl,
+                                   inl_associations assoc, 
+                                   inl_allocations alloc 
+                             WHERE ish.ship_header_id = isl.ship_header_id 
+                               AND ish.ship_header_id = alloc.ship_header_id 
+                               AND isl.ship_line_id (+) = alloc.ship_line_id 
+                               AND assoc.association_id (+) = alloc.association_id) ia3, 
+                           inl_tax_lines tl3
+                     WHERE tl3.tax_line_id = ia3.assoc_from_parent_table_id
+                       AND ia3.assoc_from_parent_table_name = 'INL_TAX_LINES'
+                       AND ia3.ship_line_id = ia2.ship_line_id
+                       AND ia3.ship_header_id = ia2.ship_header_id
+                       AND ia3.adjustment_num = ia2.adjustment_num
+                       AND tl3.tax_code = (SELECT tl4.tax_code 
+                                             FROM inl_tax_lines tl4
+                                            WHERE tl4.tax_line_id = ia2.from_parent_table_id)),
+                       ias2.assoc_from_parent_table_id) assoc_from_parent_table_id_vw,
+                       from_parent_table_name, 
+                       ia2.estimated_amt estimated_amt_vw, 
+                       ia2.allocation_amt allocation_amt_vw
+     FROM inl_allocations_v ia2,
+          (SELECT alloc.allocation_id,
+                  assoc.from_parent_table_id assoc_from_parent_table_id
+             FROM inl_ship_headers_all ish, 
+                  inl_ship_lines_all isl,
+                  inl_associations assoc, 
+                  inl_allocations alloc 
+            WHERE ish.ship_header_id = isl.ship_header_id 
+              AND ish.ship_header_id = alloc.ship_header_id 
+              AND isl.ship_line_id (+) = alloc.ship_line_id 
+              AND assoc.association_id (+) = alloc.association_id) ias2
+    WHERE ia2.allocation_id = ias2.allocation_id) b
+WHERE ish.ship_header_id = ia.ship_header_id
+  AND ish.org_id = hou.organization_id
+  AND ish.organization_id = ood.organization_id
+  AND ish.location_id = hl.location_id
+  AND ish.simulation_id = isi.simulation_id
+  AND isl.ship_line_src_type_code = 'PO'
+  AND isl.ship_line_source_id = pll.line_location_id
+  AND ph.po_header_id = pll.po_header_id
+  AND ia.ship_line_id = isl.ship_line_id
+  AND NVL(ish.rcv_enabled_flag, 'N') = 'N'
+  AND ia.landed_cost_flag = 'Y'
+  AND ia.adjustment_num = (SELECT MAX(a.adjustment_num) 
+                             FROM inl_allocations a 
+                            WHERE a.ship_header_id = ia.ship_header_id)  
+  AND iasv.allocation_id = ia.allocation_id
+  AND b.allocation_id_vw = ia.allocation_id
+  AND b.ship_line_id_vw = ia.ship_line_id
+  AND b.ship_header_id_vw = ia.ship_header_id
+  AND b.adjustment_num_vw = ia.adjustment_num
+GROUP BY ish.ship_header_id, 
+         ish.ship_num,
+         ish.simulation_id,
+         hou.name,
+         ood.organization_name,
+         hl.location_code,
+         iasv.assoc_from_parent_table_name,
+         ph.po_header_id,
+         b.assoc_from_parent_table_id_vw,
+         ia.ship_line_id
+ORDER BY hou.name, 
+         ood.organization_name, 
+         hl.location_code,
+         ish.ship_num)
+WHERE component_ref_code = :1
+  AND po_header_id = :2
+  AND simulation_id = :3
+GROUP BY ship_header_id, 
+         ship_num,
+         po_header_id,
+         op_unit_name,
+         organization_name,
+         location_code,
+         component_ref_code,
+         simulation_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ShipHeaderId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_HEADER_ID"
+      Expression="SHIP_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipNum"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_NUM"
+      Expression="SHIP_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SimulationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SIMULATION_ID"
+      Expression="SIMULATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PO_HEADER_ID"
+      Expression="PO_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpUnitName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OP_UNIT_NAME"
+      Expression="OP_UNIT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_NAME"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_CODE"
+      Expression="LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SimulatedAmt"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SIMULATED_AMT"
+      Expression="SIMULATED_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ComponentRefCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPONENT_REF_CODE"
+      Expression="COMPONENT_REF_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

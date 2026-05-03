@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChecklistVO.xml 120.4 2006/02/07 01:53:17 kkanyara noship $ -->
+
+<ViewObject
+   Name="ChecklistVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cn.oa.setup.planelement.server.ChecklistVORowImpl"
+   ComponentClass="oracle.apps.cn.oa.setup.planelement.server.ChecklistVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  NULL AS quota_id,
+        meaning task_name,
+        lookup_code task_code,
+        'Required' As Required,
+        NULL As status_switcher,
+        NULL As user_name, 
+        SYSDATE AS last_update_date,
+        NULL to_task_switcher,
+        'INIT' quota_status,
+        NULL is_disabled
+from cn_lookups
+where lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lookup_code in ('NEW','STEP_1','STEP_2','STEP_3','STEP_4') 
+and not exists (select 1 from cn_quotas_all where quota_id = :1)
+union all
+select  pe.quota_id,
+       lkp.meaning task_name,
+       lkp.lookup_code task_code,
+       'Required' As Required,
+       NULL As status_switcher,
+       usr.user_name, 
+       pe.creation_date,
+       NULL As to_task_switcher,
+       pe.quota_status,
+       NULL is_disabled
+from cn_quotas_v pe, fnd_user usr, cn_lookups lkp
+where quota_id = :2
+and usr.user_id = pe.last_updated_by
+and lkp.lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lkp.lookup_code = 'NEW'
+union all
+select  pe.quota_id,
+       lkp.meaning task_name,
+       lkp.lookup_code task_code,
+       'Required' As Required,
+       NULL As status_switcher,
+       usr.user_name, 
+       pe.last_update_date,
+       NULL As to_task_switcher,
+       pe.quota_status,
+       NULL is_disabled
+from cn_quotas_v pe, fnd_user usr, cn_lookups lkp
+where quota_id = :3
+and usr.user_id = pe.last_updated_by
+and lkp.lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lkp.lookup_code = 'STEP_1'
+union all
+select distinct pe.quota_id,
+       lkp.meaning task_name,
+       lkp.lookup_code task_code,       
+       'Required' As Required,
+       NULL As status_switcher,
+       qr.user_name, 
+       nvl(qr.last_update_date,pe.last_update_date) as last_update_date,
+       NULL to_task_switcher,
+       pe.quota_status,
+       NULL is_disabled
+from cn_quotas pe, cn_lookups lkp,
+ (select qr2.quota_id, qr2.last_update_date, usr.user_name  
+  from cn_quota_rules_all qr2, fnd_user usr
+  where usr.user_id = qr2.last_updated_by
+  and qr2.quota_id = :4
+  and qr2.last_update_date = (
+    select max(qr3.last_update_date) 
+    from cn_quota_rules_all qr3
+    where qr3.quota_id = qr2.quota_id)) qr
+where pe.quota_id = qr.quota_id (+)
+and pe.quota_id = :5
+and lkp.lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lkp.lookup_code = 'STEP_2'
+union all
+select distinct pe.quota_id,
+       lkp.meaning task_name,
+       lkp.lookup_code task_code,       
+       'Required' As Required,
+       NULL As status_switcher,
+	   rt.user_name, 
+       rt.last_update_date,
+       NULL to_task_switcher,
+       pe.quota_status,
+       NULL is_disabled
+from  cn_quotas pe, cn_lookups lkp,
+(
+select quota_id , rt2.last_update_date, usr.user_name
+from cn_rt_quota_asgns_all rt2, fnd_user usr
+where usr.user_id = rt2.last_updated_by
+and rt2.quota_id = :6
+and rt2.last_update_date = 
+  (select max(rt3.last_update_date) 
+   from cn_rt_quota_asgns_all rt3
+   where rt3.quota_id = rt2.quota_id )
+) rt
+where lkp.lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lkp.lookup_code = 'STEP_3'
+and pe.quota_id = rt.quota_id (+)
+and pe.quota_id = :7
+union all
+select distinct pe.quota_id,
+       lkp.meaning task_name,
+       lkp.lookup_code task_code,       
+       'NotRequired' As Required,
+       NULL As status_switcher,
+	   pq.user_name, 
+       nvl(pq.last_update_date,pe.last_update_date),
+       NULL to_task_switcher,
+       pe.quota_status,
+       NULL is_disabled
+from  cn_quotas pe, cn_lookups lkp,
+(select quota_id , pq2.last_update_date, usr.user_name
+ from cn_period_quotas pq2, fnd_user usr
+ where usr.user_id = pq2.last_updated_by
+ and pq2.quota_id = :8
+ and pq2.last_update_date = 
+  (select max(pq3.last_update_date) 
+   from cn_period_quotas pq3
+   where pq3.quota_id = pq2.quota_id )
+ ) pq
+where lkp.lookup_type = 'PLAN_ELEMENT_STATUS_TYPE'
+and lkp.lookup_code = 'STEP_4'
+and pe.quota_id = pq.quota_id (+)
+and pe.quota_id = :9
+order by task_code
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="QuotaId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTA_ID"
+      ColumnType="VARCHAR2"
+      Expression="QUOTA_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TASK_NAME"
+      ColumnType="VARCHAR2"
+      Expression="TASK_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TASK_CODE"
+      ColumnType="VARCHAR2"
+      Expression="TASK_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Required"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="REQUIRED"
+      ColumnType="VARCHAR2"
+      Expression="REQUIRED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusSwitcher"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="STATUS_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="USER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="USER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_UPDATE_DATE"
+      ColumnType="VARCHAR2"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToTaskSwitcher"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="TO_TASK_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="TO_TASK_SWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="QUOTA_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="QUOTA_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsDisabled"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="IS_DISABLED"
+      ColumnType="VARCHAR2"
+      Expression="IS_DISABLED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HideComplete"
+      IsPersistent="false"
+      DefaultValue="TRUE"
+      Type="java.lang.Boolean"
+      AliasName="HIDE_COMPLETE"
+      ColumnType="BOOLEAN"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="QuotaId" />
+   </AttrArray>
+</ViewObject>

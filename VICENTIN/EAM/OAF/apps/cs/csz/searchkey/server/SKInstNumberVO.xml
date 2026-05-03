@@ -1,0 +1,610 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SKInstNumberVO.xml 120.16 2006/04/06 17:46:59 gesubram noship $ -->
+
+<ViewObject
+   Name="SKInstNumberVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cs.csz.searchkey.server.SKInstNumberVORowImpl"
+   ComponentClass="oracle.apps.cs.csz.searchkey.server.SKInstNumberVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="COPY" Value ="Customerid:IncidentEOVO.CustomerId;Inventoryitemid:IncidentEOVO.InventoryItemId;Callertype:IncidentEOVO.CallerType;Installaddress:SubjectIBaseVO.InstallAddress;Invitemrevisiondesc:SubjectIBaseVO.CpItemRevDesc;Customerproductid:IncidentEOVO.CustomerProductId;Instancenumber:SubjectIBaseVO.InstanceNumber;Serialnumber:SubjectIBaseVO.SerialNumber;Tagnumber:SubjectIBaseVO.ExternalReference;Systemid:SubjectIBaseVO.SystemId;Productcode:SubjectCommonVO.ItemName;Productname:SubjectCommonVO.ItemDesc;ContactPartyId:IncidentContactPointEOVO.PartyId;ContractId:IncidentEOVO.ContractId;ContractNumber:IncidentEOVO.ContractNumber;ContractServiceId:IncidentEOVO.ContractServiceId;CoverageName:ContractVO.CoverageName;WarrantyFlag:ContractVO.WarrantyFlag;ObligationDate:IncidentEOVO.ObligationDate;ExpectedResolutionDate:IncidentEOVO.ExpectedResolutionDate;ContractDescription:ContractVO.Contract;ContactType:IncidentContactPointEOVO.ContactType;Orgid:IncidentEOVO.InvOrganizationId;Lotnumber:SubjectIBaseVO.LotNumber;OrderNumber:SubjectIBaseVO.OrderNumber;CustomerProductStatus:SubjectIBaseVO.CustomerProductStatus;SysName:SubjectIBaseVO.SysName;ShowEamFlag:SubjectCommonVO.ShowEamFlag;MoRequiredFlag:SubjectCommonVO.MoRequiredFlag;ShowWoFlag:SubjectCommonVO.ShowWoFlag" />
+   </Properties>
+   <SQLQuery><![CDATA[
+select
+inst.instance_number SearchNumber,
+party.party_name CustomerName, 
+party.party_id CustomerID, 
+product_tl.description ProductName, 
+product_b.inventory_item_id InventoryItemId, 
+party.party_type CallerType, 
+ decode(inst.INSTALL_LOCATION_TYPE_CODE,
+      'HZ_PARTY_SITES',
+   (select 
+       hz_format_pub.format_address_lov
+        (loc.address1,   loc.address2,   loc.address3,   loc.address4
+       ,   loc.city,   loc.postal_code,   loc.state,   loc.province,   loc.county,   loc.country)
+    from hz_locations loc , hz_party_sites site
+    where loc.location_id = site.location_id
+      and site.party_site_id  = inst.INSTALL_LOCATION_ID),
+       'HZ_LOCATIONS',
+   (select 
+       hz_format_pub.format_address_lov
+        (loc.address1,   loc.address2,   loc.address3,   loc.address4
+       ,   loc.city,   loc.postal_code,   loc.state,   loc.province,   loc.county,   loc.country)
+    from hz_locations loc
+    where loc.location_id = inst.INSTALL_LOCATION_ID)
+   ) InstallAddress ,
+decode(inst.inventory_revision, null, '', (inst.inventory_revision ||' - '||rev_tl.description)) InvItemRevisionDesc, 
+inst.instance_id CustomerProductId,
+inst.instance_number InstanceNumber,
+inst.serial_number SerialNumber,
+inst.external_reference TagNumber,
+sys_tl.system_id Systemid,
+decode(revision_qty_control_code, 1, 'txtProdVersion' , 'lovProdVersion') as "ProdItemName",
+nvl(product_b.comms_nl_trackable_flag, 'N') IBFLAG,
+inst.inventory_revision InvItemRevision,
+product_b.concatenated_segments productcode,
+to_number(NULL) ContactPartyId,
+to_char(NULL) ContractId,
+to_char(NULL) ContractNumber,
+to_char(NULL) ContractServiceId,
+to_char(NULL) CoverageDescription,
+to_char(NULL) WarrantyFlag,
+to_date(NULL) ObligationDate,
+to_date(NULL) ExpectedResolutionDate,
+to_char(NULL) ContractDescription,
+inst.Instance_Id,
+to_char(NULL) ContactType,
+inst.INV_MASTER_ORGANIZATION_ID orgid,
+inst.lot_number lotnumber,
+orderhdr.order_number order_number,
+ItemStatus.name customer_product_status,
+sys_tl.name Sys_Name
+, decode(nvl(product_b.eam_item_type, -1), 1, 1, 3, 1, 0) show_eam_flag
+, decode(nvl(product_b.eam_item_type, -1), 1, 'yes', 3, 'yes', 'no') mo_required_flag
+, 0 show_wo_flag
+from
+csi_item_instances inst, 
+hz_parties party, 
+mtl_system_items_tl product_tl, 
+mtl_system_items_b_kfv product_b, 
+mtl_item_revisions_tl rev_tl,
+mtl_item_revisions_b rev_b, 
+csi_systems_tl sys_tl,
+csi_instance_statuses   ItemStatus,
+oe_order_headers_all    orderhdr,
+oe_order_lines_all      orderlin
+where
+inst.inventory_item_id = product_b.inventory_item_id and 
+ inst.owner_party_id = party.party_id 
+ and inst.instance_id = :1
+ and sys_tl.system_id(+) = inst.system_id
+and sys_tl.language(+) = userenv('lang')
+and inst.inventory_revision = rev_b.revision (+)
+and inst.inventory_item_id = rev_b.inventory_item_id (+)
+and rev_b.organization_id (+) = cs_std.Get_Item_Valdn_Orgzn_Id
+and rev_b.inventory_item_id = rev_tl.inventory_item_id(+) 
+and rev_b.organization_id = rev_tl.organization_id(+) 
+and rev_b.revision_id = rev_tl.revision_id(+) 
+and rev_tl.language(+) = userenv('lang')
+and product_b.organization_id = cs_std.Get_Item_Valdn_Orgzn_Id
+and product_b.serv_req_enabled_code = 'E'
+and product_b.inventory_item_id = product_tl.inventory_item_id 
+and product_b.organization_id =product_tl.organization_id 
+and product_tl.language = userenv('lang')
+and trunc(sysdate) between trunc(nvl(inst.ACTIVE_START_DATE, sysdate))  
+and trunc(nvl(inst.ACTIVE_END_DATE, sysdate))  
+and inst.owner_party_source_table = 'HZ_PARTIES'
+AND  inst.instance_status_id = ItemStatus.instance_status_id(+)
+AND  inst.last_oe_order_line_id = orderlin.line_id (+)
+AND  orderlin.header_id  = orderhdr.header_id (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Searchnumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SEARCHNUMBER"
+      Expression="SEARCHNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customername"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMERNAME"
+      Expression="CUSTOMERNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customerid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="java.math.BigDecimal"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMERID"
+      Expression="CUSTOMERID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Productname"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCTNAME"
+      Expression="PRODUCTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Inventoryitemid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.math.BigDecimal"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORYITEMID"
+      Expression="INVENTORYITEMID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Callertype"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CALLERTYPE"
+      Expression="CALLERTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Installaddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="426"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="InstallAddress"
+      Expression="InstallAddress"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="426" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Invitemrevisiondesc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="246"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVITEMREVISIONDESC"
+      Expression="INVITEMREVISIONDESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="246" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customerproductid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.math.BigDecimal"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMERPRODUCTID"
+      Expression="CUSTOMERPRODUCTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Instancenumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCENUMBER"
+      Expression="INSTANCENUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Serialnumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERIALNUMBER"
+      Expression="SERIALNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Tagnumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TAGNUMBER"
+      Expression="TAGNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Systemid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SYSTEMID"
+      Expression="SYSTEMID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Proditemname"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ProdItemName"
+      Expression="ProdItemName"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ibflag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IBFLAG"
+      Expression="IBFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Invitemrevision"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVITEMREVISION"
+      Expression="INVITEMREVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Productcode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRODUCTCODE"
+      Expression="PRODUCTCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactPartyId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CONTACT_PARTY_ID"
+      Expression="CONTACT_PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="CONTRACT_ID"
+      Expression="CONTRACT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="120" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractServiceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="CONTRACT_SERVICE_ID"
+      Expression="CONTRACT_SERVICE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoverageName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1995"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COVERAGE_NAME"
+      Expression="COVERAGE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1995" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WarrantyFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WARRANTY_FLAG"
+      Expression="WARRANTY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObligationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="OBLIGATION_DATE"
+      Expression="OBLIGATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpectedResolutionDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EXPECTED_RESOLUTION_DATE"
+      Expression="EXPECTED_RESOLUTION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="285"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_DESCRIPTION"
+      Expression="CONTRACT_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="285" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstanceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INSTANCE_ID"
+      Expression="INSTANCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContactType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTACT_TYPE"
+      Expression="CONTACT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orgid"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGID"
+      Expression="ORGID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lotnumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOTNUMBER"
+      Expression="LOTNUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORDER_NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerProductStatus"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_PRODUCT_STATUS"
+      Expression="CUSTOMER_PRODUCT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SysName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SYS_NAME"
+      Expression="SYS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowEamFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="SHOW_EAM_FLAG"
+      Expression="SHOW_EAM_FLAG"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MoRequiredFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MO_REQUIRED_FLAG"
+      Expression="MO_REQUIRED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowWoFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="SHOW_WO_FLAG"
+      Expression="SHOW_WO_FLAG"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

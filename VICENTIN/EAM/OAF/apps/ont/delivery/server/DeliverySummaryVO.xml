@@ -1,0 +1,632 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: DeliverySummaryVO.xml 120.5.12010000.3 2009/12/11 11:44:34 bradha ship $ -->
+
+<ViewObject
+   Name="DeliverySummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ont.delivery.server.DeliverySummaryVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="15"
+   MaxFetchSize="15"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct wd.organization_id,
+        wd.delivery_id,
+        wd.name delivery_number,
+        0 customer_number,
+        'NONE' customer_name,
+        wd.initial_pickup_date ship_date, 
+        hp.party_name freight_carrier,
+        wd.weight_uom_code uom,
+        wd.gross_weight   weight,                         
+        wl1.meaning status ,
+        wd.waybill        ,                          
+        wd.initial_pickup_location_id ship_from,
+        wd.ultimate_dropoff_location_id ship_to,
+        wd.ultimate_dropoff_date delivered_date,
+        wd.customer_id,
+        wd.status_code,
+        wd.net_weight,
+        nvl(wd.gross_weight,0) || ' ' || wd.weight_uom_code weight_uom_code,
+        'ship_to_location' ship_to_location,
+        999999 ship_to_location_code,
+        'shipfromlocation' ship_from_location,
+        'shipfromlocationcode' ship_from_location_code  ,
+	org.name organization_name,
+        wd.ultimate_dropoff_date planned_arrival_date,
+        to_date(null)                     actual_ship_date,
+        to_date(null)                    actual_arrival_date,
+        null			 vehicle_item_id1,
+        null			 vehicle_item_id2,
+        null			 vehicle_type1,
+        null			 vehicle_type2,
+        null 			 vehicle_type,
+        null                     vehicle_number1,
+        null                     vehicle_number2,
+        null                     vehicle_number,
+        wgt_lkup.unit_of_measure_tl uom_meaning ,
+        wdd.source_header_number Order_Number ,
+        wdd.cust_po_number Cust_po_number,
+        wdd.customer_id  Wdd_Customer_id ,
+        wdd.source_code SOURCE_CODE
+
+from wsh_new_deliveries wd,
+     wsh_lookups wl1,
+     hz_parties hp,
+     mtl_units_of_measure_vl wgt_lkup,
+     HR_ORGANIZATION_UNITS org ,
+     wsh_delivery_details wdd,    
+     wsh_delivery_assignments wda 
+where wl1.lookup_code=wd.status_code
+and   wl1.lookup_type='DELIVERY_STATUS'
+and   wd.organization_id = org.organization_id
+and   hp.party_id (+) = wd.carrier_id
+and   wgt_lkup.uom_code(+)=wd.weight_uom_code
+and wd.delivery_id= wda.DELIVERY_ID 
+and wda.delivery_detail_id =wdd.delivery_detail_id
+
+and    not exists ( select 'x'
+                  from wsh_delivery_legs wdl
+          where wdl.delivery_id=wd.delivery_id)
+union all
+select distinct wd.organization_id,
+        wd.delivery_id,
+        wd.name delivery_number,
+        0 customer_number,
+        'NONE' customer_name,
+        wts1.planned_departure_date ship_date, 
+        hp.party_name freight_carrier,
+        wd.weight_uom_code uom,
+        wd.gross_weight   weight,                               wl1.meaning status ,
+        wd.waybill        ,                          
+        wd.initial_pickup_location_id ship_from,
+        wd.ultimate_dropoff_location_id ship_to,
+        wd.ultimate_dropoff_date delivered_date,
+        wd.customer_id,
+        wd.status_code,
+        wd.net_weight,
+        nvl(wd.gross_weight,0) || ' ' || wd.weight_uom_code weight_uom_code,
+        'ship_to_location' ship_to_location,
+        999999 ship_to_location_code,
+        'shipfromlocation' ship_from_location,
+        'shipfromlocationcode' ship_from_location_code,
+	org.name organization_name,
+        wts2.planned_arrival_date planned_arrival_date,
+       	wts1.actual_departure_date  actual_ship_date,
+        wts2.actual_arrival_date   actual_arrival_date,
+        mtl1.inventory_item_id	vehicle_item_id1,
+        mtl1.inventory_item_id	vehicle_item_id2,
+	mtl1.concatenated_segments   vehicle_type1,
+        mtl1.concatenated_segments   vehicle_type2,
+        mtl1.concatenated_segments vehicle_type,
+        wt1.vehicle_number vehicle_number1,
+        wt1.vehicle_number vehicle_number2, 
+        wt1.vehicle_number vehicle_number,
+        wgt_lkup.unit_of_measure_tl uom_meaning ,
+        wdd.source_header_number Order_Number ,
+        wdd.cust_po_number Cust_Po_Number,
+        wdd.customer_id  Wdd_Customer_id ,
+        wdd.source_code Source_Code
+
+from
+wsh_new_deliveries wd,
+wsh_lookups        wl1,
+wsh_delivery_legs wdl1,
+wsh_trip_stops wts1,
+wsh_trip_stops wts2,
+wsh_trips wt1,
+mtl_system_items_vl mtl1,
+hz_parties hp,
+mtl_units_of_measure_vl wgt_lkup,
+HR_ORGANIZATION_UNITS org ,
+wsh_delivery_details wdd,    
+wsh_delivery_assignments wda  
+where
+    wdl1.delivery_id 		= wd.delivery_id
+and wdl1.pick_up_stop_id 	= wts1.stop_id
+and wdl1.drop_off_stop_id 	= wts2.stop_id
+and wts1.trip_id 		= wt1.trip_id
+and wl1.lookup_code 		= wd.status_code
+and wl1.lookup_type 		= 'DELIVERY_STATUS'
+and wt1.vehicle_item_id=mtl1.inventory_item_id(+)
+and wt1.vehicle_organization_id=mtl1.organization_id(+)
+and wd.organization_id = org.organization_id
+and hp.party_id (+) = wd.carrier_id
+and wgt_lkup.uom_code(+)=wd.weight_uom_code
+and wd.delivery_id= wda.DELIVERY_ID 
+and wda.delivery_detail_id =wdd.delivery_detail_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DELIVERY_ID"
+      Expression="DELIVERY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY_NUMBER"
+      Expression="DELIVERY_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_NUMBER"
+      Expression="CUSTOMER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="CUSTOMER_NAME"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SHIP_DATE"
+      Expression="SHIP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightCarrier"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FREIGHT_CARRIER"
+      Expression="FREIGHT_CARRIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Weight"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WEIGHT"
+      Expression="WEIGHT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Waybill"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WAYBILL"
+      Expression="WAYBILL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFrom"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_FROM"
+      Expression="SHIP_FROM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipTo"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_TO"
+      Expression="SHIP_TO"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveredDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DELIVERED_DATE"
+      Expression="DELIVERED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CUSTOMER_ID"
+      Expression="CUSTOMER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NetWeight"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NET_WEIGHT"
+      Expression="NET_WEIGHT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WeightUomCode"
+      IsPersistent="false"
+      Precision="44"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WEIGHT_UOM_CODE"
+      Expression="WEIGHT_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="44" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SHIP_TO_LOCATION"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocationCode"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_TO_LOCATION_CODE"
+      Expression="SHIP_TO_LOCATION_CODE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromLocation"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SHIP_FROM_LOCATION"
+      Expression="SHIP_FROM_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromLocationCode"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SHIP_FROM_LOCATION_CODE"
+      Expression="SHIP_FROM_LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_NAME"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlannedArrivalDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PLANNED_ARRIVAL_DATE"
+      Expression="PLANNED_ARRIVAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualShipDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ACTUAL_SHIP_DATE"
+      Expression="ACTUAL_SHIP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualArrivalDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ACTUAL_ARRIVAL_DATE"
+      Expression="ACTUAL_ARRIVAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleItemId1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VEHICLE_ITEM_ID1"
+      Expression="VEHICLE_ITEM_ID1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleItemId2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VEHICLE_ITEM_ID2"
+      Expression="VEHICLE_ITEM_ID2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleType1"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_TYPE1"
+      Expression="VEHICLE_TYPE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleType2"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_TYPE2"
+      Expression="VEHICLE_TYPE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleType"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_TYPE"
+      Expression="VEHICLE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleNumber1"
+      IsPersistent="false"
+      Precision="35"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_NUMBER1"
+      Expression="VEHICLE_NUMBER1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleNumber2"
+      IsPersistent="false"
+      Precision="35"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_NUMBER2"
+      Expression="VEHICLE_NUMBER2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VehicleNumber"
+      IsPersistent="false"
+      Precision="35"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VEHICLE_NUMBER"
+      Expression="VEHICLE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="35" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomMeaning"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM_MEANING"
+      Expression="UOM_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORDER_NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrder"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_PO_NUMBER"
+      Expression="CUST_PO_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WddCustomerId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WDD_CUSTOMER_ID"
+      Expression="WDD_CUSTOMER_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_CODE"
+      Expression="SOURCE_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,739 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PmtInstructionsSearchVO.xml 120.15.12010000.7 2010/09/01 15:43:10 gmaheswa ship $-->
+
+<ViewObject
+   Name="PmtInstructionsSearchVO"
+   OrderBy="PAYMENT_INSTRUCTION_ID"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.iby.disbursement.transaction.instruction.server.PmtInstructionsSearchVORowImpl"
+   ComponentClass="oracle.apps.iby.disbursement.transaction.instruction.server.PmtInstructionsSearchVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT payment_instructions.PAYMENT_INSTRUCTION_ID,
+       payment_instructions.PAYMENT_PROFILE_ID              ,
+       payment_instructions.PROCESS_TYPE                    ,
+DECODE(payment_instructions.PAYMENT_INSTRUCTION_STATUS , 'TRANSMITTED', DECODE(IBY_FD_USER_API_PUB.Is_transmitted_Pmt_Inst_Compl(payment_instructions.PAYMENT_INSTRUCTION_ID),'N','TRANSMITTED_RETRY_COMPLETION','TRANSMITTED'),payment_instructions.PAYMENT_INSTRUCTION_STATUS) PAYMENT_INSTRUCTION_STATUS ,
+       payment_instructions.GENERATE_SEP_REMIT_ADVICE_FLAG  ,
+       payment_instructions.REMITTANCE_ADVICE_CREATED_FLAG  ,
+       payment_instructions.REGULATORY_REPORT_CREATED_FLAG  ,
+       payment_instructions.LEGAL_ENTITY_ID                 ,
+       payment_instructions.PAYMENT_COUNT                   ,
+       payment_instructions.INTERNAL_BANK_ACCOUNT_ID        ,
+       payment_instructions.PAY_ADMIN_ASSIGNED_REF_CODE     ,
+       payment_instructions.TRANSMISSION_DATE               ,
+       payment_instructions.ACKNOWLEDGEMENT_DATE            ,
+       payment_instructions.COMMENTS                        ,
+       payment_instructions.BANK_ASSIGNED_REF_CODE          ,
+       payment_instructions.ORG_ID                          ,
+       payment_instructions.ORG_TYPE                        ,
+       payment_instructions.PAYMENT_DATE                    ,
+       payment_instructions.PAYMENT_CURRENCY_CODE           ,
+       payment_instructions.PAYMENT_SERVICE_REQUEST_ID      ,
+       payment_instructions.PAYMENT_FUNCTION                ,
+       payment_instructions.PAYMENT_REASON_CODE             ,
+       payment_instructions.ATTRIBUTE_CATEGORY              ,
+       payment_instructions.ATTRIBUTE1                      ,
+       payment_instructions.ATTRIBUTE2                      ,
+       payment_instructions.ATTRIBUTE3                      ,
+       payment_instructions.ATTRIBUTE4                      ,
+       payment_instructions.ATTRIBUTE5                      ,
+       payment_instructions.ATTRIBUTE6                      ,
+       payment_instructions.ATTRIBUTE7                      ,
+       payment_instructions.ATTRIBUTE8                      ,
+       payment_instructions.ATTRIBUTE9                      ,
+       payment_instructions.ATTRIBUTE10                     ,
+       payment_instructions.ATTRIBUTE11                     ,
+       payment_instructions.ATTRIBUTE12                     ,
+       payment_instructions.ATTRIBUTE13                     ,
+       payment_instructions.ATTRIBUTE14                     ,
+       payment_instructions.ATTRIBUTE15                     ,  
+DECODE(payment_instructions.PAYMENT_INSTRUCTION_STATUS,
+		       'CREATION_ERROR',DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+ 'FORMATTED_READY_TO_TRANSMIT',DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+		       'FORMATTED_READY_FOR_PRINTING',DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+ 'SUBMITTED_FOR_PRINTING',DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+'CREATED_READY_FOR_PRINTING', DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+'CREATED_READY_FOR_FORMATTING', DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+'FORMATTED', DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+'TRANSMISSION_FAILED', DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+	(payment_instructions.request_id), 
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress'),
+'TRANSMITTED',  DECODE(IBY_FD_USER_API_PUB.Is_transmitted_Pmt_Inst_Compl(payment_instructions.PAYMENT_INSTRUCTION_ID),'N','TakeActionEnabled','TakeActionDisabled'),	
+'CREATED', DECODE(payment_instructions.payments_complete_code, 'YES', 'TakeActionDisabled', DECODE(iby_disburse_ui_api_pub_pkg.get_conc_request_status
+        (payment_instructions.request_id),
+                    'SUCCESS', 'TakeActionEnabled',
+                    'ERROR', 'ActionError',
+                    'ActionInProgress')),
+		       'TakeActionDisabled') take_action_flag,
+fnd_status.meaning status,
+payment_instructions.payments_complete_code,
+decode(iby_disburse_ui_api_pub_pkg.checkuserfunctionaccess('IBY_FD_PAYMENT_VOID_ALL'),   'Y',   decode(payment_instructions.payments_complete_code,   'YES',   decode(payment_instructions.payment_instruction_status,   'TERMINATED',   'VoidDisabled',   'VoidEnabled'),   'VoidDisabled'),   'VoidDisabled') void_flag,
+SYSDATE-payment_instructions.LAST_UPDATE_date instruction_created_24hrs,
+payment_profiles.processing_type ,
+payment_instructions.CREATION_DATE  creation_date,
+Decode(payment_instructions.payment_instruction_status, 'TERMINATED', 'Terminate_Disabled', 'Terminate_Enabled') TerminateFlag
+FROM   IBY_PAY_INSTRUCTIONS_SEC_V payment_instructions,
+       fnd_lookups fnd_status,
+       IBY_PAYMENT_PROFILES payment_profiles
+WHERE  	decode (payment_instructions.PAYMENT_INSTRUCTION_STATUS, 'TRANSMITTED',  DECODE(IBY_FD_USER_API_PUB.Is_transmitted_Pmt_Inst_Compl(payment_instructions.PAYMENT_INSTRUCTION_ID),'N','TRANSMITTED_RETRY_COMPLETION','TRANSMITTED'),payment_instructions.PAYMENT_INSTRUCTION_STATUS) = fnd_status.lookup_code (+)  
+AND    fnd_status.lookup_type(+)='IBY_PAY_INSTRUCTION_STATUSES'
+AND    payment_instructions.payment_profile_id = payment_profiles.payment_profile_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PaymentInstructionId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_INSTRUCTION_ID"
+      Expression="PAYMENT_INSTRUCTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentProfileId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_PROFILE_ID"
+      Expression="PAYMENT_PROFILE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESS_TYPE"
+      Expression="PROCESS_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentInstructionStatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_INSTRUCTION_STATUS"
+      Expression="PAYMENT_INSTRUCTION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GenerateSepRemitAdviceFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GENERATE_SEP_REMIT_ADVICE_FLAG"
+      Expression="GENERATE_SEP_REMIT_ADVICE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemittanceAdviceCreatedFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMITTANCE_ADVICE_CREATED_FLAG"
+      Expression="REMITTANCE_ADVICE_CREATED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RegulatoryReportCreatedFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REGULATORY_REPORT_CREATED_FLAG"
+      Expression="REGULATORY_REPORT_CREATED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LegalEntityId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LEGAL_ENTITY_ID"
+      Expression="LEGAL_ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentCount"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_COUNT"
+      Expression="PAYMENT_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InternalBankAccountId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INTERNAL_BANK_ACCOUNT_ID"
+      Expression="INTERNAL_BANK_ACCOUNT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayAdminAssignedRefCode"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_ADMIN_ASSIGNED_REF_CODE"
+      Expression="PAY_ADMIN_ASSIGNED_REF_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransmissionDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSMISSION_DATE"
+      Expression="TRANSMISSION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcknowledgementDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="ACKNOWLEDGEMENT_DATE"
+      Expression="ACKNOWLEDGEMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BankAssignedRefCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BANK_ASSIGNED_REF_CODE"
+      Expression="BANK_ASSIGNED_REF_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_TYPE"
+      Expression="ORG_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_DATE"
+      Expression="PAYMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentCurrencyCode"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_CURRENCY_CODE"
+      Expression="PAYMENT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentServiceRequestId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_SERVICE_REQUEST_ID"
+      Expression="PAYMENT_SERVICE_REQUEST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentFunction"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_FUNCTION"
+      Expression="PAYMENT_FUNCTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentReasonCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_REASON_CODE"
+      Expression="PAYMENT_REASON_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE_CATEGORY"
+      Expression="ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE1"
+      Expression="ATTRIBUTE1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE2"
+      Expression="ATTRIBUTE2"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE3"
+      Expression="ATTRIBUTE3"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE4"
+      Expression="ATTRIBUTE4"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE5"
+      Expression="ATTRIBUTE5"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE6"
+      Expression="ATTRIBUTE6"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE7"
+      Expression="ATTRIBUTE7"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE8"
+      Expression="ATTRIBUTE8"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE9"
+      Expression="ATTRIBUTE9"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE10"
+      Expression="ATTRIBUTE10"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE11"
+      Expression="ATTRIBUTE11"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE12"
+      Expression="ATTRIBUTE12"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE13"
+      Expression="ATTRIBUTE13"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE14"
+      Expression="ATTRIBUTE14"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE15"
+      Expression="ATTRIBUTE15"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TakeActionFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TAKE_ACTION_FLAG"
+      Expression="TAKE_ACTION_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentsCompleteCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENTS_COMPLETE_CODE"
+      Expression="PAYMENTS_COMPLETE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VoidFlag"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="NUMBER"
+      AliasName="VOID_FLAG"
+      Expression="VOID_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InstructionCreated24hrs"
+      IsPersistent="false"
+      Precision="30"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="DATE"
+      AliasName="INSTRUCTION_CREATED_24HRS"
+      Expression="INSTRUCTION_CREATED_24HRS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessingType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESSING_TYPE"
+      Expression="PROCESSING_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CREATION_DATE"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Terminateflag"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERMINATEFLAG"
+      Expression="TERMINATEFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="PaymentInstructionId" />
+   </AttrArray>
+</ViewObject>

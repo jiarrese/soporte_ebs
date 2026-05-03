@@ -1,0 +1,484 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MgrAppraisalsCompletedVO.xml 120.7.12010000.3 2010/02/12 11:17:49 psugumar ship $ -->
+
+<ViewObject
+   Name="MgrAppraisalsCompletedVO"
+   OrderBy="APPRAISAL_DATE DESC, FULL_NAME ASC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.selfservice.appraisals.server.MgrAppraisalsCompletedVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name) FULL_NAME,
+    pa.APPRAISAL_ID,
+    pa.type,
+    pa.APPRAISAL_DATE,
+    pa.appraisal_period_start_date,
+    pa.appraisal_period_end_date,
+    nvl(pa.appraisal_system_status, decode(pa.open,'N','COMPLETED','OLDAPPR')) as appraisal_system_status,
+    'MAINAP' AS Participation_Type,
+    'DisableUpdate' AS UPD_STATUS,
+    decode(nvl(pa.appraisal_system_status,decode(pa.open,'N','COMPLETED','OLDAPPR')),'COMPLETED','EnableDelete', 'DisableDelete') AS DEL_STATUS,  decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf1.global_name,ppf1.local_name)  MAIN_AP_NAME,
+    HL.meaning AS APPR_STATUS,
+    'OPEN' AS PARTICIP_STATUS,
+     decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf2.global_name,ppf2.local_name)APPRAISER_NAME,
+    'ViewMAAppr' VIEW_ACTION,
+    'UpdateMAAppr' UPDATE_ACTION,
+    pa.appraisal_id ACTION_ID,
+    pa.BUSINESS_GROUP_ID,
+    pa.APPRAISEE_PERSON_ID,
+    pa.MAIN_APPRAISER_ID,
+    HL1.MEANING AS APPR_STATUS_MEANING,
+    pa.plan_id as PLAN_ID,
+    decode(nvl(pa.plan_id,-1),-1,'',(Select plan_name from PER_PERF_MGMT_PLANS where plan_id=pa.plan_id )) as PlanName
+
+from
+    PER_APPRAISALS pa, 
+    PER_ALL_PEOPLE_F ppf, 
+    PER_ALL_PEOPLE_F ppf1, 
+    HR_LOOKUPS HL, 
+    PER_ALL_PEOPLE_F ppf2,
+    HR_LOOKUPS HL1
+where
+    (pa.main_appraiser_id = :1 OR (pa.appraiser_person_id = :2 and pa.appraiser_person_id <> pa.appraisee_person_id ))
+    and pa.appraisee_person_id = ppf.person_id 
+    and trunc(sysdate) between ppf.effective_start_date and ppf.effective_end_date
+    and pa.main_appraiser_id = ppf1.person_id(+) 
+    and trunc(sysdate) between ppf1.effective_start_date(+) and ppf1.effective_end_date(+)
+    and HL.lookup_type = 'APPRAISAL_SYSTEM_STATUS'
+    and HL.lookup_code = nvl(appraisal_system_status, decode(pa.open,'N','COMPLETED','ONGOING'))
+    and pa.appraiser_person_id = ppf2.person_id 
+    and trunc(sysdate) between  ppf2.effective_start_date and ppf2.effective_end_date
+    and nvl(pa.system_type,'OLDAPP') <> 'SELF'
+    and nvl(appraisal_system_status,decode(pa.open,'N','COMPLETED','OLDAPPR')) = 'COMPLETED'
+    and 'APPRAISAL_TYPE' = HL1.lookup_type(+)
+    and pa.type = HL1.lookup_code(+)
+    and ( 
+    (:3 = 'W' AND ( ppf.current_employee_flag = 'Y'  or  ppf.current_npw_flag = 'Y'  )) OR
+    (:4 = 'T' AND   ( ppf.current_employee_flag is null  AND  ppf.current_npw_flag is null  ) )
+    )
+
+ union
+
+ SELECT DECODE (fnd_profile.VALUE ('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),
+               'G', ppfparty.GLOBAL_NAME,
+               ppfparty.local_name
+              ) full_name,
+       pa.appraisal_id, pa.TYPE, pa.appraisal_date,
+       pa.appraisal_period_start_date, pa.appraisal_period_end_date,
+       NVL (pa.appraisal_system_status,
+            DECODE (pa.OPEN, 'N', 'COMPLETED', 'OLDAPPR')
+           ) AS appraisal_system_status,
+       'MAINAP' AS participation_type, 'DisableUpdate' AS upd_status,
+       DECODE (NVL (pa.appraisal_system_status,
+                    DECODE (pa.OPEN, 'N', 'COMPLETED', 'OLDAPPR')
+                   ),
+               'COMPLETED', 'EnableDelete',
+               'DisableDelete'
+              ) AS del_status,
+       DECODE
+           (fnd_profile.VALUE ('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),
+            'G', ppfmainappraiser.GLOBAL_NAME,
+            ppfmainappraiser.local_name
+           ) main_ap_name,
+       hl.meaning AS appr_status, 'OPEN' AS particip_status,
+       DECODE
+          (fnd_profile.VALUE ('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),
+           'G', ppfappraiser.GLOBAL_NAME,
+           ppfappraiser.local_name
+          ) appraiser_name,
+       'ViewMAAppr' view_action, 'UpdateMAAppr' update_action,
+       pa.appraisal_id action_id, pa.business_group_id,
+       pa.appraisee_person_id, pa.main_appraiser_id,
+       hl1.meaning AS appr_status_meaning, pa.plan_id AS plan_id,
+       decode(nvl(pa.plan_id,-1),-1,'',(Select plan_name from PER_PERF_MGMT_PLANS where plan_id=pa.plan_id )) as PlanName
+       
+  FROM per_people_f ppfparty,
+       per_all_assignments_f paf,
+       per_people_f ppfperson,
+       per_appraisals pa,
+       hr_lookups hl,
+       hr_lookups hl1,
+       per_people_f ppfmainappraiser,
+       per_people_f ppfappraiser
+ WHERE 
+ 
+   :5 = 'Y'
+   AND  paf.supervisor_id = :6
+   AND ppfparty.person_id = ppfparty.person_id
+   AND paf.person_id = ppfparty.person_id
+   AND ppfparty.effective_start_date = (SELECT MAX (effective_start_date)
+                                          FROM per_people_f
+                                         WHERE person_id = ppfparty.person_id)
+   AND paf.effective_start_date = (SELECT MAX (effective_start_date)
+                                     FROM per_all_assignments_f
+                                    WHERE person_id = paf.person_id)
+   AND ppfperson.party_id = ppfparty.party_id
+   AND ppfperson.effective_start_date =
+                                      (SELECT MAX (effective_start_date)
+                                         FROM per_people_f
+                                        WHERE person_id = ppfperson.person_id)
+   AND ppfmainappraiser.person_id = paf.supervisor_id
+   AND TRUNC (SYSDATE) BETWEEN ppfmainappraiser.effective_start_date
+                           AND ppfmainappraiser.effective_end_date
+   AND ppfappraiser.person_id = pa.appraiser_person_id
+   AND TRUNC (SYSDATE) BETWEEN ppfappraiser.effective_start_date
+                           AND ppfappraiser.effective_end_date
+   AND pa.appraisee_person_id = ppfperson.person_id
+   AND hl.lookup_type = 'APPRAISAL_SYSTEM_STATUS'
+   AND hl.lookup_code =
+          NVL (appraisal_system_status,
+               DECODE (pa.OPEN, 'N', 'COMPLETED', 'ONGOING')
+              )
+   AND NVL (pa.system_type, 'OLDAPP') <> 'SELF'
+   AND NVL (appraisal_system_status,
+            DECODE (pa.OPEN, 'N', 'COMPLETED', 'OLDAPPR')
+           ) = 'COMPLETED'
+   AND 'APPRAISAL_TYPE' = hl1.lookup_type(+)
+   AND pa.TYPE = hl1.lookup_code(+)
+   and ( 
+    (:7 = 'W' AND ( ppfparty.current_employee_flag = 'Y'  or  ppfparty.current_npw_flag = 'Y'  )) OR
+    (:8 = 'T' AND   ( ppfparty.current_employee_flag is null  AND  ppfparty.current_npw_flag is null  ) )
+    )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISAL_ID"
+      Expression="APPRAISAL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalDate"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISAL_DATE"
+      Expression="APPRAISAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalPeriodStartDate"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISAL_PERIOD_START_DATE"
+      Expression="APPRAISAL_PERIOD_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalPeriodEndDate"
+      IsPersistent="false"
+      Precision="30"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISAL_PERIOD_END_DATE"
+      Expression="APPRAISAL_PERIOD_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraisalSystemStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISAL_SYSTEM_STATUS"
+      Expression="APPRAISAL_SYSTEM_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParticipationType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTICIPATION_TYPE"
+      Expression="PARTICIPATION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdStatus"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPD_STATUS"
+      Expression="UPD_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DelStatus"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEL_STATUS"
+      Expression="DEL_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MainApName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAIN_AP_NAME"
+      Expression="MAIN_AP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPR_STATUS"
+      Expression="APPR_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParticipStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTICIP_STATUS"
+      Expression="PARTICIP_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraiserName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISER_NAME"
+      Expression="APPRAISER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ViewAction"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ACTION"
+      Expression="VIEW_ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateAction"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_ACTION"
+      Expression="UPDATE_ACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_ID"
+      Expression="ACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BUSINESS_GROUP_ID"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppraiseePersonId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="APPRAISEE_PERSON_ID"
+      Expression="APPRAISEE_PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MainAppraiserId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAIN_APPRAISER_ID"
+      Expression="MAIN_APPRAISER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApprStatusMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPR_STATUS_MEANING"
+      Expression="APPR_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PLAN_ID"
+      Expression="PLAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Planname"
+      IsPersistent="false"
+      Precision="400"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PLANNAME"
+      Expression="PLANNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="400" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentEmployeeFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_EMPLOYEE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrentNpwFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT_NPW_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

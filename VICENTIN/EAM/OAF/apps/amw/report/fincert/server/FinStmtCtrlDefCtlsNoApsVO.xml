@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FinStmtCtrlDefCtlsNoApsVO.xml 120.1 2005/07/07 11:59 appldev noship $ -->
+
+<ViewObject
+   Name="FinStmtCtrlDefCtlsNoApsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.report.fincert.server.FinStmtCtrlDefCtlsNoApsVORowImpl"
+   ComponentClass="oracle.apps.amw.report.fincert.server.FinStmtCtrlDefCtlsNoApsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DISTINCT
+AUDIT_UNIT.NAME             ORGANIZATION_NAME,
+ACAVL.NAME                  CONTROL_NAME,
+ACAVL.DESCRIPTION           CONTROL_DESCRIPTION,
+AMW_CONTROLS_PAGE_PKG.GET_LOOKUP_VALUE('AMW_CONTROL_TYPE', ACAVL.CONTROL_TYPE) 
+                            CONTROL_TYPE,
+AMW_FINDINGS_PKG.CALCULATE_OPEN_FINDINGS ('AMW_PROJ_FINDING','PROJ_ORG_CTRL', ACA.CONTROL_ID,'PROJ_ORG', ACA.PK2,
+               null, null,
+               null, null,
+               null, null ) OPEN_FINDINGS,
+(  select aov.OPINION_VALUE_NAME
+   from AMW_OPINION_LOG_DETAILS aod, 
+        AMW_OPINION_VALUES_TL aov
+   WHERE aov.language=userenv('LANG') 
+     and OPINION.OPINION_LOG_ID = aod.OPINION_LOG_ID 
+     and aod.OPINION_VALUE_ID = aov.OPINION_VALUE_ID 
+     and aod.OPINION_COMPONENT_ID = ( select OPINION_COMPONENT_ID
+                                      from AMW_OPINION_COMPONTS_B
+                                      where OBJECT_OPINION_TYPE_ID = OPINION.OBJECT_OPINION_TYPE_ID 
+                                      and OPINION_COMPONENT_CODE = 'DESIGN') ) DESIGN_EFFECTIVE,
+(  select aov.OPINION_VALUE_NAME
+   from AMW_OPINION_LOG_DETAILS aod, 
+        AMW_OPINION_VALUES_TL aov
+   WHERE aov.language=userenv('LANG') 
+     and OPINION.OPINION_LOG_ID = aod.OPINION_LOG_ID 
+     and aod.OPINION_VALUE_ID = aov.OPINION_VALUE_ID 
+     and aod.OPINION_COMPONENT_ID = ( select OPINION_COMPONENT_ID
+                                      from AMW_OPINION_COMPONTS_B
+                                      where OBJECT_OPINION_TYPE_ID = OPINION.OBJECT_OPINION_TYPE_ID 
+                                      and OPINION_COMPONENT_CODE = 'OPERATING') ) OPERATING_EFFECTIVE,
+OPINION.AUTHOR              EVAL_AUTHOR,
+OPINION.AUTHORED_DATE       EVAL_DATE,   
+OPINION.AUDIT_RESULT        EVAL_RESULT,
+ACA.PK1                     FIN_CERTIFICATION_ID,
+ACA.PK2                     ORGANIZATION_ID,
+ACA.CONTROL_ID              CONTROL_ID,
+ACAVL.KEY_MITIGATING        KEY_CONTROL,
+STMT_SCOPE.OBJECT_TYPE      OBJECT_TYPE,
+STMT_SCOPE.OBJECT_ID        OBJECT_ID,
+(SELECT AOD.SUMMARY_TXT 
+ FROM AMW_OPINION_LOG_DETAILS AOD 
+ WHERE  AOD.OPINION_LOG_ID = OPINION.OPINION_LOG_ID
+ AND  AOD.OPINION_COMPONENT_ID = ( select OPINION_COMPONENT_ID
+                                      from AMW_OPINION_COMPONTS_B
+                                      where OBJECT_OPINION_TYPE_ID = OPINION.OBJECT_OPINION_TYPE_ID 
+                                      and OPINION_COMPONENT_CODE = 'OVERALL'))
+                     						  EVAL_SUMMARY
+FROM
+AMW_CONTROL_ASSOCIATIONS ACA,
+(select DISTINCT 
+           'FINANCIAL_ITEM' OBJECT_TYPE,
+           SCOPE.FINANCIAL_ITEM_ID OBJECT_ID,
+           SCOPE.ORGANIZATION_ID,
+           SCOPE.PROCESS_ID,
+           SCOPE.FIN_CERTIFICATION_ID
+       FROM AMW_FIN_CERT_SCOPE SCOPE,
+            AMW_CERTIFICATION_B FINCERT
+       WHERE    FINCERT.CERTIFICATION_ID = :1
+            AND SCOPE.FIN_CERTIFICATION_ID = FINCERT.CERTIFICATION_ID
+            AND SCOPE.STATEMENT_GROUP_ID = FINCERT.STATEMENT_GROUP_ID
+            AND SCOPE.FINANCIAL_STATEMENT_ID = FINCERT.FINANCIAL_STATEMENT_ID
+            AND SCOPE.ORGANIZATION_ID IS NOT NULL  AND SCOPE.PROCESS_ID IS NOT NULL
+    UNION 
+       SELECT DISTINCT 
+            'ACCOUNT' OBJECT_TEPE,
+             SCOPE.NATURAL_ACCOUNT_ID OBJECT_ID,
+             SCOPE.ORGANIZATION_ID,
+             SCOPE.PROCESS_ID,
+             SCOPE.FIN_CERTIFICATION_ID 
+        FROM AMW_FIN_CERT_SCOPE SCOPE,
+             AMW_CERTIFICATION_B FINCERT
+        WHERE   FINCERT.CERTIFICATION_ID = :2
+            AND SCOPE.FIN_CERTIFICATION_ID = FINCERT.CERTIFICATION_ID
+            AND SCOPE.STATEMENT_GROUP_ID = FINCERT.STATEMENT_GROUP_ID
+            AND SCOPE.FINANCIAL_STATEMENT_ID = FINCERT.FINANCIAL_STATEMENT_ID
+            AND SCOPE.ORGANIZATION_ID IS NOT NULL AND SCOPE.PROCESS_ID IS NOT NULL
+        ) STMT_SCOPE,
+AMW_OPINIONS_LOG_V OPINION,
+AMW_AUDIT_UNITS_V  AUDIT_UNIT,
+AMW_CONTROLS_ALL_VL ACAVL
+WHERE
+    ACA.OBJECT_TYPE = 'RISK_FINCERT'
+AND ACA.PK1 = STMT_SCOPE.FIN_CERTIFICATION_ID
+AND ACA.PK2 = STMT_SCOPE.ORGANIZATION_ID
+AND ACA.PK5 = OPINION.OPINION_LOG_ID (+)
+AND AUDIT_UNIT.ORGANIZATION_ID = ACA.PK2
+AND ACAVL.CONTROL_REV_ID = ACA.CONTROL_REV_ID
+AND (ACA.PK2, ACA.CONTROL_ID) NOT IN ( SELECT APA.PK2, APA.PK4
+                                       FROM AMW_AP_ASSOCIATIONS APA
+                                       WHERE APA.OBJECT_TYPE = 'CTRL_FINCERT'
+                                       AND APA.PK1 = :3)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CONTROL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlDescription"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CONTROL_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="CONTROL_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenFindings"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPEN_FINDINGS"
+      ColumnType="VARCHAR2"
+      Expression="OPEN_FINDINGS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DesignEffective"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DESIGN_EFFECTIVE"
+      ColumnType="VARCHAR2"
+      Expression="DESIGN_EFFECTIVE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingEffective"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OPERATING_EFFECTIVE"
+      ColumnType="VARCHAR2"
+      Expression="OPERATING_EFFECTIVE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalAuthor"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_AUTHOR"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_AUTHOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EVAL_DATE"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResult"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_RESULT"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinCertificationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FIN_CERTIFICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="FIN_CERTIFICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONTROL_ID"
+      ColumnType="VARCHAR2"
+      Expression="CONTROL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KeyControl"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="KEY_CONTROL"
+      ColumnType="VARCHAR2"
+      Expression="KEY_CONTROL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectType"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="OBJECT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

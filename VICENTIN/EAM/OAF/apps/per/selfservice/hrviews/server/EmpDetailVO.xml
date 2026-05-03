@@ -1,0 +1,609 @@
+<?xml version='1.0' encoding='US-ASCII' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmpDetailVO.xml 120.8 2008/03/04 13:15:07 rachakra noship $ -->
+
+<ViewObject
+   Name="EmpDetailVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.selfservice.hrviews.server.EmpDetailVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT ppf.first_name                First_Name,
+       ppf.last_name                 Last_Name,   
+ decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',ppf.global_name,ppf.local_name)    Full_Name,
+       ppf.PREVIOUS_LAST_NAME        Previous_Last_Name,
+       ppf.employee_number           Employee_Number,
+       HR_GENERAL.DECODE_LOOKUP('MAR_STATUS',ppf.MARITAL_STATUS) Marital_Status,
+       ppf.NATIONAL_IDENTIFIER       National_Identifier,
+       HR_GENERAL.DECODE_LOOKUP('SEX',ppf.SEX) Gender,
+       ppf.DATE_OF_BIRTH             Date_Of_Birth,
+       hr_general.decode_lookup('REGISTERED_DISABLED',ppf.registered_disabled_flag)  Disability,
+       ppf.ORIGINAL_DATE_OF_HIRE     Date_First_Hired,
+       decode(ppf.original_date_of_hire ,ser.date_start, to_date(null), ser.date_start) Latest_Hire_Date,
+       nvl(ser.date_start,to_date(null))  Last_Hire_Date,
+       ser.actual_termination_date   Termination_Date,
+       pp.phone_number               Work_Phone,
+       ppf.email_address             Work_Email,
+       ppf.person_id                 Person_Id,
+       ppf.KNOWN_AS                  Preferred_Name,
+       hr_person_type_usage_info.get_user_person_type(trunc(sysdate), ppf.person_id)   Person_Type,
+       HR_GENERAL.DECODE_LOOKUP('EMP_CAT',ass.employment_category) employment_category,
+      hr_general.decode_lookup('YES_NO',ppf.rehire_recommendation)Rehire,
+       HR_GENERAL.DECODE_LOOKUP('LEAV_REAS',ser.leaving_reason) termination_reason,
+       org.attribute1                Cost_Center,
+       org_tl.name                   Organisation_Name,
+       decode(fnd_profile.value('HR_LOCAL_OR_GLOBAL_NAME_FORMAT'),'G',sup.global_name,sup.local_name)  Manager_Name,
+       loc.location_code             Location,
+       nvl(ass.assignment_id,-1)             Primary_Assignment_Id,
+       ass.effective_start_date      Assignment_Start_Date,
+       ass.effective_end_date        Assignment_End_Date,
+       NVL(pasts_tl.user_status,past_tl.user_status)      Assignment_Status,
+       ass.job_id                    Assignment_Job_Id,
+       ass.grade_id                  Assignment_Grade_Id,
+       ass.position_id               Assignment_Position_Id,
+       ass.normal_hours              Work_Hours,
+       HR_GENERAL.DECODE_LOOKUP('WORK_SCHEDULE',ppf.work_schedule ) Work_Schedule,
+       ppf.effective_start_date      Person_Effective_Start_Date,
+       ppf.effective_end_date        Person_Effective_End_Date,
+       nvl(ser.period_of_service_id,-1) period_of_service_id,
+       ser.comments                  Termination_Comments,
+       ppf.business_group_id,
+hr_mee_views_gen.getAYOS(ppf.person_id) adjusted_years_of_service,
+to_char(trunc(ser.ADJUSTED_SVC_DATE),'DD-Mon-RRRR') Adjusted_service_date,
+hr_mee_views_gen.getYOS(ppf.person_id) years_of_service
+FROM per_all_people_f sup,
+     per_all_people_f ppf,
+     hr_all_organization_units org,
+     per_phones pp,
+     hr_locations_all_tl loc,
+     hr_all_organization_units_tl org_tl,
+     per_all_assignments_f ass,
+     per_assignment_status_types past,
+     per_assignment_status_types_tl past_tl,
+     per_ass_status_type_amends pasts,
+     per_ass_status_type_amends_tl pasts_tl,
+     per_periods_of_service ser
+WHERE ppf.person_id = ass.person_id
+  AND trunc(sysdate) between ppf.effective_start_date AND ppf.effective_end_date
+  AND ppf.person_id = ser.person_id
+  AND ass.period_of_service_id = ser.period_of_service_id
+  AND ser.date_start = (select max(ps.date_start) from per_periods_of_service ps
+  where trunc(sysdate) >= ps.date_start and ppf.person_id = ps.person_id)
+  AND (select max(paf2.effective_start_date) from per_all_assignments_f paf2 
+  where paf2.assignment_id = ass.assignment_id
+  and trunc(sysdate) >= paf2.effective_start_date) 
+  between ass.effective_start_date AND ass.effective_end_date
+  AND ass.assignment_type = 'E'
+  AND ass.primary_flag = 'Y'
+  AND ass.supervisor_id = sup.person_id(+)
+  AND ass.assignment_status_type_id = past.assignment_status_type_id (+)
+  AND past.assignment_status_type_id = past_tl.assignment_status_type_id (+)
+  AND past_tl.LANGUAGE(+) = userenv('LANG')
+  AND ass.assignment_status_type_id = pasts.assignment_status_type_id (+)
+  AND ass.business_group_id  = pasts.business_group_id (+)
+  AND pasts.ass_status_type_amend_id = pasts_tl.ass_status_type_amend_id (+)
+  AND pasts_tl.LANGUAGE(+) = userenv('LANG')
+  AND ass.organization_id = org.organization_id
+  AND org.organization_id = org_tl.organization_id(+)
+  AND org_tl.LANGUAGE(+) = userenv('LANG')
+  AND ass.location_id = loc.location_id(+)
+  AND loc.LANGUAGE(+) = userenv('LANG')
+  AND pp.parent_id(+) = ppf.person_id
+  AND pp.parent_table(+) = 'PER_ALL_PEOPLE_F'
+  AND pp.phone_type(+) = 'W1'
+  AND trunc(sysdate) between nvl(pp.date_from(+),sysdate) and nvl(pp.date_to(+),sysdate)
+  AND trunc(sysdate) between ppf.effective_start_date AND ppf.effective_end_date 
+  AND ass.effective_start_date BETWEEN sup.effective_start_date(+) AND sup.effective_end_date(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FirstName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FIRST_NAME"
+      Expression="FIRST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_NAME"
+      Expression="LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreviousLastName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREVIOUS_LAST_NAME"
+      Expression="PREVIOUS_LAST_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_NUMBER"
+      Expression="EMPLOYEE_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaritalStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MARITAL_STATUS"
+      Expression="MARITAL_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NationalIdentifier"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NATIONAL_IDENTIFIER"
+      Expression="NATIONAL_IDENTIFIER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Gender"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GENDER"
+      Expression="GENDER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateOfBirth"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_OF_BIRTH"
+      Expression="DATE_OF_BIRTH"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Disability"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISABILITY"
+      Expression="DISABILITY"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateFirstHired"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_FIRST_HIRED"
+      Expression="DATE_FIRST_HIRED"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LatestHireDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LATEST_HIRE_DATE"
+      Expression="LATEST_HIRE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastHireDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_HIRE_DATE"
+      Expression="LAST_HIRE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TerminationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TERMINATION_DATE"
+      Expression="TERMINATION_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkPhone"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORK_PHONE"
+      Expression="WORK_PHONE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkEmail"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORK_EMAIL"
+      Expression="WORK_EMAIL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreferredName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PREFERRED_NAME"
+      Expression="PREFERRED_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_TYPE"
+      Expression="PERSON_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmploymentCategory"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYMENT_CATEGORY"
+      Expression="EMPLOYMENT_CATEGORY"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rehire"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REHIRE"
+      Expression="REHIRE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TerminationReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERMINATION_REASON"
+      Expression="TERMINATION_REASON"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostCenter"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COST_CENTER"
+      Expression="COST_CENTER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganisationName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANISATION_NAME"
+      Expression="ORGANISATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MANAGER_NAME"
+      Expression="MANAGER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION"
+      Expression="LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryAssignmentId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_ASSIGNMENT_ID"
+      Expression="PRIMARY_ASSIGNMENT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStartDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ASSIGNMENT_START_DATE"
+      Expression="AssignmentStartDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentEndDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ASSIGNMENT_END_DATE"
+      Expression="AssignmentEndDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_STATUS"
+      Expression="AssignmentStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentJobId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_JOB_ID"
+      Expression="AssignmentJobId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentGradeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_GRADE_ID"
+      Expression="AssignmentGradeId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentPositionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNMENT_POSITION_ID"
+      Expression="AssignmentPositionId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkHours"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Scale="3"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WORK_HOURS"
+      Expression="WORK_HOURS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkSchedule"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORK_SCHEDULE"
+      Expression="WORK_SCHEDULE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonEffectiveStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PERSON_EFFECTIVE_START_DATE"
+      Expression="PERSON_EFFECTIVE_START_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonEffectiveEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PERSON_EFFECTIVE_END_DATE"
+      Expression="PERSON_EFFECTIVE_END_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodOfServiceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERIOD_OF_SERVICE_ID"
+      Expression="PERIOD_OF_SERVICE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TerminationComments"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERMINATION_COMMENTS"
+      Expression="TERMINATION_COMMENTS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BUSINESS_GROUP_ID"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustedYearsOfService"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Scale="2"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="adjusted_years_of_service"
+      Expression="adjusted_years_of_service"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustedServiceDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADJUSTED_SERVICE_DATE"
+      Expression="ADJUSTED_SERVICE_DATE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="YearsOfService"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Scale="2"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="years_of_service"
+      Expression="years_of_service"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

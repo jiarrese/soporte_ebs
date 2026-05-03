@@ -1,0 +1,1368 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AuditReportLinesVO.xml 120.34.12010000.4 2010/05/11 09:59:37 rveliche ship $ -->
+
+<ViewObject
+   Name="AuditReportLinesVO"
+   OrderBy="distribution_line_number"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.oie.audit.server.AuditReportLinesVORowImpl"
+   ComponentClass="oracle.apps.ap.oie.audit.server.AuditReportLinesVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="20"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="ROW_DISPLAY_PREFIX_ATTR_NAME" Value ="OIEErrorPrefix" />
+   </Properties>
+   <SQLQuery><![CDATA[
+SELECT aerl.REPORT_HEADER_ID, 
+       aerl.LAST_UPDATE_DATE, 
+       aerl.LAST_UPDATED_BY, 
+       aerl.ITEM_DESCRIPTION, 
+       aerl.SET_OF_BOOKS_ID, 
+       aerl.AMOUNT, 
+       aerl.CURRENCY_CODE, 
+       aerl.VAT_CODE, 
+       aerl.LINE_TYPE_LOOKUP_CODE,
+       aerl.LAST_UPDATE_LOGIN, 
+       aerl.CREATION_DATE, 
+       aerl.CREATED_BY, 
+       aerl.DISTRIBUTION_LINE_NUMBER, 
+       aerl.REFERENCE_1, 
+       aerl.REFERENCE_2, 
+       aerl.AWT_GROUP_ID, 
+       aerl.ORG_ID, 
+       aerl.RECEIPT_VERIFIED_FLAG,
+       aerl.JUSTIFICATION_REQUIRED_FLAG, 
+       aerl.REPORT_LINE_ID,
+       aerl.RECEIPT_REQUIRED_FLAG,
+       aerl.RECEIPT_MISSING_FLAG,
+       aerl.JUSTIFICATION, 
+       aerl.START_EXPENSE_DATE, 
+       aerl.END_EXPENSE_DATE, 
+       aerl.RECEIPT_CURRENCY_CODE, 
+       aerl.RECEIPT_CONVERSION_RATE, 
+       aerl.DAILY_AMOUNT, 
+       aerl.RECEIPT_CURRENCY_AMOUNT, 
+       aerl.WEB_PARAMETER_ID, 
+       aerl.AMOUNT_INCLUDES_TAX_FLAG,
+       aerl.ADJUSTMENT_REASON, 
+       aerl.POLICY_SHORTPAY_FLAG,
+       aerl.TAX_CODE_ID, 
+       aerl.MERCHANT_DOCUMENT_NUMBER, 
+       aerl.MERCHANT_NAME, 
+       aerl.MERCHANT_REFERENCE, 
+       aerl.MERCHANT_TAX_REG_NUMBER, 
+       aerl.MERCHANT_TAXPAYER_ID, 
+       aerl.CREDIT_CARD_TRX_ID, 
+       aerl.COMPANY_PREPAID_INVOICE_ID, 
+       aerl.NUMBER_PEOPLE, 
+       aerl.LOCATION_ID, 
+       aerl.ATTENDEES, 
+       aerl.NUMBER_ATTENDEES, 
+       aerl.LOCATION_TO_ID, 
+       aerl.ADJUSTMENT_REASON_CODE,
+       aerl.EXPENDITURE_TYPE,
+       aerl.itemization_parent_id,
+       aerl.SUBMITTED_AMOUNT,
+       aerl.allocation_split_code,
+       decode(aerl.itemization_parent_id, -1, null, AP_WEB_AUDIT_UTILS.get_line_status(aerl.REPORT_HEADER_ID, 
+                                          aerl.DISTRIBUTION_LINE_NUMBER)) line_status,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_amount(aerl.report_header_id, aerl.distribution_line_number)) allowable_amount,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_rate(aerl.report_header_id, aerl.distribution_line_number)) allowable_exchange_rate, 
+       AP_WEB_AUDIT_UTILS.get_awt_group_info(aerl.AWT_GROUP_ID,
+                                             'name','VARCHAR2') awt_group_disp,
+       aerl.AMOUNT orig_amount,
+       aerl.RECEIPT_CONVERSION_RATE orig_receipt_conversion_rate,
+       decode(aerl.itemization_parent_id,
+              null, decode(AP_WEB_AUDIT_UTILS.is_personal_expense(aerl.web_parameter_id),
+                           'Y', (select DECODE(trx.CATEGORY,
+                                              'BUSINESS',trx.transaction_amount,
+                                               to_number(null))
+                                 from AP_CREDIT_CARD_TRXNS_all trx
+                                 where trx.trx_id = aerl.credit_card_trx_id
+                                )
+                           ),
+              aerl.receipt_currency_amount) itemized_receipt_amount,
+       DECODE(aerl.CREDIT_CARD_TRX_ID,
+              null,'N',
+              'Y') cc_trx,
+ AP_WEB_AUDIT_UTILS.get_expense_item_info(aerl.web_parameter_id,'category_code','VARCHAR2') category_code,
+AP_WEB_AUDIT_UTILS.get_concat_desc_flex(aerl.report_header_id, aerl.distribution_line_number) concat_desc_flex,
+       DECODE(category_code,
+              'PER_DIEM', to_char(start_expense_date, 'HH24:MI:SS'),
+              to_char(null)) start_time,
+       DECODE(category_code,
+              'PER_DIEM', to_char(end_expense_date, 'HH24:MI:SS'),
+              to_char(null)) end_time,
+       DECODE(category_code,
+              'PER_DIEM', NVL(num_pdm_days1,0) + NVL(num_pdm_days2,0) + NVL(num_pdm_days3,0),
+              NVL(end_expense_date - start_expense_date,0)+1) number_of_days,
+       DECODE(category_code,
+              'PER_DIEM', AP_WEB_AUDIT_UTILS.get_average_pdm_rate(aerl.report_header_id, aerl.distribution_line_number),
+              to_number(null)) avg_daily_rate,
+      DECODE(category_code,
+             'PER_DIEM', NVL(deduction_addition_amt1,0) + NVL(deduction_addition_amt2,0) + NVL(deduction_addition_amt3,0),
+              to_number(null)) deductions_and_additions,
+       aerl.location location_expense_incurred,
+       AP_WEB_POLICY_UTILS.get_location(location_to_id) destination_location,
+       AP_WEB_POLICY_UTILS.get_lookup_meaning('OIE_MILEAGE_RATE_ADJUSTED',
+                                              aerl.MILEAGE_RATE_ADJUSTED_FLAG) mileage_rate_adjusted,
+
+       AP_WEB_AUDIT_UTILS.get_allowable_daily_sum(aerl.report_header_id, aerl.distribution_line_number) allowable_daily_sum,
+       AP_WEB_AUDIT_UTILS.is_personal_expense(aerl.web_parameter_id) personal_expense,
+       AP_WEB_AUDIT_UTILS.is_rounding_line(aerl.web_parameter_id) rounding_line,
+      AP_WEB_AUDIT_UTILS.get_expense_type(aerl.web_parameter_id) expense_type_name,
+      aerl.WEB_PARAMETER_ID orig_web_parameter_id,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_cc_amount(aerl.report_header_id, aerl.distribution_line_number)) allowable_cc_amount,
+      DECODE(aerl.itemization_parent_id, null, 'N', -1, 
+                 DECODE(aerl.credit_card_trx_id,
+                        null,
+                        'N',
+                        AP_WEB_AUDIT_UTILS.has_default_cc_itemization(aerl.credit_card_trx_id)), 'N') provider_itemization,
+       aerl.VAT_CODE vat_code_disp,
+decode(AP_WEB_AUDIT_UTILS.isAttendeeAvailable(aerl.report_line_id), 'Y', 'A', 'B') attendee_info, 
+       proj.segment1 project_number, proj.name project_name,
+       task.task_number, task.task_name,
+       award.award_number, award.award_short_name as award_name,
+       hr.name as expend_org_name,
+'Allocations' as allocation_switcher,
+'CodeCombinationId' as accounting_switcher,
+'Details' as detail_switcher, 
+       aerl.IMAGE_RECEIPT_REQUIRED_FLAG,
+       aerl.RECEIPTS_ISSUE 
+FROM AP_EXPENSE_REPORT_LINES_ALL aerl,
+     ap_exp_report_dists_all ApExpReportDistEO,
+     PA_PROJECTS_ALL proj,
+     PA_TASKS task,
+     GMS_AWARDS award,
+     hr_organization_units hr
+WHERE ApExpReportDistEO.report_line_id(+) = aerl.report_line_id 
+  AND proj.project_id(+) = ApExpReportDistEO.project_id 
+  AND task.task_id(+) = ApExpReportDistEO.task_id 
+  AND award.award_id(+) = ApExpReportDistEO.award_id
+  AND hr.organization_id(+) = ApExpReportDistEO.expenditure_organization_id
+  AND allocation_split_code is null
+UNION ALL
+SELECT aerl.REPORT_HEADER_ID, 
+       aerl.LAST_UPDATE_DATE, 
+       aerl.LAST_UPDATED_BY, 
+       aerl.ITEM_DESCRIPTION, 
+       aerl.SET_OF_BOOKS_ID, 
+       aerl.AMOUNT, 
+       aerl.CURRENCY_CODE, 
+       aerl.VAT_CODE, 
+       aerl.LINE_TYPE_LOOKUP_CODE,
+       aerl.LAST_UPDATE_LOGIN, 
+       aerl.CREATION_DATE, 
+       aerl.CREATED_BY, 
+       aerl.DISTRIBUTION_LINE_NUMBER, 
+       aerl.REFERENCE_1, 
+       aerl.REFERENCE_2, 
+       aerl.AWT_GROUP_ID, 
+       aerl.ORG_ID, 
+       aerl.RECEIPT_VERIFIED_FLAG,
+       aerl.JUSTIFICATION_REQUIRED_FLAG, 
+       aerl.REPORT_LINE_ID,
+       aerl.RECEIPT_REQUIRED_FLAG,
+       aerl.RECEIPT_MISSING_FLAG,
+       aerl.JUSTIFICATION, 
+       aerl.START_EXPENSE_DATE, 
+       aerl.END_EXPENSE_DATE, 
+       aerl.RECEIPT_CURRENCY_CODE, 
+       aerl.RECEIPT_CONVERSION_RATE, 
+       aerl.DAILY_AMOUNT, 
+       aerl.RECEIPT_CURRENCY_AMOUNT, 
+       aerl.WEB_PARAMETER_ID, 
+       aerl.AMOUNT_INCLUDES_TAX_FLAG,
+       aerl.ADJUSTMENT_REASON, 
+       aerl.POLICY_SHORTPAY_FLAG,
+       aerl.TAX_CODE_ID, 
+       aerl.MERCHANT_DOCUMENT_NUMBER, 
+       aerl.MERCHANT_NAME, 
+       aerl.MERCHANT_REFERENCE, 
+       aerl.MERCHANT_TAX_REG_NUMBER, 
+       aerl.MERCHANT_TAXPAYER_ID, 
+       aerl.CREDIT_CARD_TRX_ID, 
+       aerl.COMPANY_PREPAID_INVOICE_ID, 
+       aerl.NUMBER_PEOPLE, 
+       aerl.LOCATION_ID, 
+       aerl.ATTENDEES, 
+       aerl.NUMBER_ATTENDEES, 
+       aerl.LOCATION_TO_ID, 
+       aerl.ADJUSTMENT_REASON_CODE,
+       aerl.EXPENDITURE_TYPE,
+       aerl.itemization_parent_id,
+       aerl.SUBMITTED_AMOUNT,
+       aerl.allocation_split_code,
+       decode(aerl.itemization_parent_id, -1, null, AP_WEB_AUDIT_UTILS.get_line_status(aerl.REPORT_HEADER_ID, 
+                                          aerl.DISTRIBUTION_LINE_NUMBER)) line_status,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_amount(aerl.report_header_id, aerl.distribution_line_number)) allowable_amount,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_rate(aerl.report_header_id, aerl.distribution_line_number)) allowable_exchange_rate, 
+       AP_WEB_AUDIT_UTILS.get_awt_group_info(aerl.AWT_GROUP_ID,
+                                             'name','VARCHAR2') awt_group_disp,
+       aerl.AMOUNT orig_amount,
+       aerl.RECEIPT_CONVERSION_RATE orig_receipt_conversion_rate,
+       decode(aerl.itemization_parent_id, 
+              null, decode(AP_WEB_AUDIT_UTILS.is_personal_expense(aerl.web_parameter_id),
+                           'Y', (select DECODE(trx.CATEGORY,
+                                              'BUSINESS',trx.transaction_amount,
+                                               to_number(null))
+                                 from AP_CREDIT_CARD_TRXNS_all trx
+                                 where trx.trx_id = aerl.credit_card_trx_id
+                                )
+                           ),
+              aerl.receipt_currency_amount) itemized_receipt_amount,
+       DECODE(aerl.CREDIT_CARD_TRX_ID,
+              null,'N',
+              'Y') cc_trx,
+ AP_WEB_AUDIT_UTILS.get_expense_item_info(aerl.web_parameter_id,'category_code','VARCHAR2') category_code,
+AP_WEB_AUDIT_UTILS.get_concat_desc_flex(aerl.report_header_id, aerl.distribution_line_number) concat_desc_flex,
+       DECODE(category_code,
+              'PER_DIEM', to_char(start_expense_date, 'HH24:MI:SS'),
+              to_char(null)) start_time,
+       DECODE(category_code,
+              'PER_DIEM', to_char(end_expense_date, 'HH24:MI:SS'),
+              to_char(null)) end_time,
+       DECODE(category_code,
+              'PER_DIEM', NVL(num_pdm_days1,0) + NVL(num_pdm_days2,0) + NVL(num_pdm_days3,0),
+              NVL(end_expense_date - start_expense_date,0)+1) number_of_days,
+       DECODE(category_code,
+              'PER_DIEM', AP_WEB_AUDIT_UTILS.get_average_pdm_rate(aerl.report_header_id, aerl.distribution_line_number),
+              to_number(null)) avg_daily_rate,
+      DECODE(category_code,
+             'PER_DIEM', NVL(deduction_addition_amt1,0) + NVL(deduction_addition_amt2,0) + NVL(deduction_addition_amt3,0),
+              to_number(null)) deductions_and_additions,
+       aerl.location location_expense_incurred,
+       AP_WEB_POLICY_UTILS.get_location(location_to_id) destination_location,
+       AP_WEB_POLICY_UTILS.get_lookup_meaning('OIE_MILEAGE_RATE_ADJUSTED',
+                                              aerl.MILEAGE_RATE_ADJUSTED_FLAG) mileage_rate_adjusted,
+
+       AP_WEB_AUDIT_UTILS.get_allowable_daily_sum(aerl.report_header_id, aerl.distribution_line_number) allowable_daily_sum,
+       AP_WEB_AUDIT_UTILS.is_personal_expense(aerl.web_parameter_id) personal_expense,
+       AP_WEB_AUDIT_UTILS.is_rounding_line(aerl.web_parameter_id) rounding_line,
+      AP_WEB_AUDIT_UTILS.get_expense_type(aerl.web_parameter_id) expense_type_name,
+      aerl.WEB_PARAMETER_ID orig_web_parameter_id,
+       decode(aerl.itemization_parent_id, -1, to_number(null), AP_WEB_AUDIT_UTILS.get_allowable_cc_amount(aerl.report_header_id, aerl.distribution_line_number)) allowable_cc_amount,
+      DECODE(aerl.itemization_parent_id, null, 'N', -1,
+                 DECODE(aerl.credit_card_trx_id,
+                        null,
+                        'N', AP_WEB_AUDIT_UTILS.has_default_cc_itemization(aerl.credit_card_trx_id)), 'N') provider_itemization,
+       aerl.VAT_CODE vat_code_disp,
+decode(AP_WEB_AUDIT_UTILS.isAttendeeAvailable(aerl.report_line_id), 'Y', 'A', 'B') attendee_info, 
+null, null, null, null, null, null, null,
+'Allocations' as allocation_switcher,
+'CodeCombinationId' as accounting_switcher,
+'Details' as detail_switcher,
+       aerl.IMAGE_RECEIPT_REQUIRED_FLAG, 
+       aerl.RECEIPTS_ISSUE
+FROM AP_EXPENSE_REPORT_LINES_ALL aerl
+WHERE allocation_split_code is not null
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="aerl"
+      Entity="oracle.apps.ap.oie.server.ExpenseReportLineEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="ReportHeaderId"
+      IsNotNull="true"
+      EntityAttrName="ReportHeaderId"
+      EntityUsage="aerl"
+      AliasName="REPORT_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="aerl"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="aerl"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsNotNull="true"
+      EntityAttrName="ItemDescription"
+      EntityUsage="aerl"
+      AliasName="ITEM_DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetOfBooksId"
+      IsNotNull="true"
+      EntityAttrName="SetOfBooksId"
+      EntityUsage="aerl"
+      AliasName="SET_OF_BOOKS_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      EntityAttrName="Amount"
+      EntityUsage="aerl"
+      AliasName="AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsNotNull="true"
+      EntityAttrName="CurrencyCode"
+      EntityUsage="aerl"
+      AliasName="CURRENCY_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VatCode"
+      EntityAttrName="VatCode"
+      EntityUsage="aerl"
+      AliasName="VAT_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineTypeLookupCode"
+      IsNotNull="true"
+      EntityAttrName="LineTypeLookupCode"
+      EntityUsage="aerl"
+      AliasName="LINE_TYPE_LOOKUP_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="aerl"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      EntityAttrName="CreationDate"
+      EntityUsage="aerl"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      EntityAttrName="CreatedBy"
+      EntityUsage="aerl"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionLineNumber"
+      EntityAttrName="DistributionLineNumber"
+      EntityUsage="aerl"
+      AliasName="DISTRIBUTION_LINE_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reference1"
+      EntityAttrName="Reference1"
+      EntityUsage="aerl"
+      AliasName="REFERENCE_1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reference2"
+      EntityAttrName="Reference2"
+      EntityUsage="aerl"
+      AliasName="REFERENCE_2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwtGroupId"
+      EntityAttrName="AwtGroupId"
+      EntityUsage="aerl"
+      AliasName="AWT_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      EntityAttrName="OrgId"
+      EntityUsage="aerl"
+      AliasName="ORG_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptVerifiedFlag"
+      EntityAttrName="ReceiptVerifiedFlag"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_VERIFIED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JustificationRequiredFlag"
+      EntityAttrName="JustificationRequiredFlag"
+      EntityUsage="aerl"
+      AliasName="JUSTIFICATION_REQUIRED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportLineId"
+      EntityAttrName="ReportLineId"
+      EntityUsage="aerl"
+      AliasName="REPORT_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptRequiredFlag"
+      EntityAttrName="ReceiptRequiredFlag"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_REQUIRED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptMissingFlag"
+      EntityAttrName="ReceiptMissingFlag"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_MISSING_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Justification"
+      EntityAttrName="Justification"
+      EntityUsage="aerl"
+      AliasName="JUSTIFICATION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartExpenseDate"
+      EntityAttrName="StartExpenseDate"
+      EntityUsage="aerl"
+      AliasName="START_EXPENSE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndExpenseDate"
+      EntityAttrName="EndExpenseDate"
+      EntityUsage="aerl"
+      AliasName="END_EXPENSE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptCurrencyCode"
+      EntityAttrName="ReceiptCurrencyCode"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_CURRENCY_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptConversionRate"
+      EntityAttrName="ReceiptConversionRate"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_CONVERSION_RATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DailyAmount"
+      EntityAttrName="DailyAmount"
+      EntityUsage="aerl"
+      AliasName="DAILY_AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptCurrencyAmount"
+      EntityAttrName="ReceiptCurrencyAmount"
+      EntityUsage="aerl"
+      AliasName="RECEIPT_CURRENCY_AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WebParameterId"
+      EntityAttrName="WebParameterId"
+      EntityUsage="aerl"
+      AliasName="WEB_PARAMETER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountIncludesTaxFlag"
+      EntityAttrName="AmountIncludesTaxFlag"
+      EntityUsage="aerl"
+      AliasName="AMOUNT_INCLUDES_TAX_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustmentReason"
+      EntityAttrName="AdjustmentReason"
+      EntityUsage="aerl"
+      AliasName="ADJUSTMENT_REASON" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PolicyShortpayFlag"
+      EntityAttrName="PolicyShortpayFlag"
+      EntityUsage="aerl"
+      AliasName="POLICY_SHORTPAY_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxCodeId"
+      EntityAttrName="TaxCodeId"
+      EntityUsage="aerl"
+      AliasName="TAX_CODE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantDocumentNumber"
+      EntityAttrName="MerchantDocumentNumber"
+      EntityUsage="aerl"
+      AliasName="MERCHANT_DOCUMENT_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantName"
+      EntityAttrName="MerchantName"
+      EntityUsage="aerl"
+      AliasName="MERCHANT_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantReference"
+      EntityAttrName="MerchantReference"
+      EntityUsage="aerl"
+      AliasName="MERCHANT_REFERENCE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantTaxRegNumber"
+      EntityAttrName="MerchantTaxRegNumber"
+      EntityUsage="aerl"
+      AliasName="MERCHANT_TAX_REG_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantTaxpayerId"
+      EntityAttrName="MerchantTaxpayerId"
+      EntityUsage="aerl"
+      AliasName="MERCHANT_TAXPAYER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditCardTrxId"
+      EntityAttrName="CreditCardTrxId"
+      EntityUsage="aerl"
+      AliasName="CREDIT_CARD_TRX_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompanyPrepaidInvoiceId"
+      EntityAttrName="CompanyPrepaidInvoiceId"
+      EntityUsage="aerl"
+      AliasName="COMPANY_PREPAID_INVOICE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberPeople"
+      EntityAttrName="NumberPeople"
+      EntityUsage="aerl"
+      AliasName="NUMBER_PEOPLE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      EntityAttrName="LocationId"
+      EntityUsage="aerl"
+      AliasName="LOCATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attendees"
+      EntityAttrName="Attendees"
+      EntityUsage="aerl"
+      AliasName="ATTENDEES" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberAttendees"
+      EntityAttrName="NumberAttendees"
+      EntityUsage="aerl"
+      AliasName="NUMBER_ATTENDEES" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationToId"
+      EntityAttrName="LocationToId"
+      EntityUsage="aerl"
+      AliasName="LOCATION_TO_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustmentReasonCode"
+      EntityAttrName="AdjustmentReasonCode"
+      EntityUsage="aerl"
+      AliasName="ADJUSTMENT_REASON_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenditureType"
+      EntityAttrName="ExpenditureType"
+      EntityUsage="aerl"
+      AliasName="EXPENDITURE_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemizationParentId"
+      EntityAttrName="ItemizationParentId"
+      EntityUsage="aerl"
+      AliasName="ITEMIZATION_PARENT_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubmittedAmount"
+      EntityAttrName="SubmittedAmount"
+      EntityUsage="aerl"
+      AliasName="SUBMITTED_AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllocationSplitCode"
+      EntityAttrName="AllocationSplitCode"
+      EntityUsage="aerl"
+      AliasName="ALLOCATION_SPLIT_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_STATUS"
+      Expression="LINE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowableAmount"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ALLOWABLE_AMOUNT"
+      Expression="ALLOWABLE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowableExchangeRate"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ALLOWABLE_EXCHANGE_RATE"
+      Expression="ALLOWABLE_EXCHANGE_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwtGroupDisp"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AWT_GROUP_DISP"
+      Expression="AWT_GROUP_DISP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_AMOUNT"
+      Expression="ORIG_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigReceiptConversionRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_RECEIPT_CONVERSION_RATE"
+      Expression="ORIG_RECEIPT_CONVERSION_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemizedReceiptAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ITEMIZED_RECEIPT_AMOUNT"
+      Expression="ITEMIZED_RECEIPT_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CcTrx"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CC_TRX"
+      Expression="CC_TRX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryCode"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_CODE"
+      Expression="CATEGORY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConcatDescFlex"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONCAT_DESC_FLEX"
+      Expression="CONCAT_DESC_FLEX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartTime"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="START_TIME"
+      Expression="START_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndTime"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="END_TIME"
+      Expression="END_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfDays"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NUMBER_OF_DAYS"
+      Expression="NUMBER_OF_DAYS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvgDailyRate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVG_DAILY_RATE"
+      Expression="AVG_DAILY_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeductionsAndAdditions"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DEDUCTIONS_AND_ADDITIONS"
+      Expression="DEDUCTIONS_AND_ADDITIONS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationExpenseIncurred"
+      EntityAttrName="Location"
+      EntityUsage="aerl"
+      AliasName="LOCATION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DestinationLocation"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESTINATION_LOCATION"
+      Expression="DESTINATION_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MileageRateAdjusted"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MILEAGE_RATE_ADJUSTED"
+      Expression="MILEAGE_RATE_ADJUSTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowableDailySum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ALLOWABLE_DAILY_SUM"
+      Expression="ALLOWABLE_DAILY_SUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonalExpense"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSONAL_EXPENSE"
+      Expression="PERSONAL_EXPENSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoundingLine"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROUNDING_LINE"
+      Expression="ROUNDING_LINE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseTypeName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPENSE_TYPE_NAME"
+      Expression="EXPENSE_TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigWebParameterId"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_WEB_PARAMETER_ID"
+      Expression="ORIG_WEB_PARAMETER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllowableCcAmount"
+      IsPersistent="false"
+      Precision="1"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ALLOWABLE_CC_AMOUNT"
+      Expression="ALLOWABLE_CC_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProviderItemization"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROVIDER_ITEMIZATION"
+      Expression="PROVIDER_ITEMIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VatCodeDisp"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VAT_CODE_DISP"
+      Expression="VAT_CODE_DISP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttendeeInfo"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTENDEE_INFO"
+      Expression="ATTENDEE_INFO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECT_NUMBER"
+      Expression="PROJECT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECT_NAME"
+      Expression="PROJECT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskNumber"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_NUMBER"
+      Expression="TASK_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskName"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_NAME"
+      Expression="TASK_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardNumber"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AWARD_NUMBER"
+      Expression="AWARD_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwardName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AWARD_NAME"
+      Expression="AWARD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpendOrgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPEND_ORG_NAME"
+      Expression="EXPEND_ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AllocationSwitcher"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ALLOCATION_SWITCHER"
+      Expression="ALLOCATION_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountingSwitcher"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCOUNTING_SWITCHER"
+      Expression="ACCOUNTING_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailSwitcher"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DETAIL_SWITCHER"
+      Expression="DETAIL_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonalExpenseBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoundingLineBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CcExpenseBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineRoModeBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateRoModeBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateAdjusted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountAdjusted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PolicyNonComplianceViolation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MissingReceiptViolation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseTypeRoModeBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountRoModeBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OIEErrorPrefix"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MerchantFieldsRo"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxFieldsRo"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttachmentRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptCBoxRoMode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptVerifiedReadOnly"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountingRoModeBoolean"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CodeCombinationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenditureOrganizationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageReceiptRequiredFlag"
+      EntityAttrName="ImageReceiptRequiredFlag"
+      EntityUsage="aerl"
+      AliasName="IMAGE_RECEIPT_REQUIRED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptsIssue"
+      EntityAttrName="ReceiptsIssue"
+      EntityUsage="aerl"
+      AliasName="RECEIPTS_ISSUE" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ExpenseHeadersVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.HeaderToLinesVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="DistributionsVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.LineToDistributionsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>   
+   <ViewLinkAccessor
+      Name="LinePolicyViolationsVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.LineToViolationsVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ExpAttendeesVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.LineToAttendeesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ItemizedLinesVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.ItemizationVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ParentLinesVO"
+      ViewLink="oracle.apps.ap.oie.audit.server.ItemizationVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: OwnedResponsibilityVO.xml 120.2 2005/09/20 12:53:06 vbala noship $ -->
+
+<ViewObject
+   Name="OwnedResponsibilityVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select /*+ LEADING (tmp)
+           USE_NL (tmp fur)
+           INDEX (fur) */
+       ftl.responsibility_name,
+       fstl.security_group_name,
+       count(ppf.person_id) people_inmy_org,
+       count(fu.user_id) - count(ppf.person_id) people_outmy_org, 
+       ftl.responsibility_id,
+       ftl.application_id,
+       fstl.security_group_id,
+       decode(count(ppf.person_id), 0, 'PeopleInOrgDisable', 'PeopleInOrgEnable') in_link_switch,
+       decode(count(fu.user_id) - count(ppf.person_id), 0, 'PeopleOutOrgDisable', 'PeopleOutOrgEnable') out_link_switch 
+from per_responsibility_owner tmp,
+     (select U.user_id user_id,
+	wur.role_orig_system_id RESPONSIBILITY_ID,
+	(select application_id
+	  from fnd_application
+	 where application_short_name =
+		 replace(
+		   substr(WUR.ROLE_NAME,
+			INSTR(WUR.ROLE_NAME, '|', 1, 1)+1,
+			     ( INSTR(WUR.ROLE_NAME, '|', 1, 2)
+			      -INSTR(WUR.ROLE_NAME, '|', 1, 1)-1)
+			)
+		   ,'%col', ':')
+	) RESPONSIBILITY_APPLICATION_ID,
+	(select security_group_id
+	  from fnd_security_groups
+	 where security_group_key =
+		 replace(
+		   substr(WUR.ROLE_NAME,
+			  INSTR(WUR.ROLE_NAME, '|', 1, 3)+1
+			)
+		   ,'%col', ':')
+	) SECURITY_GROUP_ID,
+	fnd_date.canonical_to_date('1000/01/01') START_DATE,
+	fnd_date.canonical_to_date('9999/01/01') END_DATE
+	from fnd_user u,
+	wf_local_user_roles wur
+	where wur.user_name = u.user_name
+	and wur.role_orig_system = 'FND_RESP'
+	and not wur.role_name like 'FND_RESP|%|ANY'
+	and wur.partition_id = 2
+	and (((wur.start_date is NULL) or (trunc(sysdate) >= trunc(wur.start_date)))
+	and    ((wur.expiration_date is NULL) or
+	  (trunc(sysdate) < trunc(wur.expiration_date)))
+	and    ((wur.user_start_date is NULL) or
+	  (trunc(sysdate) >= trunc(wur.user_start_date)))
+	and    ((wur.user_end_date is NULL) or
+	  (trunc(sysdate) < trunc(wur.user_end_date)))
+	and    ((wur.role_start_date is NULL) or
+	  (trunc(sysdate) >= trunc(wur.role_start_date)))
+	and    ((wur.role_end_date is NULL) or
+	  (trunc(sysdate) < trunc(wur.role_end_date))))
+     ) fur,
+     fnd_user fu,
+     per_people_f ppf,
+     per_all_people_f papf,
+     fnd_responsibility_tl ftl,
+     fnd_security_groups_tl fstl
+where fur.responsibility_id = tmp.responsibility_id
+  and fur.responsibility_application_id = tmp.application_id
+  and fur.security_group_id = tmp.security_group_id
+  and trunc(sysdate) between trunc(fur.start_date) and
+                             nvl(trunc(fur.end_date), trunc(sysdate))
+  and fur.user_id = fu.user_id
+  and trunc(sysdate) between trunc(fu.start_date) and
+                             nvl(trunc(fu.end_date), trunc(sysdate))
+  and fu.employee_id = ppf.person_id(+)
+  and trunc(sysdate) between ppf.effective_start_date(+) and
+                             ppf.effective_end_date(+)
+  and fu.employee_id = papf.person_id(+)
+  and trunc(sysdate) between papf.effective_start_date(+) and
+                             papf.effective_end_date(+)
+  and tmp.responsibility_id = ftl.responsibility_id
+  and tmp.application_id = ftl.application_id
+  and ftl.language = userenv('LANG')
+  and tmp.security_group_id = fstl.security_group_id
+  and fstl.language = userenv('LANG')
+group by ftl.responsibility_name,
+         fstl.security_group_name,
+         ftl.responsibility_id,
+         ftl.application_id,
+         fstl.security_group_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResponsibilityName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="RESPONSIBILITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="RESPONSIBILITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityGroupName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SECURITY_GROUP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SECURITY_GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeopleInmyOrg"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PEOPLEINMYORG"
+      ColumnType="VARCHAR2"
+      Expression="PEOPLE_INMY_ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeopleOutmyOrg"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PEOPLE_OUTMY_ORG"
+      ColumnType="VARCHAR2"
+      Expression="PEOPLE_OUTMY_ORG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResponsibilityId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESPONSIBILITY_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESPONSIBILITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="APPLICATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="APPLICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SECURITY_GROUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="SECURITY_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InLinkSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      AliasName="IN_LINK_SWITCH"
+      ColumnType="VARCHAR2"
+      Expression="IN_LINK_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutLinkSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="19"
+      Type="java.lang.String"
+      AliasName="OUT_LINK_SWITCH"
+      ColumnType="VARCHAR2"
+      Expression="OUT_LINK_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="19" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ResponsibilityId" />
+      <Item Value="ApplicationId" />
+      <Item Value="SecurityGroupId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="RespContextVO"
+      ViewLink="oracle.apps.per.selfservice.respowner.server.RespContextVL"
+      Type="oracle.jbo.Row"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ExpTypeElementLOVVO.xml 120.6 2007/08/23 09:35:03 rchennur noship $ -->
+
+<ViewObject
+   Name="ExpTypeElementLOVVO"
+   OrderBy="aliasvaluename"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.hxc.selfservice.timecard.server.ExpTypeElementLOVVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+ select distinct havtl.alias_value_name aliasValueName,
+          havtl.alias_value_id aliasvalueid
+from hxc_alias_values_tl havtl,
+hxc_alias_values hav,
+hxc_alias_definitions had
+where  hav.enabled_flag='Y'
+and had.alias_definition_id = substr(:1,2,length(:2)-2)
+and hav.alias_definition_id = had.alias_definition_id
+and havtl.alias_value_id = hav.alias_value_id
+and havtl.language = userenv('LANG')
+and hav.date_from <= FND_DATE.CANONICAL_TO_DATE(:3)
+and nvl(hav.date_to, hr_general.end_of_time) >= FND_DATE.CANONICAL_TO_DATE(:4)
+and exists (
+           select 'x'
+		   from
+		   PAY_ELEMENT_TYPES_F  ELEMENT,
+   		   PAY_ELEMENT_CLASSIFICATIONS CLASSIFICATION,
+		   PAY_ELEMENT_LINKS_F  LINK,
+		   PER_ALL_ASSIGNMENTS_F  ASGT,
+		   PER_PERIODS_OF_SERVICE  SERVICE_PERIOD,
+		   pa_online_expenditure_types_v pa
+		   where asgt.person_id = :5
+		   and  hav.attribute2 = pa.expenditure_type
+		   and hav.attribute3 = pa.system_linkage_function
+		   and to_number(hav.attribute1) = ELEMENT.element_type_id
+		    AND ELEMENT.EFFECTIVE_START_DATE <= FND_DATE.CANONICAL_TO_DATE(:6)
+           AND ELEMENT.EFFECTIVE_END_DATE >= FND_DATE.CANONICAL_TO_DATE(:7)
+		   AND ASGT.BUSINESS_GROUP_ID = LINK.BUSINESS_GROUP_ID
+           AND  ELEMENT.ELEMENT_TYPE_ID = LINK.ELEMENT_TYPE_ID
+		    AND ELEMENT.CLASSIFICATION_ID = CLASSIFICATION.CLASSIFICATION_ID
+          AND SERVICE_PERIOD.PERIOD_OF_SERVICE_ID = ASGT.PERIOD_OF_SERVICE_ID
+			AND asgt.effective_start_date <= fnd_date.canonical_to_date(:8)
+           AND asgt.effective_end_date >= fnd_date.canonical_to_date(:9)
+           and link.effective_start_date <= FND_DATE.CANONICAL_TO_DATE(:10)
+           and link.effective_end_date >= FND_DATE.CANONICAL_TO_DATE(:11)
+         AND ELEMENT.INDIRECT_ONLY_FLAG = 'N'
+         AND UPPER (ELEMENT.ELEMENT_NAME) <> 'VERTEX'
+          AND not exists
+      (select 1
+         from HR_ORGANIZATION_INFORMATION HOI,
+              PAY_LEGISLATION_RULES PLR
+        WHERE  plr.rule_type in
+             ('ADVANCE','ADVANCE_INDICATOR','ADV_DEDUCTION',
+              'PAY_ADVANCE_INDICATOR','ADV_CLEARUP','DEFER_PAY')
+          AND   plr.rule_mode = to_char(element.element_type_id)
+          AND  plr.legislation_code = hoi.org_information9
+          AND   HOI.ORGANIZATION_ID =  ASGT.ORGANIZATION_ID
+      )
+AND ELEMENT.CLOSED_FOR_ENTRY_FLAG = 'N'
+ AND ELEMENT.ADJUSTMENT_ONLY_FLAG = 'N'
+ AND ((LINK.PAYROLL_ID IS NOT NULL AND LINK.PAYROLL_ID = ASGT.PAYROLL_ID)
+      OR (LINK.LINK_TO_ALL_PAYROLLS_FLAG = 'Y' AND ASGT.PAYROLL_ID IS NOT NULL)
+  OR (LINK.PAYROLL_ID IS NULL AND LINK.LINK_TO_ALL_PAYROLLS_FLAG = 'N'))
+ AND  (LINK.ORGANIZATION_ID = ASGT.ORGANIZATION_ID OR LINK.ORGANIZATION_ID IS NULL)
+ AND  (LINK.POSITION_ID = ASGT.POSITION_ID OR LINK.POSITION_ID IS NULL)
+ AND  (LINK.JOB_ID = ASGT.JOB_ID OR LINK.JOB_ID IS NULL)
+ AND  (LINK.GRADE_ID = ASGT.GRADE_ID OR LINK.GRADE_ID IS NULL)
+ AND  (LINK.LOCATION_ID = ASGT.LOCATION_ID OR LINK.LOCATION_ID IS NULL)
+ AND  (LINK.PAY_BASIS_ID = ASGT.PAY_BASIS_ID OR LINK.PAY_BASIS_ID IS NULL)
+ AND  (LINK.EMPLOYMENT_CATEGORY = ASGT.EMPLOYMENT_CATEGORY OR LINK.EMPLOYMENT_CATEGORY IS NULL)
+  AND  (LINK.PEOPLE_GROUP_ID IS NULL
+        OR EXISTS (SELECT 1
+                     FROM PAY_ASSIGNMENT_LINK_USAGES_F USAGE
+                    WHERE USAGE.ASSIGNMENT_ID = ASGT.ASSIGNMENT_ID
+                      AND USAGE.ELEMENT_LINK_ID = LINK.ELEMENT_LINK_ID
+                      and usage.effective_start_date <= FND_DATE.CANONICAL_TO_DATE(:12)
+                      and usage.effective_end_date >= FND_DATE.CANONICAL_TO_DATE(:13)))
+ AND  (ELEMENT.PROCESSING_TYPE = 'R' OR ASGT.PAYROLL_ID IS NOT NULL)
+ AND (service_period.ACTUAL_TERMINATION_DATE IS NULL
+           OR (service_period.ACTUAL_TERMINATION_DATE IS NOT NULL
+               AND FND_DATE.CANONICAL_TO_DATE(:14) <=
+			   DECODE(ELEMENT.POST_TERMINATION_RULE,'L', nvl(service_period.LAST_STANDARD_PROCESS_DATE,hr_general.end_of_time),
+                'F', NVL(service_period.FINAL_PROCESS_DATE,hr_general.end_of_time),
+                  service_period.ACTUAL_TERMINATION_DATE))))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="AliasValueName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ALIASVALUENAME"
+      ColumnType="VARCHAR2"
+      Expression="AliasValueName"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AliasValueId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ALIASVALUEID"
+      ColumnType="NUMBER"
+      Expression="AliasValueId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

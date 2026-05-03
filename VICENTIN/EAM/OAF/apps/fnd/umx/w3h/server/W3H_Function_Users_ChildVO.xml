@@ -1,0 +1,238 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: W3H_Function_Users_ChildVO.xml 120.5 2008/04/30 12:02:30 spakanat noship $ -->
+
+<ViewObject
+   Name="W3H_Function_Users_ChildVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.umx.w3h.server.W3H_Function_Users_ChildVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select fr.responsibility_key,'No' Accessibility, 'R1' Reason,
+wur.user_name AS UserName
+from fnd_responsibility fr, fnd_resp_functions frf, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and (frf.responsibility_id=fr.responsibility_id and rule_type='F')
+and frm.function_id=frf.action_id  and frm.function_name= :1
+
+union all
+
+select fr.responsibility_key,'No' Accessibility, 'R2' Reason,
+wur.user_name AS UserName
+from fnd_resp_functions frf,wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and frf.responsibility_id=fr.responsibility_id and frf.rule_type='M'
+and fcm.menu_id=frf.action_id
+and frm.function_id=fcm.function_id
+and frm.function_name= :2
+
+union all
+
+select fr.responsibility_key,'No' Accessibility, 'R3' Reason,
+wur.user_name AS UserName
+from fnd_compiled_menu_functions fcm,fnd_responsibility fr,
+wf_user_role_assignments wur,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and fr.menu_id=fcm.menu_id
+and fcm.function_id=frm.function_id
+and fcm.grant_flag='N'
+and frm.function_name= :3
+
+union all
+
+/* Accessible through Grant */
+select fg.grantee_key,'Yes' Accessibility,
+decode(fg.grantee_type,'USER','R4',
+'GROUP',decode(wur.role_orig_system,'UMX','R6','R7'))
+Reason, wur.user_name AS UserName
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where  (fg.grantee_key=wur.role_name) AND fg.grantee_type IN ('USER', 'GROUP')  
+and (wur.effective_start_date <=sysdate or wur.effective_start_date is null)
+and (wur.effective_end_date is null or sysdate < wur.effective_end_date)
+and (fg.start_date <= sysdate  and (sysdate <= fg.end_date or fg.end_date is null))
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and frm.function_name=  :4
+
+union all
+
+
+select  fg.grantee_key,'Yes' Accessibility,
+ 'R5' Reason, 'GLOBAL' AS UserName
+ from fnd_grants fg,fnd_compiled_menu_functions fcm,
+ fnd_form_functions frm
+ where 
+  (fg.start_date <= sysdate  
+ and (sysdate <= fg.end_date or fg.end_date is null))
+ and fcm.menu_id=fg.menu_id
+ and frm.function_id=fcm.function_id
+ and fg.grantee_type='GLOBAL'
+ and frm.function_name= :5 
+
+union all
+
+
+select fg.grantee_key,'No' Accessibility,   
+'R8' Reason,   
+ 'GLOBAL' AS UserName   
+ from fnd_grants fg,fnd_compiled_menu_functions fcm,   
+ fnd_form_functions frm
+ WHERE ( (sysdate < fg.start_date  or sysdate > fg.end_date)  ) 
+ and fcm.menu_id=fg.menu_id   
+ and frm.function_id=fcm.function_id   
+ and fg.grantee_type='GLOBAL'   
+ and frm.function_name= :6
+
+
+union all
+
+/* Not Accessible through Grant */
+select fg.grantee_key,'No' Accessibility,
+'R8' Reason,
+wur.user_name AS UserName
+from fnd_grants fg,wf_user_role_assignments wur,fnd_compiled_menu_functions fcm,
+fnd_form_functions frm
+where fg.grantee_key=wur.role_name and fg.grantee_type IN ('USER', 'GROUP')  
+and ((sysdate < fg.start_date  or sysdate > fg.end_date)
+or (wur.effective_start_date > sysdate or wur.effective_end_date <= sysdate))
+and fcm.menu_id=fg.menu_id
+and frm.function_id=fcm.function_id
+and frm.function_name= :7
+
+union all
+
+
+
+/* This retrieves only those responsibilities through which Function is Accessible */
+select responsibility_key, 'Yes' Accessibility, 'R9' Reason,
+user_name AS UserName
+from
+(
+select fr.responsibility_key,
+frm.function_name,wur.user_name
+from wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and (wur.effective_start_date <=sysdate
+and (wur.effective_end_date is null or sysdate < wur.effective_end_date))
+and fcm.menu_id=fr.menu_id
+and frm.function_id=fcm.function_id
+and fcm.grant_flag='Y'
+and frm.function_name= :8
+
+minus
+(
+select fr.responsibility_key,
+frm.function_name,wur.user_name
+from fnd_responsibility fr, fnd_resp_functions frf, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and (frf.responsibility_id=fr.responsibility_id and frf.rule_type='F')
+and frm.function_id=frf.action_id
+and frm.function_name= :9
+
+union all
+
+select fr.responsibility_key,
+frm.function_name,wur.user_name
+from fnd_resp_functions frf,wf_user_role_assignments wur,fnd_responsibility fr,
+fnd_compiled_menu_functions fcm,fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and frf.responsibility_id=fr.responsibility_id and frf.rule_type='M'
+and fcm.menu_id=frf.action_id
+and frm.function_id=fcm.function_id
+and frm.function_name= :10
+)
+)
+
+union all
+
+/* Checks for user/resp effective start_date and end_date */
+select fr.responsibility_key,'No' Accessibility,
+'R10' Reason,
+wur.user_name AS UserName
+from fnd_responsibility fr, fnd_compiled_menu_functions fcm, wf_user_role_assignments wur,
+fnd_form_functions frm
+where substr(wur.role_name,instr(wur.role_name,'|',1,2)+1,
+(instr(wur.role_name,'|',1,3)-1-instr(wur.role_name,'|',1,2)))=fr.responsibility_key
+and fcm.menu_id=fr.menu_id
+and (wur.effective_start_date > sysdate or sysdate >= wur.effective_end_date)
+and frm.function_id=fcm.function_id  and frm.function_name= :11
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResponsibilityKey"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONSIBILITY_KEY"
+      Expression="RESPONSIBILITY_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Accessibility"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCESSIBILITY"
+      Expression="ACCESSIBILITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reason"
+      IsPersistent="false"
+      Precision="59"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REASON"
+      Expression="REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="59" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Username"
+      IsPersistent="false"
+      Precision="320"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USERNAME"
+      Expression="USERNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="320" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="W3H_Function_UsersVO"
+      ViewLink="oracle.apps.fnd.umx.w3h.server.W3H_Function_UsersVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,666 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: OspLinesVO.xml 120.9 2008/03/14 14:47:16 mpothuku ship $ -->
+
+<ViewObject
+   Name="OspLinesVO"
+   OrderBy="OSP_ORDER_ID,OSP_LINE_NUMBER"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ahl.osp.server.OspLinesVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT AhlOspOrderLineEO.OSP_ORDER_LINE_ID,
+       AhlOspOrderLineEO.OBJECT_VERSION_NUMBER, 
+       AhlOspOrderLineEO.LAST_UPDATE_DATE, 
+       AhlOspOrderLineEO.LAST_UPDATED_BY, 
+       AhlOspOrderLineEO.CREATION_DATE, 
+       AhlOspOrderLineEO.CREATED_BY, 
+       AhlOspOrderLineEO.LAST_UPDATE_LOGIN, 
+       AhlOspOrderLineEO.OSP_ORDER_ID, 
+       AhlOspOrderLineEO.OSP_LINE_NUMBER, 
+       AhlOspOrderLineEO.WORKORDER_ID, 
+       AhlOspOrderLineEO.STATUS_CODE, 
+       AhlOspOrderLineEO.SERVICE_ITEM_ID, 
+       AhlOspOrderLineEO.SERVICE_ITEM_DESCRIPTION, 
+       AhlOspOrderLineEO.SERVICE_ITEM_UOM_CODE, 
+       AhlOspOrderLineEO.NEED_BY_DATE, 
+       AhlOspOrderLineEO.SHIP_BY_DATE, 
+       AhlOspOrderLineEO.PO_LINE_ID, 
+       AhlOspOrderLineEO.PO_LINE_TYPE_ID, 
+       AhlOspOrderLineEO.OE_SHIP_LINE_ID, 
+       AhlOspOrderLineEO.OE_RETURN_LINE_ID, 
+       AhlOspOrderLineEO.OPERATION_ID, 
+       AhlOspOrderLineEO.EXCHANGE_INSTANCE_ID, 
+       AhlOspOrderLineEO.QUANTITY,
+       AhlOspOrderLineEO.SECURITY_GROUP_ID, 
+       AhlOspOrderLineEO.ATTRIBUTE_CATEGORY, 
+       AhlOspOrderLineEO.ATTRIBUTE1, 
+       AhlOspOrderLineEO.ATTRIBUTE2, 
+       AhlOspOrderLineEO.ATTRIBUTE3, 
+       AhlOspOrderLineEO.ATTRIBUTE4, 
+       AhlOspOrderLineEO.ATTRIBUTE5, 
+       AhlOspOrderLineEO.ATTRIBUTE6, 
+       AhlOspOrderLineEO.ATTRIBUTE7, 
+       AhlOspOrderLineEO.ATTRIBUTE8, 
+       AhlOspOrderLineEO.ATTRIBUTE9, 
+       AhlOspOrderLineEO.ATTRIBUTE10, 
+       AhlOspOrderLineEO.ATTRIBUTE11, 
+       AhlOspOrderLineEO.ATTRIBUTE12, 
+       AhlOspOrderLineEO.ATTRIBUTE13, 
+       AhlOspOrderLineEO.ATTRIBUTE14, 
+       AhlOspOrderLineEO.ATTRIBUTE15,
+       WO.workorder_name JOB_NUMBER,
+       (Select  concatenated_segments from mtl_system_items_kfv mtls
+        where mtls.inventory_item_id = AhlOspOrderLineEO.service_item_id
+          AND mtls.organization_id = 
+          decode(AhlOspOrderLineEO.workorder_id, null, AhlOspOrderLineEO.inventory_org_id, vst.organization_id))
+       SERVICE_ITEM_NUMBER,
+       nvl(FND1.MEANING, FND.MEANING) STATUS,
+       decode(AhlOspOrderLineEO.workorder_id, null, csii.instance_number, csiwo.instance_number)ITEM_INSTANCE_NUMBER,
+       csiex.instance_number EXCHANGE_INSTANCE_NUMBER,
+       'Y'  DELETE_FLAG,
+       decode(AhlOspOrderLineEO.workorder_id, null, AhlOspOrderLineEO.sub_inventory, null) SUB_INVENTORY ,
+       AhlOspOrderLineEO.INVENTORY_ITEM_ID ,
+       AhlOspOrderLineEO.INVENTORY_ORG_ID  ,
+       decode(AhlOspOrderLineEO.workorder_id, null, mtli.concatenated_segments, mtlwo.concatenated_segments)ITEM_NUMBER,
+       decode(AhlOspOrderLineEO.workorder_id, null, mtli.description, mtlwo.description) ITEM_DESCRIPTION,
+       AhlOspOrderLineEO.SERIAL_NUMBER     ,
+       AhlOspOrderLineEO.LOT_NUMBER         ,
+       AhlOspOrderLineEO.INVENTORY_ITEM_UOM  ,
+       AhlOspOrderLineEO.INVENTORY_ITEM_QUANTITY ,
+       paa.NAME PROJECT_NAME ,
+       pat.task_name PROJECT_TASK_NAME,
+       (select name from hr_all_organization_units where ORGANIZATION_ID = AhlOspOrderLineEO.INVENTORY_ORG_ID) ORGANIZATION_NAME,
+       NVL((select 'PreferredSvcItem' from AHL_INV_SERVICE_ITEM_RELS where INV_ITEM_ID = AhlOspOrderLineEO.INVENTORY_ITEM_ID and INV_ORG_ID = AhlOspOrderLineEO.INVENTORY_ORG_ID and 
+       rownum < 2),'AllSvcItem') SvcItemLov_Switcher,
+       mtlex.concatenated_segments EXCHANGE_ITEM_NUMBER,
+       csiex.serial_number EXCHANGE_INSTANCE_SL_NO,
+       AhlOspOrderLineEO.PO_REQ_LINE_ID,
+       decode(AHL_OSP_SHIPMENT_PUB.Is_part_chg_valid_for_ospline(AhlOspOrderLineEO.OSP_ORDER_LINE_ID),'Y','ShowPartNumChange','HidePartNumChange') PART_NUM_CHANGE,
+       csitld.instance_id ship_line_inst_id    
+FROM AHL_OSP_ORDER_LINES AhlOspOrderLineEO, 
+     AHL_OSP_ORDERS_B HEADER,
+     FND_LOOKUP_VALUES FND,
+     FND_LOOKUP_VALUES FND1,
+     ahl_workorders wo,
+     ahl_visits_b vst,
+     ahl_visit_tasks_b vts,
+     pa_projects_all paa,
+     pa_tasks pat,  
+     csi_item_instances csii,
+     mtl_system_items_kfv mtli,
+     csi_item_instances csiex,
+     mtl_system_items_kfv mtlex,
+     csi_item_instances csiwo,
+     mtl_system_items_kfv mtlwo,
+     csi_t_transaction_lines csitl,
+     csi_t_txn_line_details csitld       
+WHERE AhlOspOrderLineEO.OSP_ORDER_ID = HEADER.OSP_ORDER_ID  
+  AND HEADER.status_code = fnd.lookup_code(+)
+  AND fnd.lookup_type(+) = 'AHL_OSP_STATUS_TYPE'
+  AND fnd.LANGUAGE(+) = USERENV ('LANG')  
+  AND fnd1.lookup_type(+) = 'AHL_OSP_LINE_STATUS_TYPE'
+  AND fnd1.LANGUAGE(+) = USERENV ('LANG')
+  AND fnd1.lookup_code(+) = AhlOspOrderLineEO.status_code  
+  AND AhlOspOrderLineEO.workorder_id = wo.workorder_id(+)
+  AND wo.visit_task_id = vts.visit_task_id(+)
+  AND vts.visit_id = vst.visit_id(+)
+  AND vst.project_id = paa.project_id(+)
+  AND vts.project_task_id = pat.task_id(+)
+  AND csii.last_vld_organization_id(+) = AhlOspOrderLineEO.inventory_org_id
+  AND csii.inventory_item_id(+) = AhlOspOrderLineEO.inventory_item_id
+  AND csii.serial_number(+) = AhlOspOrderLineEO.serial_number
+  AND AhlOspOrderLineEO.inventory_item_id = mtli.inventory_item_id(+)
+  AND AhlOspOrderLineEO.inventory_org_id = mtli.organization_id(+)
+  AND csiex.instance_id(+) = AhlOspOrderLineEO.exchange_instance_id
+  AND csiex.inventory_item_id = mtlex.inventory_item_id(+)
+  AND csiex.inv_master_organization_id = mtlex.organization_id(+)
+  AND vts.instance_id = csiwo.instance_id(+)
+  AND csiwo.inventory_item_id = mtlwo.inventory_item_id(+)
+  AND csiwo.INV_MASTER_ORGANIZATION_ID = mtlwo.organization_id(+)
+  AND csitl.source_transaction_id(+) = AhlOspOrderLineEO.oe_ship_line_id
+  AND csitl.source_transaction_table(+) = 'OE_ORDER_LINES_ALL'
+  AND csitl.transaction_line_id = csitld.transaction_line_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.15" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <EntityUsage
+      Name="AhlOspOrderLineEO"
+      Entity="oracle.apps.ahl.schema.server.OspOrderLineEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="OspOrderLineId"
+      IsNotNull="true"
+      EntityAttrName="OspOrderLineId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OSP_ORDER_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsNotNull="true"
+      EntityAttrName="ObjectVersionNumber"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OBJECT_VERSION_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsNotNull="true"
+      EntityAttrName="CreationDate"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsNotNull="true"
+      EntityAttrName="CreatedBy"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OspOrderId"
+      IsNotNull="true"
+      EntityAttrName="OspOrderId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OSP_ORDER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OspLineNumber"
+      IsNotNull="true"
+      EntityAttrName="OspLineNumber"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OSP_LINE_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkorderId"
+      IsNotNull="true"
+      EntityAttrName="WorkorderId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="WORKORDER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      EntityAttrName="StatusCode"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="STATUS_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemId"
+      EntityAttrName="ServiceItemId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SERVICE_ITEM_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemDescription"
+      EntityAttrName="ServiceItemDescription"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SERVICE_ITEM_DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemUomCode"
+      EntityAttrName="ServiceItemUomCode"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SERVICE_ITEM_UOM_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      EntityAttrName="NeedByDate"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="NEED_BY_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipByDate"
+      EntityAttrName="ShipByDate"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SHIP_BY_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineId"
+      EntityAttrName="PoLineId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="PO_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineTypeId"
+      EntityAttrName="PoLineTypeId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="PO_LINE_TYPE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OeShipLineId"
+      EntityAttrName="OeShipLineId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OE_SHIP_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OeReturnLineId"
+      EntityAttrName="OeReturnLineId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OE_RETURN_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperationId"
+      EntityAttrName="OperationId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="OPERATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeInstanceId"
+      EntityAttrName="ExchangeInstanceId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="EXCHANGE_INSTANCE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      EntityAttrName="Quantity"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="QUANTITY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityGroupId"
+      EntityAttrName="SecurityGroupId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SECURITY_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      EntityAttrName="AttributeCategory"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE_CATEGORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      EntityAttrName="Attribute1"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      EntityAttrName="Attribute2"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      EntityAttrName="Attribute3"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE3" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      EntityAttrName="Attribute4"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE4" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      EntityAttrName="Attribute5"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE5" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      EntityAttrName="Attribute6"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE6" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      EntityAttrName="Attribute7"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE7" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      EntityAttrName="Attribute8"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE8" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      EntityAttrName="Attribute9"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE9" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      EntityAttrName="Attribute10"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE10" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      EntityAttrName="Attribute11"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE11" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      EntityAttrName="Attribute12"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE12" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      EntityAttrName="Attribute13"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE13" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      EntityAttrName="Attribute14"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE14" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      EntityAttrName="Attribute15"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="ATTRIBUTE15" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobNumber"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_NUMBER"
+      Expression="JOB_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE_ITEM_NUMBER"
+      Expression="SERVICE_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemInstanceNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_INSTANCE_NUMBER"
+      Expression="ITEM_INSTANCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeInstanceNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_INSTANCE_NUMBER"
+      Expression="EXCHANGE_INSTANCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELETE_FLAG"
+      Expression="DELETE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsNewRow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteImage"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EditImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubInventory"
+      IsUpdateable="false"
+      EntityAttrName="SubInventory"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SUB_INVENTORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsUpdateable="false"
+      EntityAttrName="InventoryItemId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="INVENTORY_ITEM_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryOrgId"
+      IsUpdateable="false"
+      EntityAttrName="InventoryOrgId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="INVENTORY_ORG_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WoPartNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="WoPartNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="ItemDescription"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SerialNumber"
+      IsUpdateable="false"
+      EntityAttrName="SerialNumber"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="SERIAL_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      IsUpdateable="false"
+      EntityAttrName="LotNumber"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="LOT_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemUom"
+      IsUpdateable="false"
+      EntityAttrName="InventoryItemUom"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="INVENTORY_ITEM_UOM" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemQuantity"
+      IsUpdateable="false"
+      EntityAttrName="InventoryItemQuantity"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="INVENTORY_ITEM_QUANTITY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectName"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ProjectName"
+      Expression="ProjectName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectTaskName"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECT_TASK_NAME"
+      Expression="INVENTORY_ITEM_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Show_Detail"
+      IsPersistent="false"
+      DefaultValue="False"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OrganizationName"
+      Expression="OrganizationName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SvcitemlovSwitcher"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SvcitemlovSwitcher"
+      Expression="SvcitemlovSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeItemNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_ITEM_NUMBER"
+      Expression="EXCHANGE_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExchangeInstanceSlNo"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXCHANGE_INSTANCE_SL_NO"
+      Expression="EXCHANGE_INSTANCE_SL_NO"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReqLineId"
+      EntityAttrName="PoReqLineId"
+      EntityUsage="AhlOspOrderLineEO"
+      AliasName="PO_REQ_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartNumChange"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PART_NUM_CHANGE"
+      Expression="PART_NUM_CHANGE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipLineInstId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SHIP_LINE_INST_ID"
+      Expression="SHIP_LINE_INST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

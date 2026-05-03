@@ -1,0 +1,892 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ListOfResourceBookingsVO.xml 120.15.12010000.3 2009/08/15 17:56:51 shwnayak ship $ -->
+
+<ViewObject
+   Name="ListOfResourceBookingsVO"
+   OrderBy="RESOURCETYPE desc,RESOURCENAME"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ota.admin.resource.server.ListOfResourceBookingsVORowImpl"
+   ComponentClass="oracle.apps.ota.admin.resource.server.ListOfResourceBookingsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+  TSR.NAME ResourceName,
+  LKP. meaning ResourceType,
+  TRB.quantity Quantity,
+  TRB.required_date_from FromDate,
+  TRB.required_date_to ToDate,
+  LP.meaning Status,
+  TRB.resource_booking_id ResourceBookingId,
+  ETL2.event_id  EventId,
+  SR.resource_type ResourceCode,
+  decode(TRB.primary_venue_flag, 'Y','PrimaryVenueEnabled', 'PrimaryVenueDisabled') as primary_venue_flag,
+  TRB.required_start_time FromTime,
+  TRB.required_end_time ToTime,
+  TRB.Forum_Id ForumId,
+  TRB.Chat_Id ChatId,
+  (Select Meaning From hr_lookups Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'S') ObjectType,  
+  ETL.title ObjectName,  
+  VEN.VENDOR_NAME Supplier,
+  ota_general.get_training_center(SR.training_center_id) TrainingCenter,
+  ota_general.get_location(SR.LOCATION_ID) Location,
+  (Select Meaning From hr_lookups Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'CL') ParentObjectType,
+  ETL2.title ParentObjectName,
+  TRB.event_id SessionId,
+  evt.parent_offering_id OfferingId,
+  evt.activity_version_id CourseId,
+  to_char(ETL2.event_id) ParentObjectId,
+  SR.trainer_id TrainerId,
+  SR.vendor_id SupplierId,
+  SR.training_center_id TrainingCenterId,
+  SR.location_id LocationId,
+  'SESSION' ObjectTypeCode,
+  'CLASS' ParentObjectTypeCode ,
+TRB.status StatusCode,
+'N' show_details,
+evt.course_start_date,
+evt.course_end_date,
+'N' Check_Box,
+ota_utility.get_lookup_meaning('YES_NO',trb.display_to_learner_flag,810) Display_Learner,
+ota_utility.get_lookup_meaning('YES_NO',trb.Book_entire_period_flag,810) Book_Period,
+evt.course_start_time,
+evt.course_end_time,
+decode(trb.status,'P',
+decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,
+trb.required_date_from,trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')),
+'Y','ResBookConflictEnabled','ResBookConflictDisabled')
+,decode(nvl(trb.book_entire_period_flag,'N'),'N',
+decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,trb.required_date_from,
+trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')), 'Y','ResBookConflictEnabled','ResBookConflictDisabled'),'ResBookConflictDisabled'))Resource_Conflict,
+tsr.supplied_resource_id,
+ftt.name Timezone_Name,
+trb.timezone_code Res_Timezone_code,
+ota_timezone_util.get_timezone_name(evt.timezone) event_timezone
+From
+  ota_resource_bookings TRB,       
+  ota_suppliable_resources_vl TSR,
+  hr_lookups LKP,
+  hr_lookups LP,
+  ota_suppliable_resources SR,
+  ota_events_tl ETL,
+  ota_events EVT,
+  PO_VENDORS VEN,
+  ota_events_tl ETL2,
+  fnd_timezones_tl ftt
+where             
+  EVT.EVENT_TYPE = 'SESSION'  and  --ADDED
+  TRB.supplied_resource_id = TSR.supplied_resource_id AND
+  LKP.lookup_type='RESOURCE_TYPE'  AND
+  LKP.lookup_code = TSR.resource_type  AND
+  LP.lookup_type =  'RESOURCE_BOOKING_STATUS' AND
+  LP.lookup_code = TRB.status    AND
+  TRB.supplied_resource_id = SR.supplied_resource_id AND
+  SR.business_group_id = ota_general.get_business_group_id() AND
+  ETL.EVENT_ID (+) = TRB.EVENT_ID AND
+  ETL.LANGUAGE(+) = USERENV('LANG') AND
+  VEN.VENDOR_ID(+) = SR.VENDOR_ID AND
+  TRB.EVENT_ID = EVT.EVENT_ID (+) AND
+  EVT.parent_event_id = ETL2.event_id  AND
+  ETL2.LANGUAGE = USERENV('LANG') AND
+  ftt.timezone_code = trb.timezone_code AND
+  ftt.language = USERENV('LANG')  AND
+ota_admin_access_util.admin_can_access_object('CL',evt.parent_event_id)='Y'
+union all  
+select 
+  TSR.NAME ResourceName,
+  LKP. meaning ResourceType,
+  TRB.quantity Quantity,
+  TRB.required_date_from FromDate,
+  TRB.required_date_to ToDate,
+  LP.meaning Status,
+  TRB.resource_booking_id ResourceBookingId,
+  TRB.event_id EventId,
+  SR.resource_type ResourceCode,
+  decode(TRB.primary_venue_flag, 'Y','PrimaryVenueEnabled', 'PrimaryVenueDisabled') as primary_venue_flag,
+  TRB.required_start_time FromTime,
+  TRB.required_end_time ToTime,
+  TRB.Forum_Id ForumId,
+  TRB.Chat_Id ChatId,
+  (Select Meaning From hr_lookups Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'CL') ObjectType,  
+  ETL.title ObjectName,  
+  VEN.VENDOR_NAME Supplier,
+  ota_general.get_training_center(SR.training_center_id) TrainingCenter,
+  ota_general.get_location(SR.LOCATION_ID) Location,
+  (Select Meaning From hr_lookups Where Lookup_type = 'OTA_CATALOG_OBJECT_TYPE' AND lookup_code = 'O') ParentObjectType,
+  OFT.name ParentObjectName,
+  to_number(null) SessionId,
+  evt.parent_offering_id OfferingId,
+  OFF.activity_version_id CourseId,
+  to_char(off.offering_id) ParentObjectId,
+  SR.trainer_id TrainerId,
+  SR.vendor_id SupplierId,
+  SR.training_center_id TrainingCenterId,
+  SR.location_id LocationId,
+  'CLASS' ObjectTypeCode,
+  'OFFERING' ParentObjectTypeCode ,
+  TRB.status StatusCode,
+  'N' show_details,
+  evt.course_start_date,
+  evt.course_end_date,
+  'N' Check_Box,
+  ota_utility.get_lookup_meaning('YES_NO',trb.display_to_learner_flag,810) Display_Learner,
+  ota_utility.get_lookup_meaning('YES_NO',trb.Book_entire_period_flag,810) Book_Period,
+  evt.course_start_time,
+  evt.course_end_time,
+  decode(trb.status,'P',
+  decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,
+  trb.required_date_from,trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+  trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')),
+  'Y','ResBookConflictEnabled','ResBookConflictDisabled')
+  ,decode(nvl(trb.book_entire_period_flag,'N'),'N',
+  decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,trb.required_date_from,
+  trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+  trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')), 'Y','ResBookConflictEnabled','ResBookConflictDisabled'),
+  'ResBookConflictDisabled'))Resource_Conflict,
+  tsr.supplied_resource_id,
+  ftt.name Timezone_Name,
+  trb.timezone_code Res_Timezone_code,
+  ota_timezone_util.get_timezone_name(evt.timezone) event_timezone
+From
+  ota_resource_bookings TRB,       
+  ota_suppliable_resources_vl TSR,
+  hr_lookups LKP,
+  hr_lookups LP,
+  ota_suppliable_resources SR,
+  ota_events_tl ETL,
+  ota_events EVT,
+  PO_VENDORS VEN,
+  ota_offerings OFF,
+  ota_offerings_tl OFT,
+  fnd_timezones_tl ftt
+where EVT.EVENT_TYPE <> 'SESSION'  and  --ADDED
+  TRB.supplied_resource_id = TSR.supplied_resource_id AND
+  LKP.lookup_type='RESOURCE_TYPE'  AND
+  LKP.lookup_code = TSR.resource_type  AND
+  LP.lookup_type =  'RESOURCE_BOOKING_STATUS' AND
+  LP.lookup_code = TRB.status    AND
+  TRB.supplied_resource_id = SR.supplied_resource_id AND
+  SR.business_group_id = ota_general.get_business_group_id() AND
+  ETL.EVENT_ID  = TRB.EVENT_ID AND
+  ETL.LANGUAGE = USERENV('LANG') AND
+  VEN.VENDOR_ID(+) = SR.VENDOR_ID AND
+  TRB.EVENT_ID = EVT.EVENT_ID  AND
+  EVT.parent_offering_id = OFF.offering_id  AND  
+  EVT.parent_offering_id = OFT.offering_id  AND
+  OFT.LANGUAGE  =  USERENV('LANG') AND
+  ftt.timezone_code = trb.timezone_code AND
+  ftt.language = USERENV('LANG') AND
+ota_admin_access_util.admin_can_access_object('O',off.offering_id)='Y'             
+union all
+select 
+ TSR.NAME ResourceName,
+  LKP. meaning ResourceType,
+  TRB.quantity Quantity,
+  TRB.required_date_from FromDate,
+  TRB.required_date_to ToDate,
+  LP.meaning Status,
+  TRB.resource_booking_id ResourceBookingId,
+  TRB.event_id EventId,
+  SR.resource_type ResourceCode,
+  decode(TRB.primary_venue_flag, 'Y','PrimaryVenueEnabled', 'PrimaryVenueDisabled') as primary_venue_flag,
+  TRB.required_start_time FromTime,
+  TRB.required_end_time ToTime,
+  TRB.Forum_Id ForumId,
+  TRB.Chat_Id ChatId,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'SUP'), (Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'FRM')),(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'CHT')) ObjectType,  
+  decode(trb.chat_id,null,decode(trb.forum_id,null,null,FTL.name),CTL.name) ObjectName,  
+  VEN.VENDOR_NAME Supplier,
+  ota_general.get_training_center(SR.training_center_id) TrainingCenter,
+  ota_general.get_location(SR.LOCATION_ID) Location,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'SUP'),decode(FOI.object_type,'E',(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'CL'),(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'C'))),decode(COI.object_type,'E',(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'CL'),(Select Meaning From FND_LOOKUP_VALUES_VL
+Where Lookup_type = 'OTA_OBJECT_TYPE' AND lookup_code = 'C'))) ParentObjectType,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,null,decode(FOI.object_type,'E',(select xETL.title from ota_events_tl xETL where FOI.object_id = xETL.event_id AND xETL.LANGUAGE(+) = USERENV('LANG')), (select xOCU.category from ota_category_usages_tl xOCU where FOI.object_id = xOCU.category_usage_id AND xOCU.LANGUAGE(+) = USERENV('LANG')))),decode(COI.object_type,'E',(select xETL.title from ota_events_tl xETL where COI.object_id = xETL.event_id AND xETL.LANGUAGE(+) = USERENV('LANG')),(select xOCU.category from ota_category_usages_tl xOCU where COI.object_id = xOCU.category_usage_id AND xOCU.LANGUAGE(+) = USERENV('LANG')))) ParentObjectName,
+  to_number(null) SessionId,
+  to_number(null) OfferingId,
+  to_number(null) CourseId,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,null,decode(FOI.object_type,'E',(select xETL.event_id from ota_events_tl xETL where FOI.object_id = xETL.event_id AND xETL.LANGUAGE(+) = USERENV('LANG')), (select xOCU.category_usage_id from ota_category_usages_tl xOCU where FOI.object_id = xOCU.category_usage_id AND xOCU.LANGUAGE(+) = USERENV('LANG')))),decode(COI.object_type,'E',(select xETL.event_id from ota_events_tl xETL where COI.object_id = xETL.event_id AND xETL.LANGUAGE(+) = USERENV('LANG')),(select xOCU.category_usage_id from ota_category_usages_tl xOCU where COI.object_id = xOCU.category_usage_id AND xOCU.LANGUAGE(+) = USERENV('LANG')))) ParentObjectId,
+  SR.trainer_id TrainerId,
+  SR.vendor_id SupplierId,
+  SR.training_center_id TrainingCenterId,
+  SR.location_id LocationId,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,'SUPPLIMENTAL','FORUM'),'CHAT') ObjectTypeCode,
+  decode(trb.chat_id,null,decode(trb.forum_id,null,'SUPPLIMENTAL',decode(FOI.object_type,'E','CLASS','CATEGORY')),decode(COI.object_type,'E','CLASS','CATEGORY')) ParentObjectTypeCode ,
+TRB.status StatusCode,
+'N' show_details,
+to_date(null) course_start_date,
+to_date(null) course_end_date,
+'N' Check_Box,
+ota_utility.get_lookup_meaning('YES_NO',trb.display_to_learner_flag,810) Display_Learner,
+ota_utility.get_lookup_meaning('YES_NO',trb.Book_entire_period_flag,810) Book_Period,
+null course_start_time,
+null course_end_time,
+decode(trb.status,'P',
+decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,
+trb.required_date_from,trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')),
+'Y','ResBookConflictEnabled','ResBookConflictDisabled')
+,decode(nvl(trb.book_entire_period_flag,'N'),'N',
+decode(ota_trb_api_procedures.check_booking_conflict(trb.supplied_resource_id,trb.required_date_from,
+trb.required_start_time,trb.required_date_to,trb.required_end_time,trb.timezone_code,
+trb.resource_booking_id,nvl(trb.book_entire_period_flag,'N')), 'Y','ResBookConflictEnabled','ResBookConflictDisabled'),
+'ResBookConflictDisabled'))Resource_Conflict,
+tsr.supplied_resource_id,
+ftt.name Timezone_Name,
+trb.timezone_code Res_Timezone_code,
+null event_timezone
+From
+  ota_resource_bookings TRB,       
+  ota_suppliable_resources_vl TSR,
+  hr_lookups LKP,
+  hr_lookups LP,
+  ota_suppliable_resources SR,
+  ota_chats_tl CTL,
+  ota_forums_tl FTL,
+  PO_VENDORS VEN,
+  ota_chat_obj_inclusions COI,
+  ota_frm_obj_inclusions FOI,
+  fnd_timezones_tl ftt
+where TRB.supplied_resource_id = TSR.supplied_resource_id AND
+  LKP.lookup_type='RESOURCE_TYPE'  AND
+  LKP.lookup_code = TSR.resource_type  AND
+  LP.lookup_type =  'RESOURCE_BOOKING_STATUS' AND
+  LP.lookup_code = TRB.status    AND
+  TRB.supplied_resource_id = SR.supplied_resource_id AND
+  SR.business_group_id = ota_general.get_business_group_id() AND
+  CTL.CHAT_ID (+) = TRB.CHAT_ID AND
+  CTL.LANGUAGE(+) = USERENV('LANG') AND
+  FTL.FORUM_ID (+) = TRB.FORUM_ID AND
+  FTL.LANGUAGE(+) = USERENV('LANG') AND
+  VEN.VENDOR_ID(+) = SR.VENDOR_ID AND
+  CTL.chat_id = COI.chat_id (+) AND
+  COI.primary_flag (+) = 'Y' AND
+  FTL.forum_id = FOI.forum_id (+) AND
+  FOI.primary_flag (+)= 'Y' AND
+  ftt.timezone_code = trb.timezone_code AND
+  ftt.language = USERENV('LANG')
+  and TRB.event_id is null
+and   decode(trb.chat_id,null,  decode(trb.forum_id,null,'Y',decode(FOI.object_type,'E',ota_admin_access_util.admin_can_access_object('CL',FOI.object_id),ota_admin_access_util.admin_can_access_object('C',FOI.object_id))),  decode(COI.object_type,'E',ota_admin_access_util.admin_can_access_object('CL',COI.object_id),ota_admin_access_util.admin_can_access_object('C',COI.object_id) ))='Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Resourcename"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="400"
+      Type="java.lang.String"
+      AliasName="RESOURCENAME"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCENAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="400" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resourcetype"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="RESOURCETYPE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCETYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fromdate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="FROMDATE"
+      ColumnType="VARCHAR2"
+      Expression="FROMDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Todate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TODATE"
+      ColumnType="VARCHAR2"
+      Expression="TODATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resourcebookingid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCEBOOKINGID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCEBOOKINGID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Eventid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EVENTID"
+      ColumnType="VARCHAR2"
+      Expression="EVENTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resourcecode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RESOURCECODE"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCECODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryVenueFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PRIMARY_VENUE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PRIMARY_VENUE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fromtime"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="FROMTIME"
+      ColumnType="VARCHAR2"
+      Expression="FROMTIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totime"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="TOTIME"
+      ColumnType="VARCHAR2"
+      Expression="TOTIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Forumid"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FORUMID"
+      ColumnType="VARCHAR2"
+      Expression="FORUMID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chatid"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHATID"
+      ColumnType="VARCHAR2"
+      Expression="CHATID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Objecttype"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="OBJECTTYPE"
+      ColumnType="VARCHAR2"
+      Expression="OBJECTTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Objectname"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OBJECTNAME"
+      ColumnType="VARCHAR2"
+      Expression="OBJECTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="SUPPLIER"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Trainingcenter"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TRAININGCENTER"
+      ColumnType="VARCHAR2"
+      Expression="TRAININGCENTER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LOCATION"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parentobjecttype"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      AliasName="PARENTOBJECTTYPE"
+      ColumnType="VARCHAR2"
+      Expression="PARENTOBJECTTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parentobjectname"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PARENTOBJECTNAME"
+      ColumnType="VARCHAR2"
+      Expression="PARENTOBJECTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sessionid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SESSIONID"
+      ColumnType="VARCHAR2"
+      Expression="SESSIONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Offeringid"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OFFERINGID"
+      ColumnType="VARCHAR2"
+      Expression="OFFERINGID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Courseid"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COURSEID"
+      ColumnType="VARCHAR2"
+      Expression="COURSEID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parentobjectid"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="PARENTOBJECTID"
+      ColumnType="VARCHAR2"
+      Expression="PARENTOBJECTID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Trainerid"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRAINERID"
+      ColumnType="VARCHAR2"
+      Expression="TRAINERID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplierid"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPPLIERID"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIERID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Trainingcenterid"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRAININGCENTERID"
+      ColumnType="VARCHAR2"
+      Expression="TRAININGCENTERID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Locationid"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LOCATIONID"
+      ColumnType="VARCHAR2"
+      Expression="LOCATIONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Objecttypecode"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="OBJECTTYPECODE"
+      ColumnType="VARCHAR2"
+      Expression="OBJECTTYPECODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Parentobjecttypecode"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      AliasName="PARENTOBJECTTYPECODE"
+      ColumnType="VARCHAR2"
+      Expression="PARENTOBJECTTYPECODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Statuscode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="STATUSCODE"
+      ColumnType="VARCHAR2"
+      Expression="STATUSCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowDetails"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SHOW_DETAILS"
+      ColumnType="VARCHAR2"
+      Expression="SHOW_DETAILS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseStartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="COURSE_START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="COURSE_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseEndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="COURSE_END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="COURSE_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CheckBox"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="CHECK_BOX"
+      ColumnType="VARCHAR2"
+      Expression="CHECK_BOX"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayLearner"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DISPLAY_LEARNER"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_LEARNER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BookPeriod"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="BOOK_PERIOD"
+      ColumnType="VARCHAR2"
+      Expression="BOOK_PERIOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseStartTime"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="COURSE_START_TIME"
+      ColumnType="VARCHAR2"
+      Expression="COURSE_START_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseEndTime"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="COURSE_END_TIME"
+      ColumnType="VARCHAR2"
+      Expression="COURSE_END_TIME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceConflict"
+      IsPersistent="false"
+      Precision="22"
+      Type="java.lang.String"
+      AliasName="RESOURCE_CONFLICT"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_CONFLICT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuppliedResourceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPPLIED_RESOURCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIED_RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimezoneName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TIMEZONE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="TIMEZONE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResTimezoneCode"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="RES_TIMEZONE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="RES_TIMEZONE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventTimezone"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="EVENT_TIMEZONE"
+      ColumnType="VARCHAR2"
+      Expression="event_timezone"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

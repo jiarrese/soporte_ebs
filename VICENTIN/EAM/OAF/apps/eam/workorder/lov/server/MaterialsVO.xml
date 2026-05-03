@@ -1,0 +1,326 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MaterialsVO.xml 120.8 2007/11/08 02:35:21 jvittes ship $ -->
+
+<ViewObject
+   Name="MaterialsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eam.workorder.lov.server.MaterialsVORowImpl"
+   ComponentClass="oracle.apps.eam.workorder.lov.server.MaterialsVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+msix.item_name,
+  msix.description,
+  msix.organization_id,
+  msix.primary_uom_code,
+  msix.inventory_item_id,
+  msix.category_name,
+  msix.category_description,
+  msix.category_id,
+ msix.list_price,
+ msix.inv_direct_item_type,  
+ msix.item_cost,
+ msix.cross_reference_type,
+ msix.cross_reference,
+ msix.description2,
+ mfnum.manufacturer_name,
+ mfnum.mfg_part_num
+FROM
+(
+SELECT msik.concatenated_segments AS
+item_name,
+  msik.description,
+  msik.organization_id,
+  msik.primary_uom_code,
+  msik.inventory_item_id,
+  mcg.category_name,
+  mcg.category_description,
+  mcg.category_id,
+  msik.list_price_per_unit AS
+list_price,
+  decode(stock_enabled_flag,   'N',   2,   1) AS
+inv_direct_item_type,  
+    (SELECT nvl(ccicv.item_cost,    0)
+   FROM mtl_parameters mp,
+     cst_cg_item_costs_view ccicv
+   WHERE ccicv.organization_id = mp.organization_id
+   AND ccicv.organization_id = msik.organization_id
+   AND ccicv.inventory_item_id = msik.inventory_item_id
+   AND ccicv.cost_group_id = decode(mp.primary_cost_method,    1,    1,    nvl(mp.default_cost_group_id,    -1))
+   AND rownum <= 1)
+AS
+item_cost,
+ xref.cross_reference,
+ xref.cross_reference_type,
+ xref.description as description2
+     
+FROM mtl_system_items_vl msik LEFT OUTER JOIN
+    (SELECT mc.concatenated_segments AS
+   category_name,
+     mc.description AS category_description,
+     mc.category_id,
+     mic.inventory_item_id,
+     mic.organization_id
+         
+   FROM mtl_item_categories mic,
+     mtl_categories_kfv mc,
+     mtl_category_sets mcs,
+     mtl_default_category_sets mdcs
+      
+   WHERE mcs.category_set_id = mdcs.category_set_id
+   AND mdcs.functional_area_id = 2
+   AND mcs.structure_id = mc.structure_id
+   AND mic.category_set_id = mdcs.category_set_id
+   AND mc.category_id = mic.category_id
+    
+  )  
+mcg ON  (mcg.organization_id = msik.organization_id AND mcg.inventory_item_id = msik.inventory_item_id) 
+LEFT OUTER JOIN mtl_cross_references xref ON (xref.inventory_item_id = msik.inventory_item_id)
+WHERE msik.bom_item_type = 4
+ AND(msik.eam_item_type IS NULL OR msik.eam_item_type IN(1,   3))
+ AND((stock_enabled_flag = 'N'
+ AND msik.purchasing_item_flag = 'Y'
+ AND msik.purchasing_enabled_flag = 'Y') OR(stock_enabled_flag = 'Y'))
+ AND (xref.organization_id = msik.organization_id OR xref.organization_id IS NULL)
+ ) msix
+LEFT OUTER JOIN
+(SELECT mcr.cross_reference as cref, mcr.description as desc1, msi.inventory_item_id as inv1, msi.organization_id as org1,
+mpn.mfg_part_num, mfg.manufacturer_name
+FROM 
+ MTL_MFG_PART_NUMBERS MPN,
+  MTL_MANUFACTURERS MFG,
+  mtl_parameters mp,
+  mtl_system_items_vl msi LEFT OUTER JOIN MTL_CROSS_REFERENCES mcr 
+    ON (mcr.inventory_item_id = msi.inventory_item_id)
+WHERE (mcr.description = (SELECT xref.description 
+                     FROM mtl_system_items_vl msi 
+                     LEFT OUTER JOIN MTL_CROSS_REFERENCES xref ON (msi.inventory_item_id = xref.inventory_item_id)                                        
+                     WHERE msi.inventory_item_id = mcr.inventory_item_id                      
+                     AND ROWNUM <=1                      
+                     ) OR mcr.description IS NULL)
+AND (mcr.organization_id = (SELECT xref.organization_id 
+                     FROM mtl_system_items_vl msi 
+                     LEFT OUTER JOIN MTL_CROSS_REFERENCES xref ON (msi.inventory_item_id = xref.inventory_item_id)                                         
+                     WHERE msi.inventory_item_id = mcr.inventory_item_id                     
+                     AND ROWNUM <=1                     
+                     ) or (mcr.organization_id is NULL))
+AND (mcr.cross_reference = (SELECT cross_reference 
+                     FROM mtl_system_items_vl msi 
+                     LEFT OUTER JOIN MTL_CROSS_REFERENCES xref ON (msi.inventory_item_id = xref.inventory_item_id)                                       
+                     WHERE msi.inventory_item_id = mcr.inventory_item_id 
+                     AND ROWNUM <=1                     
+                     ) OR mcr.description IS NULL)
+AND MPN.MANUFACTURER_ID   = MFG.MANUFACTURER_ID
+AND mpn.organization_id = mp.master_organization_id                     
+AND msi.inventory_item_id = mpn.inventory_item_id
+AND mp.organization_id  = msi.organization_id) mfnum
+ON (((mfnum.cref  = msix.cross_reference) OR (mfnum.cref IS NULL AND msix.cross_reference IS NULL))
+AND ((mfnum.desc1  = msix.description2) OR (mfnum.cref IS NULL AND msix.cross_reference IS NULL))
+AND mfnum.inv1  = msix.inventory_item_id
+AND mfnum.org1  = msix.organization_id)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ItemName"
+      IsPersistent="false"
+      Precision="800"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_NAME"
+      Expression="ITEM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_UOM_CODE"
+      Expression="PRIMARY_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ITEM_ID"
+      Expression="INVENTORY_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryName"
+      IsPersistent="false"
+      Precision="163"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_NAME"
+      Expression="CATEGORY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="163" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_DESCRIPTION"
+      Expression="CATEGORY_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_ID"
+      Expression="CATEGORY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ListPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LIST_PRICE"
+      Expression="LIST_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvDirectItemType"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INV_DIRECT_ITEM_TYPE"
+      Expression="INV_DIRECT_ITEM_TYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ITEM_COST"
+      Expression="ITEM_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CrossReferenceType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CROSS_REFERENCE_TYPE"
+      Expression="CROSS_REFERENCE_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CrossReference"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CROSS_REFERENCE"
+      Expression="CROSS_REFERENCE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CrossReferenceDesc"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION2"
+      Expression="DESCRIPTION2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Manufacturer"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MANUFACTURER_NAME"
+      Expression="MANUFACTURER_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManufacturerPartNum"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MFG_PART_NUM"
+      Expression="MFG_PART_NUM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

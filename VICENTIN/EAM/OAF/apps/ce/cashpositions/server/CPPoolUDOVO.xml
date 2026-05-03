@@ -1,0 +1,161 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CPPoolUDOVO.xml 120.1.12010000.4 2010/01/22 06:58:29 talapati ship $ -->
+
+<ViewObject
+   Name="CPPoolUDOVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.ce.cashpositions.server.CPPoolUDOVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT	row_number() OVER (PARTITION BY CP.worksheet_line_id
+		ORDER BY CP.cp_order, CP.name_order,
+		CP.col_id)			ORDER_NUM,
+	CP.worksheet_line_id,
+	Nvl(line_desc.line_description,CP.description) description,
+	nvl(sum(SUMMARY.amount), 0)		AMOUNT,
+	nvl(sum(SUMMARY.trx_count), 0)		TRX_COUNT
+FROM	(SELECT WSL.worksheet_line_id,
+		WSL.description,
+		WBA.bank_account_id,
+		decode(WBA.cashpool_id, null, WBA.cashflow_display_order, 0)
+						CP_ORDER,
+		decode(WBA.cashpool_id,
+			null, WBA.bank_account_name || WBA.currency_code,
+			P.name||P.currency_code)		NAME_ORDER,
+		nvl(WBA.cashpool_id, WBA.bank_account_id)	COL_ID
+	FROM	CE_CP_WS_BA_V			WBA,
+		CE_CP_WORKSHEET_LINES		WSL,
+		CE_CASHPOOLS			P
+	WHERE	WBA.worksheet_header_id = :1
+	AND	(:2 is null OR WBA.legal_entity_id = :3)
+	AND	(:4 is null OR WBA.currency_code = :5)
+	AND	WSL.worksheet_header_id = WBA.worksheet_header_id
+	AND	WSL.source_type = 'UDO'
+	AND	WSL.include_flag = 'Y'
+	AND	WBA.cashpool_id = P.cashpool_id(+)) 	CP,
+	(SELECT	WSL.worksheet_line_id,
+		WSL.bank_account_id,
+		sum(-WSL.amount)			AMOUNT,
+		0				TRX_COUNT
+	FROM	CE_CP_WORKSHEET_LINES		WSL
+	WHERE	WSL.worksheet_header_id = :6
+	AND	WSL.source_type = 'UDO'
+  AND NOT EXISTS
+                (
+                  SELECT 1 FROM ce_cp_worksheet_user_lines  WUL
+                  WHERE  WUL.worksheet_header_id = WSL.worksheet_header_id
+                  AND    WUL.worksheet_line_id = WSL.worksheet_line_id
+                  AND    Source_type = 'UDO'
+                  AND Trunc(WUL.AS_OF_DATE) = :7
+                )
+  GROUP BY WSL.worksheet_line_id, WSL.bank_account_id
+	UNION
+  SELECT	WUL.worksheet_line_id,
+		      WUL.bank_account_id,
+		      Sum(-WUL.amount)		AMOUNT,
+		      0			TRX_COUNT
+	  FROM	ce_cp_worksheet_user_lines		WUL,
+          CE_CP_WORKSHEET_LINES		WSL
+	  WHERE	WSL.worksheet_header_id = :8
+    AND   WSL.worksheet_header_id = WUL.worksheet_header_id
+    AND   WSL.worksheet_line_id = WUL.worksheet_line_id
+ AND   (WSL.bank_account_id= wul.bank_account_id or WSL.bank_account_id
+is null)
+    AND	  WSL.source_type = 'UDO'
+	  AND 	WSL.include_flag = 'Y'
+    AND   Trunc(WUL.AS_OF_DATE) = :9
+    GROUP BY WUL.worksheet_line_id, WUL.bank_account_id
+    )SUMMARY,
+    (
+    SELECT  distinct WUL.line_description,
+            WSL.worksheet_line_id        
+    FROM	  ce_cp_worksheet_user_lines		WUL,
+            CE_CP_WORKSHEET_LINES		WSL
+	  WHERE	WSL.worksheet_header_id = :10
+    AND   WSL.worksheet_header_id = WUL.worksheet_header_id
+    AND   WSL.worksheet_line_id = WUL.worksheet_line_id
+    AND	  WSL.source_type = 'UDO'
+    AND	  WSL.include_flag = 'Y'  
+	  AND   Trunc(WUL.AS_OF_DATE) = :11      
+    ) line_desc
+WHERE	CP.bank_account_id = SUMMARY.bank_account_id(+)
+AND	CP.worksheet_line_id = SUMMARY.worksheet_line_id(+)
+AND CP.worksheet_line_id = line_desc.worksheet_line_id(+)
+GROUP BY CP.worksheet_line_id, Nvl(line_desc.line_description,CP.description), CP.cp_order,
+	CP.name_order, CP.col_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.43.6" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrderNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORDER_NUM"
+      Expression="ORDER_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorksheetLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="WORKSHEET_LINE_ID"
+      Expression="WORKSHEET_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRX_COUNT"
+      Expression="TRX_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

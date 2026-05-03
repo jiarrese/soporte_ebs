@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- "$Header: CalRecAgrLinesExpVO.xml 120.4 2005/10/26 17:44:59 appldev noship $" -->
+
+<ViewObject
+   Name="CalRecAgrLinesExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pn.recovery.agreement.server.CalRecAgrLinesExpVORowImpl"
+   ComponentClass="oracle.apps.pn.recovery.agreement.server.CalRecAgrLinesExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+       lineexp.REC_AGR_LINEXP_ID            as REC_AGR_LINEXP_ID    ,
+       RecAgrLineEO.REC_AGR_LINE_ID         as REC_AGR_LINE_ID      ,
+       RecAgrLineEO.TYPE                    as exp_type_code        ,
+       l_type.meaning                       as exp_Type             ,
+       RecAgrLineEO.PURPOSE                 as exp_purpose_code     ,
+       l_purpose.meaning                    as exp_purpose          ,
+       RecAgrLineEO.CALC_METHOD             as EXP_CALC_METHOD_CODE ,
+       l_calc.meaning                       as EXP_CALC_METHOD      ,
+       rec_exp_class.expense_class_id       as EXPENSE_CLASS_ID     ,
+       rec_exp_class.EXPENSE_CLASS_NUM      as EXPENSE_CLASS_NUMBER ,
+       rec_exp_class.EXPENSE_CLASS_NAME     as EXPENSE_CLASS_NAME   ,
+       rec_exp_class.DESCRIPTION            as EXPENSE_DESCRIPTION  ,
+       exp_detail_line.computed_recoverable_amt  as EXPENSE_AMOUNT  ,
+PN_REC_CALC_PKG.get_contr_actual_recovery(RecAgrLineEO.REC_AGR_LINE_ID,
+                                          RecAgreementEO.customer_id, 
+                                          RecAgreementEO.lease_id,
+                                          RecAgreementEO.location_id, 
+                                          exp_extract_hdr.from_date, 
+                                          exp_extract_hdr.to_date, 
+                                          exp_extract_hdr.as_of_date )
+ as CONT_PRO_SHARE,
+(NVL(exp_detail_line.computed_recoverable_amt,0) -
+ NVL(PN_REC_CALC_PKG.get_contr_actual_recovery(
+                                               RecAgrLineEO.REC_AGR_LINE_ID,
+                                               RecAgreementEO.customer_id,
+                                               RecAgreementEO.lease_id, 
+                                               RecAgreementEO.location_id, 
+                                               exp_extract_hdr.from_date, 
+                                               exp_extract_hdr.to_date, 
+                                               exp_extract_hdr.as_of_date
+                                              ) ,0)) as NET_EXP,
+decode(
+nvl(exp_detail_line.cls_line_fee_before_contr_ovr,0),
+0, 
+ exp_detail_hdr.cls_line_fee_after_contr,null)  
+as MGMT_FEE_PCT,
+(NVL(exp_detail_line.computed_recoverable_amt,0) -
+ NVL(PN_REC_CALC_PKG.get_contr_actual_recovery(
+                                               RecAgrLineEO.REC_AGR_LINE_ID,
+                                               RecAgreementEO.customer_id, 
+                                               RecAgreementEO.lease_id, 
+                                               RecAgreementEO.location_id, 
+                                               exp_extract_hdr.from_date, 
+                                               exp_extract_hdr.to_date, 
+                                               exp_extract_hdr.as_of_date 
+                                               ) ,0)) * 
+decode(
+nvl(exp_detail_line.cls_line_fee_before_contr_ovr,0),0,
+(NVL(rec_exp_class.class_fee_after_contr,0)/100),0) 
+                                              as MGMT_FEE,
+((NVL(exp_detail_line.computed_recoverable_amt,0) - 
+NVL(PN_REC_CALC_PKG.get_contr_actual_recovery(
+                                              RecAgrLineEO.REC_AGR_LINE_ID,
+                                              RecAgreementEO.customer_id, 
+                                              RecAgreementEO.lease_id, 
+                                              RecAgreementEO.location_id, 
+                                              exp_extract_hdr.from_date, 
+                                              exp_extract_hdr.to_date, 
+                                              exp_extract_hdr.as_of_date 
+                                             ) ,0)) + 
+((NVL(exp_detail_line.computed_recoverable_amt,0) -                                              
+NVL(PN_REC_CALC_PKG.get_contr_actual_recovery(
+                                              RecAgrLineEO.REC_AGR_LINE_ID,
+                                              RecAgreementEO.customer_id, 
+                                              RecAgreementEO.lease_id,
+                                              RecAgreementEO.location_id, 
+                                              exp_extract_hdr.from_date, 
+                                              exp_extract_hdr.to_date, 
+                                              exp_extract_hdr.as_of_date 
+                                              ) ,0)) * 
+decode(
+nvl(exp_detail_line.cls_line_fee_before_contr_ovr,0),0, 
+nvl(exp_detail_hdr.cls_line_fee_after_contr,0),0)/100))
+        as TOTAL_ACT_EXP,
+exp_detail_hdr.expense_line_id   as EXPENSE_LINE_HDR_ID
+FROM PN_REC_AGR_LINES_ALL   RecAgrLineEO ,
+     fnd_lookups                        l_type,
+     fnd_lookups                        l_purpose,
+     fnd_lookups                        l_calc,
+     pn_rec_expcl_all                  rec_exp_class,
+     pn_rec_agr_linexp_all           lineexp,
+     pn_rec_expcl_dtl_all             exp_detail_hdr,
+     pn_rec_exp_line_all              exp_extract_hdr,
+     pn_rec_expcl_dtlln_all           exp_detail_line,
+     pn_rec_period_lines_all         rec_period,
+     PN_REC_AGREEMENTS_ALL    RecAgreementEO
+where
+     l_calc.lookup_type(+)                         = 'PN_REC_CALC_METHOD'
+and  l_calc.lookup_code(+)                         = RecAgrLineEO.CALC_METHOD
+and  l_type.lookup_type(+)                         = 'PN_PAYMENT_TERM_TYPE'
+and  l_type.lookup_code(+)                         = RecAgrLineEO.TYPE
+and  l_purpose.lookup_type(+)                      = 'PN_PAYMENT_PURPOSE_TYPE'
+and  l_purpose.lookup_code(+)                      = RecAgrLineEO.purpose
+and exp_detail_line.cust_account_id(+) = :customer_id
+and exp_detail_line.lease_id(+)        = :lease_id
+and exp_detail_line.location_id(+)     = :location_id
+and exp_detail_line.expense_class_dtl_id (+) =exp_detail_hdr.expense_class_dtl_id
+and exp_extract_hdr.from_date = :start_date
+and exp_extract_hdr.to_date  = :end_date
+and exp_extract_hdr.as_of_date  = :as_of_date
+and exp_extract_hdr.expense_line_id= exp_detail_hdr.expense_line_id
+and exp_detail_hdr.expense_class_id(+)= rec_exp_class.expense_class_id
+and rec_exp_class.expense_class_id (+) = lineexp.expense_class_id
+and :as_of_date
+   between lineexp.start_date (+)
+and lineexp.end_date (+)
+and lineexp.REC_AGR_LINE_ID (+) = RecAgrLineEO.REC_AGR_LINE_ID
+and rec_period.start_date(+)      = :start_date
+and rec_period.end_date(+)        = :end_date
+and rec_period.as_of_date(+)      = :as_of_date
+and rec_period.REC_AGR_LINE_ID (+) = RecAgrLineEO.REC_AGR_LINE_ID
+and  :as_of_date  between RecAgrLineEO.START_DATE
+and RecAgrLineEO.END_DATE
+and RecAgreementEO.REC_AGREEMENT_ID = :rec_agr_id
+and RecAgrLineEO.CALC_METHOD IN ('PRORATSH','FIXEDPCT')
+and RecAgrLineEO.REC_AGREEMENT_ID = RecAgreementEO.REC_AGREEMENT_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.52" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RecAgrLinexpId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REC_AGR_LINEXP_ID"
+      ColumnType="VARCHAR2"
+      Expression="REC_AGR_LINEXP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecAgrLineId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REC_AGR_LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="REC_AGR_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpTypeCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXP_TYPE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="EXP_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EXP_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="EXP_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpPurposeCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXP_PURPOSE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="EXP_PURPOSE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpPurpose"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EXP_PURPOSE"
+      ColumnType="VARCHAR2"
+      Expression="EXP_PURPOSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpCalcMethodCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXP_CALC_METHOD_CODE"
+      ColumnType="VARCHAR2"
+      Expression="EXP_CALC_METHOD_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpCalcMethod"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EXP_CALC_METHOD"
+      ColumnType="VARCHAR2"
+      Expression="EXP_CALC_METHOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseClassId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXPENSE_CLASS_ID"
+      ColumnType="VARCHAR2"
+      Expression="EXPENSE_CLASS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseClassNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXPENSE_CLASS_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="EXPENSE_CLASS_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseClassName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="EXPENSE_CLASS_NAME"
+      ColumnType="VARCHAR2"
+      Expression="EXPENSE_CLASS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EXPENSE_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="EXPENSE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXPENSE_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="EXPENSE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContProShare"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONT_PRO_SHARE"
+      ColumnType="NUMBER"
+      Expression="CONT_PRO_SHARE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NetExp"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="11"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NET_EXP"
+      ColumnType="NUMBER"
+      Expression="NET_EXP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MgmtFeePct"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="12"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MGMTFEEPCT"
+      ColumnType="NUMBER"
+      Expression="MgmtFeePct"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MgmtFee"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="oracle.jbo.domain.Number"
+      AliasName="MGMT_FEE"
+      ColumnType="NUMBER"
+      Expression="MGMT_FEE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalActExp"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ACT_EXP"
+      ColumnType="NUMBER"
+      Expression="TOTAL_ACT_EXP"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseLineHdrId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="EXPENSE_LINE_HDR_ID"
+      ColumnType="VARCHAR2"
+      Expression="EXPENSE_LINE_HDR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

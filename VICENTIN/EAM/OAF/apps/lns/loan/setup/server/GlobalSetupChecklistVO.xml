@@ -1,0 +1,148 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: GlobalSetupChecklistVO.xml 120.6 2006/02/08 22:52:24 hikumar noship $ -->
+
+<ViewObject
+   Name="GlobalSetupChecklistVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.lns.loan.core.server.LNSViewRowImpl"
+   ComponentClass="oracle.apps.lns.loan.setup.server.GlobalSetupChecklistVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT (case when (lnlkp.lookup_code='INTEREST_RATE') then 
+                (case when (int_rate.rate_lines>0) then 'COMPLETE'
+                 else 'NOTSETUP' end)
+      when (lnlkp.lookup_code='CONDITIONS') then
+        (case when (conditions.cond_rows > 0) then 'COMPLETE'
+         else 'NOTSETUP' end) 
+      when (lnlkp.lookup_code='LOAN_CLASS_TYPE') then
+        (case when (event.event_rows > 0) then 'COMPLETE'
+         else 'NOTSETUP' end) 
+      when (lnlkp.lookup_code='LOAN_TYPE_SETUP') then
+        (case when (comp_types.type_rows > 0) then 'COMPLETE'
+              when (all_types.type_rows > 0) then 'PARTIAL'
+         else 'NOTSETUP' end) 
+    else null end)
+status,
+(case when (lnlkp.lookup_code='INTEREST_RATE') then int_rate.last_update_date
+      when (lnlkp.lookup_code='CONDITIONS') then conditions.last_update_date
+      when (lnlkp.lookup_code='LOAN_TYPE_SETUP') then all_types.last_update_date
+      when (lnlkp.lookup_code='LOAN_CLASS_TYPE') then ( case when (action.last_update_date>event.last_update_date) then action.last_update_date else event.last_update_date end)
+    else null end)
+last_updated,
+lnlkp.meaning  task_name ,
+lnlkp.lookup_code setup_type,
+(CASE WHEN (lnlkp.lookup_code='INTEREST_RATE') THEN 1
+WHEN (lnlkp.lookup_code='CONDITIONS') THEN 2
+WHEN (lnlkp.lookup_code='LOAN_CLASS_TYPE') THEN 3
+WHEN (lnlkp.lookup_code='LOAN_TYPE_SETUP') THEN 4
+ELSE NULL END) setup_number
+FROM lns_lookups lnlkp,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) rate_lines
+  from lns_int_rate_lines 
+  where end_date_active is null or trunc(end_date_active) >= trunc( sysdate) ) int_rate,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) cond_rows
+  from lns_conditions  ) conditions  ,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) type_rows
+  from lns_loan_types 
+  where end_date_active is null or trunc(end_date_active) >= trunc( sysdate)
+  and status = 'COMPLETE' ) comp_types,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) type_rows
+  from lns_loan_types 
+  where end_date_active is null or trunc(end_date_active) >= trunc( sysdate)  ) all_types,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) event_rows
+  from lns_events ) event ,
+( select 'LNS_SETUP_CHECKLIST' lkptype, last_update_date , ROW_NUMBER() OVER (ORDER BY last_update_date desc) action_rows
+  from lns_event_actions ) action
+where lnlkp.lookup_type = 'LNS_SETUP_CHECKLIST'
+and lnlkp.lookup_type = int_rate.lkptype(+)
+and lnlkp.lookup_type = conditions.lkptype(+)
+and lnlkp.lookup_type = comp_types.lkptype(+)
+and lnlkp.lookup_type = all_types.lkptype(+)
+and lnlkp.lookup_type = event.lkptype(+)
+and lnlkp.lookup_type = action.lkptype(+)
+and int_rate.rate_lines(+) = 1 
+and conditions.cond_rows(+) = 1
+and comp_types.type_rows(+) = 1
+and all_types.type_rows(+) = 1
+and event.event_rows(+) = 1
+and action.action_rows(+) = 1
+and lnlkp.lookup_code in ( 'INTEREST_RATE', 'CONDITIONS' ,'LOAN_TYPE_SETUP' , 'LOAN_CLASS_TYPE' )
+ORDER BY setup_number
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.lns.loan.core.server.LNSViewRowImpl" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.lns.loan.core.server.LNSViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdated"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATED"
+      Expression="LAST_UPDATED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaskName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TASK_NAME"
+      Expression="TASK_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetupType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SETUP_TYPE"
+      Expression="SETUP_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetupNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SETUP_NUMBER"
+      Expression="SETUP_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

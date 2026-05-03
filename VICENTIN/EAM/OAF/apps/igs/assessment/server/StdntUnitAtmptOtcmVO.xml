@@ -1,0 +1,619 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: StdntUnitAtmptOtcmVO.xml 120.6 2006/05/05 04:20:52 swaghmar ship $ -->
+
+<ViewObject
+   Name="StdntUnitAtmptOtcmVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.igs.assessment.server.StdntUnitAtmptOtcmVORowImpl"
+   ComponentClass="oracle.apps.igs.assessment.server.StdntUnitAtmptOtcmVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT sua.person_id, p.party_number,
+          p.person_last_name
+       || ', '
+       || p.person_first_name
+       || ' '
+       || p.person_middle_name party_name,
+       sua.course_cd, sua.unit_cd, sua.cal_type, sua.ci_sequence_number,
+       sua.ci_start_dt, sua.ci_end_dt, sua.uoo_id, TO_DATE (NULL) outcome_dt,
+       TO_CHAR (NULL) grading_schema_cd, TO_NUMBER (NULL) version_number,
+       TO_CHAR (NULL) grade, TO_CHAR (NULL) s_grade_creation_method_type,
+       TO_CHAR (NULL) finalised_outcome_ind, TO_NUMBER (NULL) mark,
+       TO_NUMBER (NULL) number_times_keyed,
+       TO_CHAR (NULL) translated_grading_schema_cd,
+       TO_NUMBER (NULL) translated_version_number,
+       TO_CHAR (NULL) translated_grade, TO_DATE (NULL) translated_dt,
+       sua.org_id, TO_DATE (NULL) incomp_deadline_date,
+       TO_CHAR (NULL) incomp_grading_schema_cd,
+       TO_NUMBER (NULL) incomp_version_number,
+       TO_NUMBER (NULL) incomp_default_mark,
+       TO_CHAR (NULL) incomp_default_grade, TO_CHAR (NULL) comments,
+       TO_CHAR (NULL) grading_period_cd, CHARTOROWID (NULL) suao_rowid,
+       sua.no_assessment_ind, TO_DATE (NULL) release_date,
+       'N' manual_override_flag, TO_DATE (NULL) submitted_date,
+       'N' mark_capped_flag, TO_CHAR (NULL) show_on_academic_history_flag,
+       DECODE (sua.no_assessment_ind, 'Y', 'AUDIT', 'NOAUDIT') auditswitcher
+  FROM igs_en_su_attempt_all sua, hz_parties p
+ WHERE sua.person_id = p.party_id
+   AND sua.unit_attempt_status IN ('ENROLLED', 'COMPLETED', 'DISCONTIN')
+   AND sua.uoo_id = :1
+   AND NOT EXISTS (
+          SELECT 'X'
+            FROM igs_as_su_stmptout_all suao
+           WHERE sua.uoo_id = suao.uoo_id
+             AND sua.person_id = suao.person_id
+             AND sua.course_cd = suao.course_cd
+             AND suao.grading_period_cd = :2)
+   AND (   :3 = 'FINAL'
+        OR (    :4 = 'INCOMPLETE'
+            AND :5 IN (
+                   SELECT grading_period_cd
+                     FROM igs_as_gpc_programs gpr
+                    WHERE gpr.course_cd = sua.course_cd
+                   UNION ALL
+                   SELECT grading_period_cd
+                     FROM igs_en_stdnt_ps_att_all sca,
+                          igs_as_gpc_aca_stndg gas
+                    WHERE sca.person_id = sua.person_id
+                      AND sca.course_cd = sua.course_cd
+                      AND sca.progression_status = gas.progression_status
+                   UNION ALL
+                   SELECT grading_period_cd
+                     FROM igs_pe_prsid_grp_mem_all pigm,
+                          igs_as_gpc_pe_id_grp gpg
+                    WHERE sua.person_id = pigm.person_id
+                      AND pigm.GROUP_ID = gpg.GROUP_ID
+                   UNION ALL
+                   SELECT grading_period_cd
+                     FROM igs_as_gpc_cls_stndg gcs, igs_ca_inst_all ci
+                    WHERE gcs.class_standing =
+                             igs_pr_get_class_std.get_class_standing
+                                                           (sua.person_id,
+                                                            sua.course_cd,
+                                                            'N',
+                                                            NULL,
+                                                            ci.cal_type,
+                                                            ci.sequence_number
+                                                           )
+                      AND ci.cal_type = :6
+                      AND ci.sequence_number = :7
+                   UNION ALL
+                   SELECT grading_period_cd
+                     FROM igs_as_su_setatmpt susa, igs_as_gpc_unit_sets gus
+                    WHERE susa.person_id = sua.person_id
+                      AND susa.course_cd = sua.course_cd
+                      AND susa.unit_set_cd = gus.unit_set_cd
+                      AND susa.selection_dt IS NOT NULL
+                      AND (   susa.end_dt IS NULL
+                           OR susa.rqrmnts_complete_ind = 'Y'
+                          ))
+           )
+       )
+UNION ALL
+SELECT sua.person_id, p.party_number,
+          p.person_last_name
+       || ', '
+       || p.person_first_name
+       || ' '
+       || p.person_middle_name party_name,
+       sua.course_cd, sua.unit_cd, sua.cal_type, sua.ci_sequence_number,
+       sua.ci_start_dt, sua.ci_end_dt, sua.uoo_id, suao.outcome_dt,
+       suao.grading_schema_cd, suao.version_number, suao.grade,
+       suao.s_grade_creation_method_type, suao.finalised_outcome_ind,
+       suao.mark, suao.number_times_keyed, suao.translated_grading_schema_cd,
+       suao.translated_version_number, suao.translated_grade,
+       suao.translated_dt, sua.org_id, suao.incomp_deadline_date,
+       suao.incomp_grading_schema_cd, suao.incomp_version_number,
+       suao.incomp_default_mark, suao.incomp_default_grade, suao.comments,
+       suao.grading_period_cd, suao.ROWID suao_rowid, sua.no_assessment_ind,
+       suao.release_date release_date,
+       NVL (suao.manual_override_flag, 'N') manual_override_flag,
+       (SELECT MAX (sub.submitted_date)
+          FROM igs_as_gaa_sub_hist sub
+         WHERE sub.uoo_id = suao.uoo_id
+           AND sub.grading_period_cd = 'FINAL'
+           AND sub.submission_type = 'GRADE') submitted_date,
+       NVL (suao.mark_capped_flag, 'N') mark_capped_flag,
+       suao.show_on_academic_histry_flag show_on_academic_history_flag,
+       DECODE (sua.no_assessment_ind, 'Y', 'AUDIT', 'NOAUDIT') auditswitcher
+  FROM igs_en_su_attempt_all sua, igs_as_su_stmptout_all suao, hz_parties p
+ WHERE sua.person_id = p.party_id
+   AND sua.person_id = suao.person_id
+   AND sua.course_cd = suao.course_cd
+   AND sua.uoo_id = suao.uoo_id
+   AND sua.uoo_id = :8
+   AND suao.grading_period_cd = :9
+   AND suao.outcome_dt =
+          (SELECT MAX (suao2.outcome_dt)
+             FROM igs_as_su_stmptout_all suao2
+            WHERE suao2.person_id = suao.person_id
+              AND suao2.course_cd = suao.course_cd
+              AND suao2.uoo_id = suao.uoo_id
+              AND suao2.grading_period_cd = suao.grading_period_cd)
+   AND (sua.unit_attempt_status IN ('ENROLLED', 'COMPLETED', 'DISCONTIN'))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NUMBER"
+      Expression="PARTY_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_NAME"
+      Expression="PARTY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CourseCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COURSE_CD"
+      Expression="COURSE_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNIT_CD"
+      Expression="UNIT_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CAL_TYPE"
+      Expression="CAL_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CiSequenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="6"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CI_SEQUENCE_NUMBER"
+      Expression="CI_SEQUENCE_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CiStartDt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CI_START_DT"
+      Expression="CI_START_DT"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CiEndDt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CI_END_DT"
+      Expression="CI_END_DT"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UooId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="UOO_ID"
+      Expression="UOO_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OutcomeDt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="OUTCOME_DT"
+      Expression="OUTCOME_DT"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradingSchemaCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRADING_SCHEMA_CD"
+      Expression="GRADING_SCHEMA_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VersionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VERSION_NUMBER"
+      Expression="VERSION_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grade"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRADE"
+      Expression="GRADE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SGradeCreationMethodType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="S_GRADE_CREATION_METHOD_TYPE"
+      Expression="S_GRADE_CREATION_METHOD_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FinalisedOutcomeInd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FINALISED_OUTCOME_IND"
+      Expression="FINALISED_OUTCOME_IND"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Mark"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MARK"
+      Expression="MARK"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberTimesKeyed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUMBER_TIMES_KEYED"
+      Expression="NUMBER_TIMES_KEYED"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TranslatedGradingSchemaCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSLATED_GRADING_SCHEMA_CD"
+      Expression="TRANSLATED_GRADING_SCHEMA_CD"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TranslatedVersionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSLATED_VERSION_NUMBER"
+      Expression="TRANSLATED_VERSION_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TranslatedGrade"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSLATED_GRADE"
+      Expression="TRANSLATED_GRADE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TranslatedDt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="TRANSLATED_DT"
+      Expression="TRANSLATED_DT"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncompDeadlineDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="INCOMP_DEADLINE_DATE"
+      Expression="INCOMP_DEADLINE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncompGradingSchemaCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INCOMP_GRADING_SCHEMA_CD"
+      Expression="INCOMP_GRADING_SCHEMA_CD"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncompVersionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INCOMP_VERSION_NUMBER"
+      Expression="INCOMP_VERSION_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncompDefaultMark"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INCOMP_DEFAULT_MARK"
+      Expression="INCOMP_DEFAULT_MARK"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IncompDefaultGrade"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INCOMP_DEFAULT_GRADE"
+      Expression="INCOMP_DEFAULT_GRADE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Comments"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMENTS"
+      Expression="COMMENTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradingPeriodCd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRADING_PERIOD_CD"
+      Expression="GRADING_PERIOD_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.RowID"
+      ColumnType="ROWID"
+      AliasName="ROW_ID"
+      Expression="ROWID"
+      SQLType="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsReadOnly"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="$none$"
+      AliasName="IS_READ_ONLY"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoAssessmentInd"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NoAssessmentInd"
+      Expression="NoAssessmentInd"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleaseDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="RELEASE_DATE"
+      Expression="RELEASE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManualOverrideFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ManualOverrideFlag"
+      Expression="ManualOverrideFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubmittedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="SubmittedDate"
+      Expression="SubmittedDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarkCappedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MarkCappedFlag"
+      Expression="MarkCappedFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowOnAcademicHistoryFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ShowOnAcademicHistoryFlag"
+      Expression="ShowOnAcademicHistoryFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Auditswitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Auditswitcher"
+      Expression="Auditswitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AlignResourceVO.xml 120.0 2005/06/02 18:12:00 appldev ship $ -->
+
+<ViewObject
+   Name="AlignResourceVO"
+   OrderBy="resource_name desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.jtf.territory.namedAccount.salesRep.server.AlignResourceVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT ILVO.resource_id, ILVO.resource_name
+    , ILVO.group_id , ILVO.group_name
+    , ILVO.user_id
+    , ILVO.role_code, ILVO.role_name 
+FROM
+(
+/* Salesperson is a manager a child group of one of his mgr's groups */
+SELECT dir.resource_id, dir.resource_name
+    , MGR_GRPS.group_id , MGR_GRPS.group_name
+    , MGR_GRPS.user_id
+    , rol.role_code, rol.role_name
+FROM jtf_rs_roles_vl     rol
+   , jtf_rs_role_relations rlt
+   , jtf_rs_group_members  grpmemo
+   , jtf_rs_resource_extns_vl dir
+
+     , ( /* MGR_GRPS INLINE VIEW */
+       /* Manager of the Child group's */
+       SELECT  /*+ NO_MERGE */ 
+             dv.group_id 
+            , gv.group_name
+            , sgh.resource_id
+            , mrsc.user_id, usg.USAGE
+       FROM jtf_rs_group_usages usg
+          , jtf_rs_groups_denorm dv
+          , jtf_rs_role_relations rlt
+          , jtf_rs_roles_b rol      
+          , jtf_rs_rep_managers  sgh
+          , jtf_rs_resource_extns mrsc
+          , jtf_rs_groups_vl gv
+       WHERE usg.usage = 'SALES'
+         AND usg.group_id = dv.group_id
+         AND ( dv.immediate_parent_flag = 'Y'
+                   OR
+               dv.group_id = dv.parent_group_id )
+         AND SYSDATE BETWEEN dv.start_date_active 
+                AND NVL(dv.end_date_active, SYSDATE+1) 
+         AND dv.parent_group_id = sgh.group_id
+         AND SYSDATE BETWEEN sgh.start_date_active AND NVL(sgh.end_date_active, SYSDATE+1)
+         AND sgh.hierarchy_type = 'MGR_TO_MGR'
+         AND sgh.resource_id = sgh.parent_resource_id
+         AND mrsc.resource_id = sgh.resource_id
+         AND dv.group_id = gv.group_id
+         AND rlt.role_id = rol.role_id 
+         AND rlt.role_relate_id = sgh.par_role_relate_id 
+         AND rol.role_type_code IN ( 'SALES', 'TELESALES', 'FIELDSALES' )         
+         AND rlt.role_resource_type = 'RS_GROUP_MEMBER'
+         AND rlt.delete_flag = 'N'
+         AND SYSDATE BETWEEN rlt.start_date_active AND NVL(rlt.end_date_active, SYSDATE+1)
+         AND rol.active_flag = 'Y'
+      ) MGR_GRPS
+WHERE rol.manager_flag = 'Y'
+  AND rol.active_flag = 'Y'
+  AND rol.role_type_code IN ( 'SALES', 'FIELDSALES', 'TELESALES' )
+  AND rlt.role_id = rol.role_id
+  AND rlt.role_resource_type = 'RS_GROUP_MEMBER'
+  AND rlt.delete_flag = 'N'
+  AND SYSDATE BETWEEN rlt.start_date_active AND NVL(rlt.end_date_active, SYSDATE+1)
+  AND rlt.role_resource_id = grpmemo.group_member_id
+  AND grpmemo.delete_flag = 'N'
+  AND grpmemo.resource_id  = dir.resource_id
+  AND grpmemo.group_id = MGR_GRPS.group_id
+  AND SYSDATE BETWEEN dir.start_date_active AND NVL(dir.end_date_active, SYSDATE+1)
+
+UNION ALL
+
+ /* Salesperson is a member of one of his mgr's group */
+SELECT dir.resource_id, dir.resource_name
+    , MGR_GRPS.group_id, MGR_GRPS.group_name
+    , MGR_GRPS.user_id
+    , rol.role_code, rol.role_name
+FROM jtf_rs_roles_vl     rol
+   , jtf_rs_role_relations rlt
+   , jtf_rs_group_members  grpmemo
+   , jtf_rs_resource_extns_vl dir
+     , ( /* MGR_GRPS INLINE VIEW */
+       /* Groups I directly manage */
+       SELECT  /*+ NO_MERGE */
+            gv.group_id 
+            , gv.group_name
+            , sgh.resource_id
+            , mrsc.user_id, usg.USAGE
+       FROM jtf_rs_group_usages usg
+          , jtf_rs_role_relations rlt
+          , jtf_rs_roles_b rol      
+          , jtf_rs_rep_managers  sgh
+          , jtf_rs_resource_extns mrsc
+          , jtf_rs_groups_vl gv
+       WHERE usg.usage = 'SALES'
+         AND usg.group_id = sgh.group_id
+         AND SYSDATE BETWEEN sgh.start_date_active AND NVL(sgh.end_date_active, SYSDATE+1)
+         AND sgh.hierarchy_type = 'MGR_TO_MGR'
+         AND sgh.resource_id = sgh.parent_resource_id
+         AND mrsc.resource_id = sgh.resource_id
+         AND sgh.group_id = gv.group_id
+         AND rlt.role_id = rol.role_id 
+         AND rlt.role_relate_id = sgh.par_role_relate_id 
+         AND rol.role_type_code IN ( 'SALES', 'TELESALES', 'FIELDSALES' )         
+         AND rlt.role_resource_type = 'RS_GROUP_MEMBER'
+         AND rlt.delete_flag = 'N'
+         AND SYSDATE BETWEEN rlt.start_date_active AND NVL(rlt.end_date_active, SYSDATE+1)
+         AND rol.active_flag = 'Y'
+      ) MGR_GRPS
+WHERE rol.member_flag = 'Y'  
+  AND rol.active_flag = 'Y'
+  AND rol.role_type_code IN ( 'SALES', 'FIELDSALES', 'TELESALES' )
+  AND rol.role_code <>
+ FND_PROFILE.VALUE('JTF_TTY_NA_PROXY_USER_ROLE')
+  AND rlt.role_id = rol.role_id
+  AND rlt.role_resource_type = 'RS_GROUP_MEMBER'
+  AND rlt.delete_flag = 'N'
+  AND SYSDATE BETWEEN rlt.start_date_active AND NVL(rlt.end_date_active, SYSDATE+1)
+  AND rlt.role_resource_id = grpmemo.group_member_id
+  AND grpmemo.delete_flag = 'N'
+  AND grpmemo.resource_id  = dir.resource_id
+  AND grpmemo.group_id = MGR_GRPS.group_id
+  AND SYSDATE BETWEEN dir.start_date_active AND NVL(dir.end_date_active, SYSDATE+1)
+         UNION ALL
+/* user is a member of a parent group or group he doesn't manage */
+SELECT rsc.resource_id, rsc.resource_name,
+        grp.group_id, grp.group_name,
+        rsc.user_id,
+        rol.role_code, rol.role_name
+  FROM  jtf_rs_resource_extns_vl rsc,
+        jtf_rs_groups_vl grp,
+        jtf_rs_roles_vl rol,
+        jtf_rs_group_members grpmem,
+        jtf_rs_role_relations rlt
+  WHERE rsc.resource_id = grpmem.resource_id
+    AND grpmem.group_id = grp.group_id
+    AND grpmem.delete_flag = 'N'
+    AND SYSDATE BETWEEN grp.start_date_active AND
+        NVL(grp.end_date_active, SYSDATE+1 )
+    AND grpmem.group_member_id = rlt.role_resource_id
+    AND rlt.role_resource_type = 'RS_GROUP_MEMBER'
+    AND rlt.delete_flag = 'N'
+    AND SYSDATE BETWEEN rlt.start_date_active AND NVL(rlt.end_date_active, SYSDATE+1)
+    AND rlt.role_id = rol.role_id
+    AND rol.member_flag = 'Y' 
+    AND rol.active_flag = 'Y'
+    AND rol.role_type_code IN ( 'SALES', 'FIELDSALES', 'TELESALES' )
+    AND SYSDATE BETWEEN rsc.start_date_active AND NVL(rsc.end_date_active, SYSDATE+1) 
+    AND NOT EXISTS (  SELECT NULL
+           FROM jtf_rs_rep_managers mgr
+        WHERE mgr.parent_resource_id = rsc.resource_id
+          AND mgr.parent_resource_id = mgr.resource_id
+          AND mgr.group_id = grpmem.group_id
+          AND mgr.hierarchy_type = 'MGR_TO_MGR'
+          AND SYSDATE BETWEEN mgr.start_date_active
+             AND NVL(mgr.end_date_active, SYSDATE+1) )
+  ) ILVO
+WHERE ILVO.user_id = :1
+   AND EXISTS ( SELECT 'Y'
+          FROM jtf_tty_terr_grp_owners tgo,
+               jtf_rs_groups_denorm grpdn,
+               jtf_tty_terr_grp_roles tgr,
+               jtf_tty_terr_groups tg
+        WHERE grpdn.group_id = ilvo.group_id
+           AND grpdn.parent_group_id = tgo.rsc_group_id
+           AND SYSDATE BETWEEN grpdn.start_date_active 
+              AND NVL(grpdn.end_date_active, SYSDATE+1)   
+           AND tgo.terr_group_id = tgr.terr_group_id
+           AND tgo.terr_group_id = tg.terr_group_id
+           AND tg.self_service_type = 'NAMED_ACCOUNT'
+           AND SYSDATE BETWEEN tg.active_from_date 
+              AND NVL(tg.active_to_date,  SYSDATE+1)
+           AND tgr.role_code = ilvo.role_code )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.12" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ResourceId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RESOURCE_ID"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResourceName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="RESOURCE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="RESOURCE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GROUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="GROUP_NAME"
+      ColumnType="VARCHAR2"
+      Expression="GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USER_ID"
+      ColumnType="VARCHAR2"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoleCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ROLE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="ROLE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoleName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="ROLE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ROLE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

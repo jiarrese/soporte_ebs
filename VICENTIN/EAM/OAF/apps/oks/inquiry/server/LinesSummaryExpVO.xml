@@ -1,0 +1,385 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LinesSummaryExpVO.xml 120.21.12010000.2 2009/08/20 09:10:54 cgopinee ship $ -->
+
+<ViewObject
+   Name="LinesSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.inquiry.server.LinesSummaryExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+     TO_NUMBER(LINESB.LINE_NUMBER) LINE
+    ,SYSITEMS.CONCATENATED_SEGMENTS SERVICE
+    ,LINESTYLETL.NAME TYPE
+    ,STSTL.MEANING STATUS
+    ,LINESB.START_DATE START_DATE
+    ,LINESB.END_DATE END_DATE
+    ,OKS_MISC_UTIL_WEB.DURATION_PERIOD(LINESB.START_DATE, LINESB.END_DATE) DURATION
+    ,TIMEUNIT.UNIT_OF_MEASURE_TL PERIOD
+    ,DECODE(LINESB.LSE_ID,46,KITEMS.NUMBER_OF_ITEMS,NULL) QTY
+    ,DECODE(LINESB.LSE_ID,46,UOM.UNIT_OF_MEASURE_TL,NULL)  UOM
+    ,NVL(LINESB.PRICE_NEGOTIATED,0) SUB_TOTAL
+    ,NVL(SLINES.TAX_AMOUNT,0) TAX
+    ,NVL(LINESB.PRICE_NEGOTIATED,0)+NVL(SLINES.TAX_AMOUNT,0) TOTAL
+    ,CASE
+       WHEN (SIGN(TRUNC(NVL(LINESB.DATE_TERMINATED-1,LINESB.END_DATE))-TRUNC(SYSDATE)) >= 0 AND
+                        STSB.STE_CODE IN ('ACTIVE','SIGNED','HOLD')) THEN
+           TRUNC(NVL(LINESB.DATE_TERMINATED-1,LINESB.END_DATE))-TRUNC(SYSDATE)
+       ELSE
+           TO_NUMBER(NULL)
+       END AS DAYS_TO_EXPIRE
+    ,(SELECT NVL(BLINES.PRICE_NEGOTIATED,0)
+        FROM OKC_K_LINES_B BLINES
+            ,OKC_CLASS_OPERATIONS CLASSOPS	  
+	    ,OKC_OPERATION_INSTANCES OPINST
+            ,OKC_OPERATION_LINES OPLINES        
+        WHERE
+          CLASSOPS.CLS_CODE = 'SERVICE'
+      AND CLASSOPS.OPN_CODE = 'RENEWAL'
+      AND CLASSOPS.ID = OPINST.COP_ID
+      AND OPINST.ID = OPLINES.OIE_ID      
+      AND OPLINES.PROCESS_FLAG = 'P'
+      AND OPLINES.ACTIVE_YN = 'Y'
+      AND OPLINES.OBJECT_CHR_ID = BLINES.DNZ_CHR_ID
+      AND OPLINES.OBJECT_CLE_ID = BLINES.ID
+      AND OPLINES.SUBJECT_CHR_ID = LINESB.DNZ_CHR_ID
+      AND OPLINES.SUBJECT_CLE_ID = LINESB.ID ) LAST_SERVICE_PRICE
+    ,RENTYPE.MEANING RENEWAL_TYPE    
+    ,LINESTL.COGNOMEN LINE_REFERENCE
+    ,HDR.CURRENCY_CODE AS CURRENCY_CODE
+    ,LINESB.ID
+    ,LINESTYLEB.LTY_CODE
+FROM
+     OKC_K_LINES_B LINESB
+    ,OKC_K_LINES_TL LINESTL
+    ,OKC_LINE_STYLES_B LINESTYLEB
+    ,OKC_LINE_STYLES_TL LINESTYLETL
+    ,OKC_K_HEADERS_ALL_B HDR	   
+    ,OKS_K_LINES_B SLINES
+    ,OKC_K_ITEMS KITEMS
+    ,MTL_SYSTEM_ITEMS_B1_KFV SYSITEMS
+    ,OKC_STATUSES_B STSB
+    ,OKC_STATUSES_TL STSTL
+    ,MTL_UNITS_OF_MEASURE_TL TIMEUNIT
+    ,OKC_LOOKUPS_V RENTYPE
+    ,MTL_UNITS_OF_MEASURE_TL UOM
+WHERE
+    LINESB.DNZ_CHR_ID = :1
+AND LINESB.CLE_ID IS NULL  
+AND LINESB.ID = LINESTL.ID
+AND LINESTL.LANGUAGE = USERENV('LANG')  
+AND LINESB.LSE_ID = LINESTYLEB.ID
+AND LINESB.LSE_ID IN (1,12,14,19,46) 
+AND LINESTYLEB.ID = LINESTYLETL.ID
+AND LINESTYLETL.LANGUAGE = USERENV('LANG')
+AND LINESB.CHR_ID = HDR.ID
+AND LINESB.ID = SLINES.CLE_ID
+AND LINESB.ID = KITEMS.CLE_ID
+AND KITEMS.OBJECT1_ID1 = SYSITEMS.INVENTORY_ITEM_ID
+AND KITEMS.OBJECT1_ID2 = SYSITEMS.ORGANIZATION_ID
+AND KITEMS.UOM_CODE = UOM.UOM_CODE(+)
+AND UOM.LANGUAGE(+) = USERENV('LANG')
+AND LINESB.STS_CODE = STSB.CODE
+AND STSB.CODE = STSTL.CODE
+AND STSTL.LANGUAGE = USERENV('LANG')
+AND TIMEUNIT.UOM_CODE = OKS_MISC_UTIL_WEB.DURATION_UNIT(LINESB.START_DATE,LINESB.END_DATE)
+AND TIMEUNIT.LANGUAGE = USERENV('LANG')
+AND LINESB.LINE_RENEWAL_TYPE_CODE = RENTYPE.LOOKUP_CODE(+)
+AND RENTYPE.LOOKUP_TYPE(+) = 'OKC_LINE_RENEWAL_TYPE'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Line"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LINE"
+      Expression="LINE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Service"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICE"
+      Expression="SERVICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Duration"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DURATION"
+      Expression="DURATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Period"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="600"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERIOD"
+      Expression="PERIOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="600" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Qty"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QTY"
+      Expression="QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubTotal"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUB_TOTAL"
+      Expression="SUB_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Tax"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX"
+      Expression="TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Total"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL"
+      Expression="Total"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysToExpire"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DAYS_TO_EXPIRE"
+      Expression="DAYS_TO_EXPIRE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastServicePrice"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LAST_SERVICE_PRICE"
+      Expression="LAST_SERVICE_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenewalType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RENEWAL_TYPE"
+      Expression="RENEWAL_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalFormatted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineReference"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="300"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_REFERENCE"
+      Expression="LINE_REFERENCE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubTotalFormatted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxFormatted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCYCODE"
+      Expression="CurrencyCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Id"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ID"
+      Expression="Id"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LtyCode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LTY_CODE"
+      Expression="LTY_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastServicePriceFormatted"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Id" />
+   </AttrArray>
+</ViewObject>

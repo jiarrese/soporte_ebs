@@ -1,0 +1,451 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HzDlCPDupRelSetVO.xml 120.14 2006/06/07 12:15:44 ansingha noship $ -->
+
+<ViewObject
+   Name="HzDlCPDupRelSetVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ar.hz.datalib.cleanseparty.server.HzDlCPDupRelSetVORowImpl"
+   ComponentClass="oracle.apps.ar.hz.datalib.cleanseparty.server.HzDlCPDupRelSetVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select decode(sbj.party_type,'PERSON', sbj.person_first_name||' '||sbj.person_last_name, sbj.party_name) name
+, hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'PARTY_TYPE', sbj.party_type) type
+, obj.party_name duplicate_name
+, obj.party_number registry_id
+, rel.relationship_id from_id
+, rel.relationship_id to_id
+, rel.start_date start_date
+, rel.end_date end_date
+, rel.relationship_code
+,orig.orig_system_name||' ('||hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'HZ_ORIG_SYSTEM_TYPE',orig.orig_system_type)||')' actualcontentsource
+,orig.orig_system_type systemtype
+, decode(:1, -1, decode(rel.relationship_id,:2,'Y','N'),decode(rel.relationship_id,:3, 'Y', 'N')) select_flag
+, hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'DL_MERGE_GROUPING_OPTION', decode(x.xmid,NULL,'N',decode(y.ymid, NULL,'O','M'))) map_group
+, decode(x.xmid,NULL,'N',decode(y.ymid,NULL,'O','M'))map_code
+, decode(:4, -1, 'N', rel.relationship_id, 'N', 'Y') disable_select
+, decode(:5, -1, 'remove', rel.relationship_id, 'noRemove', 'remove') remove_image
+,hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'HZ_RELATIONSHIP_ROLE',rt.role) rMeaning
+,decode(rel.status,'I','Y','A',decode(sign(rel.end_date-sysdate), -1,'Y','N'),'N') status_flag
+,hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'REGISTRY_STATUS',decode(rel.status,'I','I','A',decode(sign(rel.end_date-sysdate), -1,'I','A'),'A')) status,
+HZ_ORIG_SYSTEM_REF_PVT.get_source_system_count('HZ_ORG_CONTACTS',rel.relationship_id) sscount,
+obj.party_number || ': ' || obj.party_name reg_dup_name
+,HZ_UTILITY_V2PUB.get_primary_phone(rel.party_id) pri_phone_number
+,HZ_UTILITY_V2PUB.get_primary_email(rel.party_id) email_address
+,rel.creation_date create_date
+,rel.last_update_date update_date
+from hz_relationships rel
+, hz_relationships r1
+,hz_relationship_types rt
+, hz_parties sbj
+, hz_parties obj
+,hz_orig_systems_vl orig
+, (select distinct mpd.merge_to_entity_id xmid
+   from HZ_MERGE_PARTY_DETAILS mpd, HZ_MERGE_PARTIES mp
+   where mp.batch_party_id = mpd.batch_party_id
+   and mp.batch_id = :6) x
+, (select distinct mpd.merge_to_entity_id ymid
+   from HZ_MERGE_PARTY_DETAILS mpd, HZ_MERGE_PARTIES mp
+   where mp.batch_party_id = mpd.batch_party_id
+   and mpd.mandatory_merge = 'Y'
+   and mp.batch_id = :7) y
+where rel.object_id = :8
+and rel.subject_id = sbj.party_id
+and rel.object_id = obj.party_id
+and orig.orig_system(+) = rel.actual_content_source
+and rel.relationship_id = y.ymid(+)
+and rel.relationship_id = x.xmid(+)
+and rel.relationship_code = rt.forward_rel_code
+and r1.subject_id = rel.object_id
+and r1.object_id = rel.subject_id
+and r1.relationship_code = rt.backward_rel_code
+and r1.relationship_id = rel.relationship_id 
+and rel.subject_type = rt.subject_type
+and rel.object_type = rt.object_type
+--and rel.directional_flag = decode(rt.direction_code, 'N','F',rel.directional_flag)
+and rel.relationship_type = rt.relationship_type
+and not exists
+(select 1 
+ from HZ_MERGE_PARTIES a
+    , HZ_MERGE_PARTY_DETAILS b
+ where a.batch_party_id = b.batch_party_id
+ and a.batch_id = :9
+ and b.merge_from_entity_id = rel.relationship_id)
+union
+select sbj.party_name name
+, hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'PARTY_TYPE', sbj.party_type) type
+, obj.party_name duplicate_name
+, obj.party_number registry_id
+, mpd.merge_from_entity_id from_id
+, mpd.merge_to_entity_id to_id
+, rel.start_date start_date
+, rel.end_date end_date
+, rel.relationship_code
+,orig.orig_system_name||' ('||hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'HZ_ORIG_SYSTEM_TYPE',orig.orig_system_type)||')' actualcontentsource
+,orig.orig_system_type systemtype
+, 'N' select_flag
+, hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'DL_MERGE_GROUPING_OPTION', decode(mpd.mandatory_merge,'Y','M','O')) map_group
+, decode(mpd.mandatory_merge,'Y','M','O')map_code
+, decode(:10, -1, 'N', 'Y') disable_select
+, decode(mpd.mandatory_merge,'Y','noRemove','remove') remove_image,
+hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'HZ_RELATIONSHIP_ROLE',rt.role) rMeaning
+,decode(rel.status,'I','Y','A',decode(sign(rel.end_date-sysdate), -1,'Y','N'),'N') status_flag
+,hz_utility_v2pub.get_lookupmeaning('AR_LOOKUPS', 'REGISTRY_STATUS',decode(rel.status,'I','I','A',decode(sign(rel.end_date-sysdate), -1,'I','A'),'A')) status
+,
+HZ_ORIG_SYSTEM_REF_PVT.get_source_system_count('HZ_ORG_CONTACTS',rel.relationship_id) sscount,
+obj.party_number || ': ' || obj.party_name reg_dup_name
+,HZ_UTILITY_V2PUB.get_primary_phone(rel.party_id) pri_phone_number
+,HZ_UTILITY_V2PUB.get_primary_email(rel.party_id) email_address
+,rel.creation_date create_date
+,rel.last_update_date update_date
+from hz_relationships rel
+   ,hz_relationship_types rt, hz_merge_parties mp
+   , hz_merge_party_details mpd
+   ,hz_relationships r1
+   , hz_parties sbj
+   , hz_parties obj
+,hz_orig_systems_vl orig 
+where mp.batch_party_id = mpd.batch_party_id
+and rel.object_id = :11
+and mp.batch_id = :12
+and mpd.merge_from_entity_id = rel.relationship_id
+and rel.object_id = obj.party_id
+and rel.subject_id = sbj.party_id
+and rel.relationship_code = rt.forward_rel_code
+and r1.subject_id = rel.object_id
+and r1.object_id = rel.subject_id
+and r1.relationship_code = rt.backward_rel_code
+and r1.relationship_id = rel.relationship_id 
+and rel.subject_type = rt.subject_type
+and rel.object_type = rt.object_type
+and orig.orig_system(+) = rel.actual_content_source
+--and rel.directional_flag = decode(rt.direction_code, 'N','F',rel.directional_flag)
+and rel.relationship_type = rt.relationship_type
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Name"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DuplicateName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DUPLICATE_NAME"
+      Expression="DUPLICATE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RegistryId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REGISTRY_ID"
+      Expression="REGISTRY_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FROM_ID"
+      Expression="FROM_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ToId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TO_ID"
+      Expression="TO_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RelationshipCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RELATIONSHIP_CODE"
+      Expression="RELATIONSHIP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualContentSource"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="actualcontentsource"
+      Expression="actualcontentsource"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SystemType"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="systemtype"
+      Expression="systemtype"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MapGroup"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAP_GROUP"
+      Expression="MAP_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MapCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAP_CODE"
+      Expression="MAP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisableSelect"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISABLE_SELECT"
+      Expression="DISABLE_SELECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RemoveImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMOVE_IMAGE"
+      Expression="REMOVE_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rmeaning"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RMEANING"
+      Expression="RMEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_FLAG"
+      Expression="STATUS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sscount"
+      IsPersistent="false"
+      Precision="4000"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="SSCOUNT"
+      Expression="SSCOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RegDupName"
+      IsPersistent="false"
+      Precision="392"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REG_DUP_NAME"
+      Expression="REG_DUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="392" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriPhoneNumber"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRI_PHONE_NUMBER"
+      Expression="PRI_PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CREATE_DATE"
+      Expression="CREATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="UPDATE_DATE"
+      Expression="UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

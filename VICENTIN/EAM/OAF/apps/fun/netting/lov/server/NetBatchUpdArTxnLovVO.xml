@@ -1,0 +1,548 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: NetBatchUpdArTxnLovVO.xml 120.6.12010000.8 2010/03/14 13:12:03 ychandra ship $ -->
+
+<ViewObject
+   Name="NetBatchUpdArTxnLovVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fun.netting.lov.server.NetBatchUpdArTxnLovVORowImpl"
+   ComponentClass="oracle.apps.fun.netting.lov.server.NetBatchUpdArTxnLovVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select CUSTOMER_TRX_ID, BILL_TO_CUSTOMER_ID, BILL_TO_SITE_USE_ID, TRX_NUMBER, 
+       TRX_DATE, TRANSACTION_CURRENCY, TRANSACTION_TYPE, CUSTOMER_NAME,
+       CUST_ACCOUNT_NUMBER, LOCATION, SUM(TRANSACTION_AMOUNT) AS TRANSACTION_AMOUNT,
+       SUM(OPEN_AMOUNT) AS OPEN_AMOUNT, BATCH_ID,
+       0 AS NETTED_AMT, BATCH_CURRENCY,
+       SUM(TXN_CURR_OPEN_AMOUNT) AS TXN_CURR_OPEN_AMOUNT,
+       0 AS TXN_CURR_NET_AMOUNT,
+       SUM(RECKON_CURR_TXN_AMT) AS RECKON_CURR_TXN_AMT, ORG_ID, SUM(DISCOUNT_AVAILABLE) AS DISCOUNT_AVAILABLE, SUM(APPLIED_DISC) AS APPLIED_DISC, SUM(OPEN_AMOUNT_AFTERDISC) AS OPEN_AMOUNT_AFTERDISC
+from (
+select RCT.CUSTOMER_TRX_ID, 
+	   RCT.BILL_TO_CUSTOMER_ID, 		
+	   RCT.BILL_TO_SITE_USE_ID,
+	   RCT.TRX_NUMBER, RCT.TRX_DATE, 	
+	   RCT.INVOICE_CURRENCY_CODE AS TRANSACTION_CURRENCY,
+	   RCTT.DESCRIPTION AS TRANSACTION_TYPE,
+	   FNB.BATCH_ID,
+	   null AS TRANSACTION_AMOUNT,
+	   DECODE(fna.net_currency_rule_code, 'ACCOUNTING_CURRENCY',  
+	   		gl_currency_api.convert_amount_sql(RCT.INVOICE_CURRENCY_CODE,
+                                                       fnb.batch_currency,
+                                                       trunc(fnb.settlement_date), 
+                                                       fnb.exchange_rate_type,
+                                                       SUM(ARPS.AMOUNT_DUE_REMAINING)) ,
+	                                               SUM(ARPS.AMOUNT_DUE_REMAINING)) AS OPEN_AMOUNT,
+	   HP.PARTY_NAME AS CUSTOMER_NAME,
+	   HCA.ACCOUNT_NUMBER AS CUST_ACCOUNT_NUMBER,
+	   HCSU.LOCATION,
+	   FNB.BATCH_CURRENCY,
+   	   SUM(ARPS.AMOUNT_DUE_REMAINING) AS TXN_CURR_OPEN_AMOUNT,
+	   null AS RECKON_CURR_TXN_AMT, 
+	   FNB.ORG_ID, SUM(ARP_DISCOUNTS_API.Get_Available_Disc_On_Inv(arps.PAYMENT_SCHEDULE_ID,sysdate,NULL)) AS DISCOUNT_AVAILABLE, 0 AS APPLIED_DISC, 0 OPEN_AMOUNT_AFTERDISC
+FROM   RA_CUSTOMER_TRX_ALL RCT,
+       FUN_NET_BATCHES_ALL FNB,
+	   RA_CUST_TRX_TYPES_ALL RCTT,
+	   AR_PAYMENT_SCHEDULES_ALL ARPS,
+	   HZ_CUST_ACCOUNTS_ALL HCA,
+	   HZ_CUST_SITE_USES_ALL HCSU,
+	   FUN_NET_AGREEMENTS_ALL FNA,
+	   FUN_NET_AR_TRX_TYPES_ALL FNTT,
+	   FUN_NET_CUSTOMERS_ALL FNC,
+           HZ_PARTIES HP 	   
+WHERE  RCT.ORG_ID = FNB.ORG_ID
+AND    FNB.BATCH_ID = :1
+AND    HP.PARTY_ID = HCA.PARTY_ID 
+-- MUST BE CUST / SITE ON AGREEMENT
+AND	   FNA.AGREEMENT_ID = FNC.AGREEMENT_ID	
+AND    FNC.CUST_ACCOUNT_ID = RCT.BILL_TO_CUSTOMER_ID
+AND    NVL(FNC.CUST_SITE_USE_ID, -999) = DECODE(FNC.CUST_SITE_USE_ID, NULL, -999, RCT.BILL_TO_SITE_USE_ID )
+-- TXN MUST NOT ALREADY BE IN CURRENT BATCH 
+-- OR IN ANY BATCH THAT IS NOT COMPLETE
+AND    RCT.CUSTOMER_TRX_ID not in 
+          (select FNAT.CUSTOMER_TRX_ID
+           from   FUN_NET_AR_TXNS_ALL FNAT,
+                  fun_net_batches_all fnb1
+           where  fnat.batch_id = fnb1.batch_id
+           and    (fnb1.batch_id = :2 or fnb1.batch_status_code <> 'COMPLETE'))
+-- NOT CREDIT CARD PAYMENT
+AND NOT EXISTS
+       (SELECT 1
+	FROM   AR_RECEIPT_METHODS ARM
+	WHERE  ARM.RECEIPT_METHOD_ID = RCT.RECEIPT_METHOD_ID
+    	AND    ARM.PAYMENT_TYPE_CODE = 'CREDIT_CARD')						
+AND    RCT.STATUS_TRX = 'OP' 
+AND    RCT.COMPLETE_FLAG = 'Y'
+AND    NVL(RCT.PREPAYMENT_FLAG, 'N') = 'N'
+AND    RCT.CUST_TRX_TYPE_ID = RCTT.CUST_TRX_TYPE_ID   
+AND    FNB.AGREEMENT_ID = FNA.AGREEMENT_ID
+AND    FNA.AGREEMENT_ID = FNTT.AGREEMENT_ID
+AND    FNTT.CUST_TRX_TYPE_ID = RCTT.CUST_TRX_TYPE_ID  
+AND	   NVL(ARPT_SQL_FUNC_UTIL.GET_DISPUTE_AMOUNT(
+	       RCT.CUSTOMER_TRX_ID, RCTT.TYPE, RCTT.ACCOUNTING_AFFECT_FLAG),0) = 0
+AND    ARPT_SQL_FUNC_UTIL.GET_DISPUTE_DATE(RCT.CUSTOMER_TRX_ID, RCTT.TYPE,
+           RCTT.ACCOUNTING_AFFECT_FLAG) IS NULL	
+AND    RCT.CUSTOMER_TRX_ID = ARPS.CUSTOMER_TRX_ID  
+AND    ARPS.AMOUNT_DUE_REMAINING > 0
+AND    trunc(ARPS.DUE_DATE) <= trunc(FNB.TRANSACTION_DUE_DATE)
+AND    ARPS.ORG_ID = FNB.ORG_ID
+AND    RCTT.ORG_ID = FNB.ORG_ID
+AND    RCT.BILL_TO_CUSTOMER_ID = HCA.CUST_ACCOUNT_ID
+AND    RCT.BILL_TO_SITE_USE_ID = HCSU.SITE_USE_ID
+-- RESTRICT TO BATCH CURRENCY IF SINGLE CURRENCY BATCH
+AND   RCT.INVOICE_CURRENCY_CODE = decode(fna.net_currency_rule_code, 
+                                              'ACCOUNTING_CURRENCY', RCT.INVOICE_CURRENCY_CODE
+                                                                   , FNB.BATCH_CURRENCY)
+GROUP BY
+	RCT.CUSTOMER_TRX_ID, 
+	RCT.BILL_TO_CUSTOMER_ID, 	
+	RCT.BILL_TO_SITE_USE_ID,
+	RCT.TRX_NUMBER, RCT.TRX_DATE, 	
+	RCT.INVOICE_CURRENCY_CODE ,
+	RCTT.DESCRIPTION ,
+	FNB.BATCH_ID,
+	fna.net_currency_rule_code,
+	RCT.INVOICE_CURRENCY_CODE,
+	fnb.exchange_rate_type,
+	fnb.settlement_date,
+	HP.PARTY_NAME,
+	HCA.ACCOUNT_NUMBER,
+	HCSU.LOCATION,
+	FNB.BATCH_CURRENCY, 
+        FNB.ORG_ID,
+		fnb.EXCHANGE_RATE
+UNION	
+select RCT.CUSTOMER_TRX_ID, 
+	   RCT.BILL_TO_CUSTOMER_ID, 		
+	   RCT.BILL_TO_SITE_USE_ID,
+	   RCT.TRX_NUMBER, RCT.TRX_DATE, 	
+	   RCT.INVOICE_CURRENCY_CODE AS TRANSACTION_CURRENCY,
+	   RCTT.DESCRIPTION AS TRANSACTION_TYPE,
+	   FNB.BATCH_ID,
+	   SUM(RCTL.EXTENDED_AMOUNT) AS TRANSACTION_AMOUNT,
+	   null AS OPEN_AMOUNT,
+	   HP.PARTY_NAME AS CUSTOMER_NAME,
+	   HCA.ACCOUNT_NUMBER AS CUST_ACCOUNT_NUMBER,
+	   HCSU.LOCATION,
+	   FNB.BATCH_CURRENCY,
+	   null AS TXN_CURR_OPEN_AMOUNT,
+           DECODE(fna.net_currency_rule_code, 'ACCOUNTING_CURRENCY',  
+  				gl_currency_api.convert_amount_sql(RCT.INVOICE_CURRENCY_CODE,
+                                               fnb.batch_currency,
+                                               trunc(fnb.settlement_date), 
+                                               fnb.exchange_rate_type,
+                                               SUM(RCTL.EXTENDED_AMOUNT)) ,
+                                               SUM(RCTL.EXTENDED_AMOUNT)) AS RECKON_CURR_TXN_AMT, 
+           FNB.ORG_ID, null DISCOUNT_AVAILABLE, null APPLIED_DISC, null OPEN_AMOUNT_AFTERDISC 
+FROM   RA_CUSTOMER_TRX_ALL RCT,
+       FUN_NET_BATCHES_ALL FNB,
+	   RA_CUST_TRX_TYPES_ALL RCTT,
+	   RA_CUSTOMER_TRX_LINES_ALL RCTL,
+	   HZ_CUST_ACCOUNTS_ALL HCA,
+	   HZ_CUST_SITE_USES_ALL HCSU,
+           HZ_PARTIES HP,
+	   FUN_NET_AGREEMENTS_ALL FNA,
+	   FUN_NET_AR_TRX_TYPES_ALL FNTT,
+	   FUN_NET_CUSTOMERS_ALL FNC	   
+WHERE  RCT.ORG_ID = FNB.ORG_ID
+AND    FNB.BATCH_ID = :3 
+-- MUST BE CUST / SITE ON AGREEMENT
+AND	   FNA.AGREEMENT_ID = FNC.AGREEMENT_ID	
+AND    FNC.CUST_ACCOUNT_ID = RCT.BILL_TO_CUSTOMER_ID
+AND    NVL(FNC.CUST_SITE_USE_ID, -999) = DECODE(FNC.CUST_SITE_USE_ID, NULL, -999, RCT.BILL_TO_SITE_USE_ID )
+-- TXN MUST NOT ALREADY BE IN CURRENT BATCH 
+-- OR IN ANY BATCH THAT IS NOT COMPLETE
+AND    RCT.CUSTOMER_TRX_ID not in 
+          (select FNAT.CUSTOMER_TRX_ID
+           from   FUN_NET_AR_TXNS_ALL FNAT,
+                  fun_net_batches_all fnb1
+           where  fnat.batch_id = fnb1.batch_id
+           and    (fnb1.batch_id = :4 or (fnb1.batch_status_code <> 'COMPLETE'
+AND fnb1.batch_status_code <> 'REVERSED')))
+-- NOT CREDIT CARD PAYMENT
+AND NOT EXISTS
+       (SELECT 1
+	FROM   AR_RECEIPT_METHODS ARM
+	WHERE  ARM.RECEIPT_METHOD_ID = RCT.RECEIPT_METHOD_ID
+    	AND    ARM.PAYMENT_TYPE_CODE = 'CREDIT_CARD')     
+AND    RCT.STATUS_TRX = 'OP' 
+AND    RCT.COMPLETE_FLAG = 'Y'
+AND    NVL(RCT.PREPAYMENT_FLAG, 'N') = 'N'
+AND    RCT.CUST_TRX_TYPE_ID = RCTT.CUST_TRX_TYPE_ID   
+AND    FNB.AGREEMENT_ID = FNA.AGREEMENT_ID
+AND    HCA.PARTY_ID = HP.PARTY_ID
+AND    FNA.AGREEMENT_ID = FNTT.AGREEMENT_ID
+AND    FNTT.CUST_TRX_TYPE_ID = RCTT.CUST_TRX_TYPE_ID  
+AND	   NVL(ARPT_SQL_FUNC_UTIL.GET_DISPUTE_AMOUNT(
+	       RCT.CUSTOMER_TRX_ID, RCTT.TYPE, RCTT.ACCOUNTING_AFFECT_FLAG),0) = 0
+AND    ARPT_SQL_FUNC_UTIL.GET_DISPUTE_DATE(RCT.CUSTOMER_TRX_ID, RCTT.TYPE,
+           RCTT.ACCOUNTING_AFFECT_FLAG) IS NULL	
+AND    RCT.CUSTOMER_TRX_ID = RCTL.CUSTOMER_TRX_ID  
+AND    RCTT.ORG_ID = FNB.ORG_ID
+AND    RCT.BILL_TO_CUSTOMER_ID = HCA.CUST_ACCOUNT_ID
+AND    RCT.BILL_TO_SITE_USE_ID = HCSU.SITE_USE_ID
+AND    EXISTS (select 1
+               from   ar_payment_schedules_all arps
+               where  arps.amount_due_remaining > 0
+               and    arps.customer_trx_id =  RCT.CUSTOMER_TRX_ID
+               AND    trunc(ARPS.DUE_DATE) <= trunc(FNB.TRANSACTION_DUE_DATE) 
+               and    arps.org_id = fnb.org_id)
+-- RESTRICT TO BATCH CURRENCY IF SINGLE CURRENCY BATCH
+AND   RCT.INVOICE_CURRENCY_CODE = decode(fna.net_currency_rule_code, 
+                                              'ACCOUNTING_CURRENCY', RCT.INVOICE_CURRENCY_CODE
+                                                                   , FNB.BATCH_CURRENCY)
+GROUP BY
+	RCT.CUSTOMER_TRX_ID, 
+	RCT.BILL_TO_CUSTOMER_ID, 	
+	RCT.BILL_TO_SITE_USE_ID,
+	RCT.TRX_NUMBER, RCT.TRX_DATE, 	
+	RCT.INVOICE_CURRENCY_CODE ,
+	RCTT.DESCRIPTION ,
+	FNB.BATCH_ID,
+	fna.net_currency_rule_code,
+	RCT.INVOICE_CURRENCY_CODE,
+	fnb.exchange_rate_type,
+        fnb.settlement_date,
+   	HP.PARTY_NAME,
+    	HCA.ACCOUNT_NUMBER,
+	HCSU.LOCATION,
+	FNB.BATCH_CURRENCY, 
+        FNB.ORG_ID,
+		fnb.EXCHANGE_RATE
+)
+group by CUSTOMER_TRX_ID, BILL_TO_CUSTOMER_ID, BILL_TO_SITE_USE_ID, TRX_NUMBER, 
+       TRX_DATE, TRANSACTION_CURRENCY, TRANSACTION_TYPE, BATCH_ID, 
+       CUSTOMER_NAME, CUST_ACCOUNT_NUMBER, LOCATION, 0, BATCH_CURRENCY, 0, ORG_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CustomerTrxId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_TRX_ID"
+      Expression="CUSTOMER_TRX_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToCustomerId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_CUSTOMER_ID"
+      Expression="BILL_TO_CUSTOMER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillToSiteUseId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BILL_TO_SITE_USE_ID"
+      Expression="BILL_TO_SITE_USE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_NUMBER"
+      Expression="TRX_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_DATE"
+      Expression="TRX_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionCurrency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_CURRENCY"
+      Expression="TRANSACTION_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_TYPE"
+      Expression="TRANSACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NAME"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustAccountNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_ACCOUNT_NUMBER"
+      Expression="CUST_ACCOUNT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Location"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION"
+      Expression="LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_AMOUNT"
+      Expression="TRANSACTION_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OPEN_AMOUNT"
+      Expression="OPEN_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_ID"
+      Expression="BATCH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NettedAmt"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NETTED_AMT"
+      Expression="NETTED_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchCurrency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_CURRENCY"
+      Expression="BATCH_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnCurrOpenAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TXN_CURR_OPEN_AMOUNT"
+      Expression="TXN_CURR_OPEN_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TxnCurrNetAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TXN_CURR_NET_AMOUNT"
+      Expression="TXN_CURR_NET_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReckonCurrTxnAmt"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RECKON_CURR_TXN_AMT"
+      Expression="RECKON_CURR_TXN_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DiscountAvailable"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISCOUNT_AVAILABLE"
+      Expression="DISCOUNT_AVAILABLE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AppliedDisc"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPLIED_DISC"
+      Expression="APPLIED_DISC"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenAmountAfterdisc"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPEN_AMOUNT_AFTERDISC"
+      Expression="OPEN_AMOUNT_AFTERDISC"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxCurrOpenAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_CURR_OPEN_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxCurrNetAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRX_CURR_NET_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReckonCurrTrxAmt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RECKON_CURR_TRX_AMT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

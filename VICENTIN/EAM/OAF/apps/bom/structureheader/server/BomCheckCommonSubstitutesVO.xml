@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+ <!-- $Header: BomCheckCommonSubstitutesVO.xml 120.4 2007/02/27 10:58:56 arudresh ship $ -->
+<ViewObject
+   Name="BomCheckCommonSubstitutesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT count(*) l_count
+FROM bom_inventory_components bic,
+    bom_substitute_components bsc,
+    bom_structures_b bsb,
+    mtl_system_items_b assy
+WHERE bic.bill_sequence_id =:1
+AND bic.bill_sequence_id=bsb.bill_sequence_id
+AND assy.inventory_item_id = bsb.assembly_item_id
+AND assy.organization_id = bsb.organization_id
+AND bic.component_sequence_id = bsc.component_sequence_id
+AND bsc.substitute_component_id not in
+          (select msi1.inventory_item_id
+           from mtl_system_items msi1, 
+	 	            mtl_system_items msi2
+           where msi1.organization_id = :2
+           and msi1.inventory_item_id = 		                bsc.substitute_component_id
+		   and msi1.bom_enabled_flag = 'Y'
+           and msi2.organization_id = :3
+           and msi2.inventory_item_id = msi1.inventory_item_id
+           AND ((bsb.assembly_type = 1 AND msi1.eng_item_flag = 'N')
+                 OR (bsb.assembly_type = 2)
+               )
+           AND msi1.inventory_item_id <> bsb.assembly_item_id
+           AND ((assy.bom_item_type = 1 AND msi1.bom_item_type <> 3)
+                OR (assy.bom_item_type = 2 AND msi1.bom_item_type <> 3)
+                OR (assy.bom_item_type = 3)
+                OR 
+                (
+                  assy.bom_item_type = 4
+                    AND 
+                    (msi1.bom_item_type = 4
+                      OR
+                        ( msi1.bom_item_type IN (2, 1)
+                        AND msi1.replenish_to_order_flag = 'Y'
+                        AND assy.base_item_id IS NOT NULL
+                        AND assy.replenish_to_order_flag = 'Y'
+                        )
+                    )
+                )
+               )
+           AND (assy.bom_item_type = 3
+                OR
+                  assy.pick_components_flag = 'Y'
+                OR
+                  msi1.pick_components_flag = 'N'
+                )
+           AND (assy.bom_item_type = 3
+                OR
+                  NVL(msi1.bom_item_type, 4) <> 2
+                OR
+                  (msi1.bom_item_type = 2
+                   AND (( assy.pick_components_flag = 'Y'
+                          AND msi1.pick_components_flag = 'Y'
+                        )
+                        OR ( assy.replenish_to_order_flag = 'Y'
+                             AND msi1.replenish_to_order_flag = 'Y'
+                           )
+                       )
+                  )
+               )
+           AND not( assy.bom_item_type = 4
+                   AND assy.pick_components_flag = 'Y'
+                   AND msi1.bom_item_type = 4
+                   AND msi1.replenish_to_order_flag = 'Y'
+                 )           
+          )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="L_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="L_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

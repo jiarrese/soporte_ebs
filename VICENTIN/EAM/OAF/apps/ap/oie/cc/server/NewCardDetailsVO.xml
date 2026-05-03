@@ -1,0 +1,437 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: NewCardDetailsVO.xml 120.6.12010000.4 2010/01/07 14:45:26 meesubra ship $ -->
+
+<ViewObject
+   Name="NewCardDetailsVO"
+   OrderBy="REQUEST_ID, CARD_PROGRAM_NAME, CARD_NUMBER"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.oie.cc.server.NewCardDetailsVORowImpl"
+   ComponentClass="oracle.apps.ap.oie.cc.server.NewCardDetailsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT CardDetailEO.CARD_ID, 
+       TO_NUMBER(NULL) AS EMPLOYEE_ID,
+       CardDetailEO.FULL_NAME AS NAME, 
+       CardDetailEO.EMPLOYEE_NUMBER, 
+       CardDetailEO.NATIONAL_IDENTIFIER, 
+       Card.REQUEST_ID, 
+       Prog.CARD_PROGRAM_ID,
+       Prog.CARD_PROGRAM_NAME,
+       ICC.MASKED_CC_NUMBER as CARD_NUMBER,
+       Card.ORG_ID,
+       (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID) as EMP_COUNT,
+       (SELECT COUNT(*) 
+        FROM AP_CREDIT_CARD_TRXNS_ALL TRX
+        WHERE TRX.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+        AND TRX.CARD_ID = Card.CARD_ID) as trx_count,
+       s.DISPLAYED_FIELD AS STATUS,
+       s.LOOKUP_CODE AS STATUS_CODE,
+       to_char(Card.CARD_REFERENCE_ID) CARD_REFERENCE_ID
+FROM AP_CARD_DETAILS CardDetailEO,
+     AP_CARDS Card,
+     AP_CARD_PROGRAMS Prog,
+     AP_LOOKUP_CODES s,
+     IBY_CREDITCARD ICC
+WHERE
+     Card.CARD_REFERENCE_ID = ICC.INSTRID
+AND  CardDetailEO.CARD_ID = Card.CARD_ID
+AND Card.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+AND Card.EMPLOYEE_ID IS NULL
+AND Card.ORG_ID = Prog.ORG_ID
+AND 1 != (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID)
+AND s.LOOKUP_TYPE = 'OIE_CC_CARD_STATUS'
+AND s.LOOKUP_CODE = 'UNASSIGNED'
+AND NVL(ICC.INVALID_FLAG,'N') != 'Y'
+union all
+SELECT CardDetailEO.CARD_ID, 
+       Per.PERSON_ID,
+       Per.FULL_NAME, 
+       Per.EMPLOYEE_NUMBER, 
+       Per.NATIONAL_IDENTIFIER, 
+       Card.REQUEST_ID, 
+       Prog.CARD_PROGRAM_ID,
+       Prog.CARD_PROGRAM_NAME,
+       ICC.MASKED_CC_NUMBER as CARD_NUMBER,
+       Card.ORG_ID,
+       1 as EMP_COUNT,
+       (SELECT COUNT(*) 
+        FROM AP_CREDIT_CARD_TRXNS_ALL TRX
+        WHERE TRX.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+        AND TRX.CARD_ID = Card.CARD_ID) as trx_count,
+       s.DISPLAYED_FIELD AS STATUS,
+       s.LOOKUP_CODE AS STATUS_CODE,
+       to_char(Card.CARD_REFERENCE_ID) CARD_REFERENCE_ID
+FROM AP_CARDS Card,
+     AP_CARD_PROGRAMS Prog,
+     PER_ALL_PEOPLE_F Per,
+     FINANCIALS_SYSTEM_PARAMETERS fsp,
+     AP_CARD_EMP_CANDIDATES Cand,
+     AP_LOOKUP_CODES s,
+     IBY_CREDITCARD ICC,
+     AP_CARD_DETAILS CardDetailEO
+WHERE
+    Card.CARD_REFERENCE_ID = ICC.INSTRID
+AND Card.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+AND Card.CARD_ID = CardDetailEO.CARD_ID
+AND Card.EMPLOYEE_ID IS NULL
+AND Card.ORG_ID = Prog.ORG_ID
+AND 1 = (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID)
+AND Card.CARD_ID = Cand.CARD_ID
+AND Cand.EMPLOYEE_ID = Per.PERSON_ID
+AND Card.ORG_ID = fsp.ORG_ID
+AND Per.BUSINESS_GROUP_ID = fsp.BUSINESS_GROUP_ID
+AND trunc(sysdate) between Per.EFFECTIVE_START_DATE AND Per.EFFECTIVE_END_DATE
+AND s.LOOKUP_TYPE = 'OIE_CC_CARD_STATUS'
+AND s.LOOKUP_CODE = 'ASSIGNED'
+AND NVL(ICC.INVALID_FLAG,'N') != 'Y'
+union all
+SELECT Card.CARD_ID, 
+       Card.EMPLOYEE_ID,
+       Per.FULL_NAME,
+       Per.EMPLOYEE_NUMBER, 
+       Per.NATIONAL_IDENTIFIER, 
+       Card.REQUEST_ID, 
+       Prog.CARD_PROGRAM_ID,
+       Prog.CARD_PROGRAM_NAME,
+       ICC.MASKED_CC_NUMBER as CARD_NUMBER,
+       Card.ORG_ID,
+       decode(Card.EMPLOYEE_ID, NULL, 0, 1) as EMP_COUNT,
+       (SELECT COUNT(*) 
+        FROM AP_CREDIT_CARD_TRXNS_ALL TRX
+        WHERE TRX.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+        AND TRX.CARD_ID = Card.CARD_ID) as trx_count,
+       s.DISPLAYED_FIELD AS STATUS,
+       s.LOOKUP_CODE AS STATUS_CODE,
+       to_char(Card.CARD_REFERENCE_ID) CARD_REFERENCE_ID
+FROM AP_CARDS Card,
+     AP_CARD_PROGRAMS Prog,
+     PER_ALL_PEOPLE_F Per,
+     FINANCIALS_SYSTEM_PARAMETERS fsp,
+     AP_LOOKUP_CODES s,
+     IBY_CREDITCARD ICC
+WHERE
+    Card.CARD_REFERENCE_ID = ICC.INSTRID
+AND Card.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+AND Card.EMPLOYEE_ID = Per.PERSON_ID
+AND Card.ORG_ID = fsp.ORG_ID
+AND Per.BUSINESS_GROUP_ID = fsp.BUSINESS_GROUP_ID
+AND trunc(sysdate) between Per.EFFECTIVE_START_DATE AND Per.EFFECTIVE_END_DATE
+AND card.request_id is not null
+AND Card.ORG_ID = Prog.ORG_ID
+AND s.LOOKUP_TYPE = 'OIE_CC_CARD_STATUS'
+AND s.LOOKUP_CODE = 'ACTIVE'
+AND NVL(ICC.INVALID_FLAG,'N') != 'Y'
+union all
+SELECT CardDetailEO.CARD_ID, 
+       TO_NUMBER(NULL) AS EMPLOYEE_ID,
+       CardDetailEO.FULL_NAME AS NAME, 
+       CardDetailEO.EMPLOYEE_NUMBER, 
+       CardDetailEO.NATIONAL_IDENTIFIER, 
+       Card.REQUEST_ID, 
+       Prog.CARD_PROGRAM_ID,
+       Prog.CARD_PROGRAM_NAME,
+       ICC.MASKED_CC_NUMBER as CARD_NUMBER,
+       Card.ORG_ID,
+       (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID) as EMP_COUNT,
+       (SELECT COUNT(*) 
+        FROM AP_CREDIT_CARD_TRXNS_ALL TRX
+        WHERE TRX.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+        AND TRX.CARD_ID = Card.CARD_ID) as trx_count,
+       s.DISPLAYED_FIELD AS STATUS,
+       s.LOOKUP_CODE AS STATUS_CODE,
+       to_char(Card.CARD_REFERENCE_ID) CARD_REFERENCE_ID
+FROM AP_CARDS Card,
+     AP_CARD_PROGRAMS Prog,
+     PER_ALL_PEOPLE_F Per,
+     FINANCIALS_SYSTEM_PARAMETERS fsp,
+     AP_LOOKUP_CODES s,
+     IBY_CREDITCARD ICC,
+     AP_CARD_DETAILS CardDetailEO
+WHERE
+    Card.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+AND Card.CARD_REFERENCE_ID = ICC.INSTRID
+AND CardDetailEO.CARD_ID = Card.CARD_ID
+AND CardDetailEO.EMPLOYEE_NUMBER = Per.EMPLOYEE_NUMBER
+AND Card.ORG_ID = fsp.ORG_ID
+AND Per.BUSINESS_GROUP_ID = fsp.BUSINESS_GROUP_ID
+AND trunc(sysdate) not between Per.EFFECTIVE_START_DATE AND Per.EFFECTIVE_END_DATE
+AND card.request_id is not null
+AND Card.ORG_ID = Prog.ORG_ID
+AND s.LOOKUP_TYPE = 'OIE_CC_CARD_STATUS'
+AND s.LOOKUP_CODE = 'INACTIVE'
+AND (SELECT decode(Card.EMPLOYEE_ID,null,1,COUNT(PER.PERSON_ID)) 
+        FROM PER_ALL_PEOPLE_F PER
+        WHERE PER.PERSON_ID = Card.EMPLOYEE_ID
+        AND trunc(sysdate) between Per.EFFECTIVE_START_DATE AND Per.EFFECTIVE_END_DATE) < 1
+AND NVL(ICC.INVALID_FLAG,'N') != 'Y'
+union all
+SELECT CardDetailEO.CARD_ID, 
+       TO_NUMBER(NULL) AS EMPLOYEE_ID,
+       CardDetailEO.FULL_NAME AS NAME, 
+       CardDetailEO.EMPLOYEE_NUMBER, 
+       CardDetailEO.NATIONAL_IDENTIFIER, 
+       Card.REQUEST_ID, 
+       Prog.CARD_PROGRAM_ID,
+       Prog.CARD_PROGRAM_NAME,
+       ICC.MASKED_CC_NUMBER as CARD_NUMBER,
+       Card.ORG_ID,
+       (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID) as EMP_COUNT,
+       (SELECT COUNT(*) 
+        FROM AP_CREDIT_CARD_TRXNS_ALL TRX
+        WHERE TRX.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+        AND TRX.CARD_ID = Card.CARD_ID) as trx_count,
+       s.DISPLAYED_FIELD AS STATUS,
+       s.LOOKUP_CODE AS STATUS_CODE,
+       to_char(Card.CARD_REFERENCE_ID) CARD_REFERENCE_ID
+FROM AP_CARD_DETAILS CardDetailEO,
+     AP_CARDS Card,
+     AP_CARD_PROGRAMS Prog,
+     AP_LOOKUP_CODES s,
+     IBY_CREDITCARD ICC
+WHERE
+     Card.CARD_REFERENCE_ID = ICC.INSTRID
+AND  CardDetailEO.CARD_ID = Card.CARD_ID
+AND Card.CARD_PROGRAM_ID = Prog.CARD_PROGRAM_ID
+AND Card.EMPLOYEE_ID IS NULL
+AND Card.ORG_ID = Prog.ORG_ID
+AND 1 != (SELECT COUNT(*) FROM AP_CARD_EMP_CANDIDATES EMP WHERE EMP.CARD_ID = Card.CARD_ID)
+AND s.LOOKUP_TYPE = 'OIE_CC_CARD_STATUS'
+AND s.LOOKUP_CODE = 'INVALID'
+AND NVL(ICC.INVALID_FLAG,'N') = 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="CardDetailEO"
+      Entity="oracle.apps.ap.oie.cc.server.CardDetailEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="CardId"
+      EntityAttrName="CardId"
+      EntityUsage="CardDetailEO"
+      AliasName="CardId" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EMPLOYEE_ID"
+      Expression="NULL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Name"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="EmployeeNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstMaskedNationalIdentifier"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastMaskedNationalIdentifier"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NationalIdentifier"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="NationalIdentifier"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REQUESTID"
+      Expression="RequestId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardProgramId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CARD_PROGRAM_ID"
+      Expression="CARD_PROGRAM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardProgramName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CARD_PROGRAM_NAME"
+      Expression="CARD_PROGRAM_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstMaskedCardNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastMaskedCardNumber"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CardNumber"
+      Expression="CardNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OrgId"
+      Expression="OrgId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpCount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EMP_COUNT"
+      Expression="EmpCount"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxCount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRX_COUNT"
+      Expression="NULL"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CardReferenceId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CardReferenceId"
+      Expression="CardReferenceId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

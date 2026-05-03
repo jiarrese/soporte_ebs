@@ -1,0 +1,400 @@
+<!--  $Header: txkEnableASADMIN.xml 120.0.12010000.3 2010/03/05 10:54:38 mmanku noship $ -->
+<project default="init">
+	<property environment="env"/>
+	<property name="perlExecutable" value="${env.ADPERLPRG}"/>
+	<property name="rdbms" value="oracle"/>	
+	<property name="driver" value="oracle.jdbc.OracleDriver"/>	
+	<property name="appsDBHostname" value="appsDBHosname"/>
+	<property name="appsDBPort" value="appsDBPort"/>	
+	<property name="appsDBSID" value="appsDBSID"/>
+	<property name="ASADMINUser" value="ASADMIN" />
+	<property name="EBSDBUser" value="apps" />
+	<property name="jaznFile" value="${env.INST_TOP}/ora/10.1.3/j2ee/oafm/config/system-jazn-data.xml" />
+	
+	<target name="init" depends="checkenvset,setTargetDir,getEBSDBUSerPasswordUnix,getEBSDBUSerPasswordWindows,getPasswordUnix,getPasswordWindows">
+		<antcall target="searchUserAndRole"/>
+		<antcall target="checkUserExists"/>
+		<antcall target="checkRoleExists"/>		
+		<antcall target="checkRoleAssigned"/>		
+		<antcall target="updateUser"/>
+		<antcall target="updateJaznFile"/>
+		<antcall target="restartOPMNServices"/>		
+		
+	</target>
+	
+	<target name="searchUserAndRole" depends="checkenvset,getEBSDBUSerPasswordUnix,getEBSDBUSerPasswordWindows">
+	
+		<echo>Executing the following SQL Queries to check ${ASADMINUser} user and UMX|APPS_SCHEMA_CONNECT Role</echo>
+		<echo>select user_name FND_USER_EXISTS  from fnd_user where user_name='${ASADMINUser}'</echo>
+
+		<echo>select role_name ROLE_EXISTS from wf_user_roles where user_name='${ASADMINUser}'</echo>		
+		
+		<echo>select role_name ROLE_ASSIGNMENT_EXISTS from wf_user_role_assignments where user_name='${ASADMINUser}'</echo>
+	
+		
+		<sql rdbms="${rdbms}"
+		     userid="${EBSDBUser}"
+		     password="${EBSDBUserPassword}"
+		     driver="${driver}"
+		     url="jdbc:oracle:thin:@${appsDBHostname}:${appsDBPort}:${appsDBSID}"
+			 print="yes"
+			 delimitertype="row"
+			 output="${outFile}">
+			 
+			<transaction>
+				select user_name FND_USER_EXISTS  from fnd_user where user_name='${ASADMINUser}'
+			</transaction>
+			<transaction>
+				select role_name ROLE_EXISTS from wf_user_roles where user_name='${ASADMINUser}'
+			</transaction>			
+			<transaction>
+				select role_name ROLE_ASSIGNMENT_EXISTS from wf_user_role_assignments where user_name='${ASADMINUser}'
+			</transaction>
+			
+		</sql>
+
+	</target>	
+
+	<!-- Check if ASADMIN user exits. 
+		If the user doesn't exit, then throw error and exit the script
+		
+	-->
+	
+	<target name="checkUserExists" depends="checkenvset">
+	
+			<echo> Checking if FND User ${ASADMINUser} Exists </echo>
+			
+			<exec executable="${perlExecutable}"  outputproperty="FND_USER_SEARCH">
+					<arg line="-0777"/>
+					<arg line="-ne"/>
+					<arg line="'print $1 while /FND_USER_EXISTS\n(.*?)\n(0 rows affected)/gs'"/>
+					<arg line="${outFile}"/>
+			</exec>
+
+			<pathconvert property="ASADMIN_USER_EXISTS">
+			   <path path="${FND_USER_SEARCH}"/>
+					<chainedmapper>
+					 <regexpmapper from="^.*(${ASADMINUser}).*" to="\1"/>
+					</chainedmapper>
+			</pathconvert>
+			
+			<condition property="userexists" >
+				<equals arg1="${ASADMIN_USER_EXISTS}" arg2="${ASADMINUser}" />
+			</condition>
+			
+			<fail Message="${ASADMINUser} user doesn't exists" unless="userexists"> 
+			</fail>	
+			
+			<echo> FND User ${ASADMINUser} Exists </echo>	
+			
+	</target>
+
+	<!-- Check if UMX|APPS_SCHEMA_CONNECT role and user role exits in wf_user_roles table
+		else then throw error and exit the script
+		
+	-->
+	
+	
+	<target name="checkRoleExists" depends="checkenvset">
+	
+			<echo> Checking if ${ASADMINUser} and UMX|APPS_SCHEMA_CONNECT role is assigned to user ${ASADMINUser}</echo>
+			
+			<exec executable="${perlExecutable}"  outputproperty="ROLE_SEARCH">
+					<arg line="-0777"/>
+					<arg line="-ne"/>
+					<arg line="'print $1 while /ROLE_EXISTS\n(.*?)\n(0 rows affected)/gs'"/>
+					<arg line="${outFile}"/>
+			</exec>
+
+			<pathconvert property="ASADMIN_EXISTS">
+			   <path path="${ROLE_SEARCH}"/>
+							<chainedmapper>
+							 <regexpmapper from="^.*(${ASADMINUser}).*" to="\1"/>
+							</chainedmapper>
+			</pathconvert>
+			
+			<pathconvert property="APPS_SCHEMA_CONNECT_EXISTS">
+			   <path path="${ROLE_SEARCH}"/>
+							<chainedmapper>
+							 <regexpmapper from="^.*\n*(UMX\|APPS_SCHEMA_CONNECT).*" to="\1"/>
+							</chainedmapper>
+			</pathconvert>
+
+			<condition property="APPS_SCHEMA_CONNECT_ROLE_EXISTS" >
+				<equals arg1="${APPS_SCHEMA_CONNECT_EXISTS}" arg2="UMX|APPS_SCHEMA_CONNECT" />
+			</condition>
+			
+			<condition property="ASADMIN_ROLE_EXISTS" >
+				<equals arg1="${ASADMIN_EXISTS}" arg2="${ASADMINUser}" />
+			</condition>
+			
+
+			<fail unless="APPS_SCHEMA_CONNECT_ROLE_EXISTS">
+			UMX|APPS_SCHEMA_CONNECT role is not assigned to user ${ASADMINUser}			
+			</fail>
+
+			<fail unless="ASADMIN_ROLE_EXISTS">
+			${ASADMINUser} role is not assigned to user ${ASADMINUser}			
+			</fail>
+
+			
+			<echo> ${ASADMINUser} and UMX|APPS_SCHEMA_CONNECT roles exists.</echo>			   
+	</target>
+
+	<!-- Check if UMX|APPS_SCHEMA_CONNECT role and user role is assigned to user in wf_user_role_assignments
+		else then throw error and exit the script
+		
+	-->
+	
+	
+	<target name="checkRoleAssigned" depends="checkenvset">
+	
+			<echo> Checking if ${ASADMINUser} and UMX|APPS_SCHEMA_CONNECT role is assigned to user ${ASADMINUser}</echo>
+			
+			<exec executable="${perlExecutable}"  outputproperty="ROLE_ASSIGNMENT_SEARCH">
+					<arg line="-0777"/>
+					<arg line="-ne"/>
+					<arg line="'print $1 while /ROLE_ASSIGNMENT_EXISTS\n(.*?)\n(0 rows affected)/gs'"/>
+					<arg line="${outFile}"/>
+			</exec>
+
+			<pathconvert property="ASADMIN_ASSIGNMENT_EXISTS">
+			   <path path="${ROLE_ASSIGNMENT_SEARCH}"/>
+							<chainedmapper>
+							 <regexpmapper from="^.*(${ASADMINUser}).*" to="\1"/>
+							</chainedmapper>
+			</pathconvert>
+
+			<pathconvert property="APPS_SCHEMA_CONNECT_ASSIGNMENT_EXISTS">
+			   <path path="${ROLE_ASSIGNMENT_SEARCH}"/>
+							<chainedmapper>
+							 <regexpmapper from="^.*\n*(UMX\|APPS_SCHEMA_CONNECT).*" to="\1"/>
+							</chainedmapper>
+			</pathconvert>
+
+			<condition property="APPS_SCHEMA_CONNECT_ROLE_ASSIGNMENT_EXISTS" >
+				<equals arg1="${APPS_SCHEMA_CONNECT_ASSIGNMENT_EXISTS}" arg2="UMX|APPS_SCHEMA_CONNECT" />
+			</condition>
+
+			<condition property="ASADMIN_ROLE_ASSIGNMENT_EXISTS" >
+				<equals arg1="${ASADMIN_ASSIGNMENT_EXISTS}" arg2="${ASADMINUser}" />
+			</condition>
+
+
+			<fail unless="APPS_SCHEMA_CONNECT_ROLE_ASSIGNMENT_EXISTS">
+			UMX|APPS_SCHEMA_CONNECT role is not assigned to user ${ASADMINUser}			
+			</fail>
+
+			<fail unless="ASADMIN_ROLE_ASSIGNMENT_EXISTS">
+			${ASADMINUser} role is not assigned to user ${ASADMINUser}			
+			</fail>
+
+			
+			<echo> ${ASADMINUser} and UMX|APPS_SCHEMA_CONNECT roles are assigned to user ${ASADMINUser}</echo>			   
+	</target>		
+	
+	<!--  Update the user with new password and remove end date
+	-->
+	
+	<target name="updateUser" depends="checkenvset,getEBSDBUSerPasswordUnix,getEBSDBUSerPasswordWindows,getPasswordUnix,getPasswordWindows">
+	
+		<echo> Updating user ${ASADMINUser} </echo>
+		
+		<sql rdbms="${rdbms}"
+		     userid="${EBSDBUser}"
+		     password="${EBSDBUserPassword}"
+		     driver="${driver}"
+		     url="jdbc:oracle:thin:@${appsDBHostname}:${appsDBPort}:${appsDBSID}"
+			 print="yes"
+			 delimitertype="row">			 
+			 
+		        begin
+
+		        fnd_user_pkg.updateuser(
+		        x_user_name => '${ASADMINUser}',
+		        x_owner => null,
+		        x_unencrypted_password => '${ASADMINPassword}',
+		        x_end_date => fnd_user_pkg.null_date,
+		        x_password_date => SYSDATE);
+				 
+		        end;
+
+		</sql> 
+		
+		<echo>Sucessfully updated user ${ASADMINUser} </echo>
+		
+	</target>
+	
+	<!--  Update the password entry for ASADMIN user  in system-jazn-data.xml.
+	-->
+	
+	<target name="updateJaznFile" depends="checkenvset,getPasswordUnix,getPasswordWindows,check.jaznFile,backupJaznFile">
+	
+		<echo> Updating ${jaznFile} with the new password</echo>
+		
+		<property name="ASADMINPaswwordtoJazn" value="!${ASADMINPassword}" />		
+		
+		<replaceregexp byline="false" flags="m" file="${jaznFile}">
+ 			<regexp pattern="(.*&lt;user&gt;.*&#10;.*&lt;name&gt;ASADMIN&lt;/name&gt;)((&#10;.*){0,})(&lt;credentials&gt;)(.*)(&lt;/credentials&gt;.*&#10;.*&lt;/user&gt;)"/>
+			 <substitution expression="\1\2\4${ASADMINPaswwordtoJazn}\6" />
+		</replaceregexp>
+		
+		<echo> Sucessfully updated ${jaznFile} with the new password</echo>		
+		
+		<echo> ***************************************** Important **********************************************</echo>
+		<echo> Please restart opmn services after this step, if -DrestartOPMN=yes argument is not passed to script. </echo>
+		<echo> **************************************************************************************************</echo>
+	</target>
+	
+	<!--  Get the Password for ASADMIN user asadmin in Unix-->
+
+
+	<target name="getPasswordUnix" unless="present.windows">
+		  <antcall target="echoON"/>
+          <input addproperty="ASADMINPassword">Please enter password for user ${ASADMINUser} : </input>  
+		  <antcall target="echoOFF"/>
+    </target>
+	
+	<target name="echoON" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty -echo -isig  &lt;/dev/tty"/>  
+          </exec>  	
+	</target>
+
+	<target name="echoOFF" unless="interface">
+          <exec executable="sh">  
+                  <arg value="-c"/>  
+                  <arg value="stty echo isig &lt;/dev/tty"/>  
+          </exec>  
+	</target>
+
+	<!--  Get the Password for ASADMIN user asadmin in Windows-->
+	
+	<target name="getPasswordWindows" if="present.windows">
+          <input addproperty="ASADMINPassword">Please enter password for user ${ASADMINUser} : </input>  
+    </target>
+
+	<!--  Get the Password for EBS user asadmin in Unix-->
+	
+	<target name="getEBSDBUSerPasswordUnix" unless="present.windows">
+		  <antcall target="echoON"/>
+          <input addproperty="EBSDBUserPassword">Please enter password for Apps DB user ${EBSDBUser} : </input>  
+		  <antcall target="echoOFF"/>
+    </target>
+
+	<!--  Get the Password for EBS user asadmin in Windows-->
+	
+	<target name="getEBSDBUSerPasswordWindows" if="present.windows">
+          <input addproperty="EBSDBUserPassword">Please enter password for Apps DB user ${EBSDBUser} : </input>  
+    </target>	
+	
+	<target name="checkenvset">
+        <condition property="present.perlExecutable">
+            <available file="${perlExecutable}"/>
+        </condition>
+        <condition property="present.APPLRGF">
+            <available file="${env.APPLRGF}" type="dir"/>
+        </condition>
+		<condition property="present.windows">
+		    <os family="windows"/>
+		</condition>
+        <condition property="present.jaznFile">
+            <available file="${jaznFile}"/>
+        </condition>		
+    </target>
+
+    <target name="check.perlExecutable" depends="checkenvset"
+            unless="present.perlExecutable">
+        <fail message="${perlExecutable} doesn't exists"/>
+    </target>
+
+    <target name="check.APPLRGF" depends="checkenvset"
+            unless="present.APPLRGF">
+        <fail message="Environment variable APPLRGF is not set"/>
+    </target>
+
+    <target name="check.jaznFile" depends="checkenvset"
+            unless="present.jaznFile">
+        <fail message="${jaznFile} doesn't exists"/>
+    </target>	
+	
+    <target name="setTargetDir">
+		<tstamp>
+			<format property="targetDir" pattern="E_MMM_d_kk_mm_ss_yyyy" />
+		</tstamp>
+		<mkdir dir="${env.APPLRGF}/TXK/${targetDir}"/>	
+		<property name="outFile" value="${env.APPLRGF}/TXK/${targetDir}/txkEnableASADMIN.log" />		
+	</target>
+	
+	<!--  Backup system-jazn-data.xml to  ${env.APPLRGF}/TXK/${targetDir}/ -->
+	
+    <target name="backupJaznFile">
+		<copy file="${jaznFile}" tofile="${env.APPLRGF}/TXK/${targetDir}/system-jazn-data.xml"/>
+		<echo>Taking backup of system-jazn-data.xml in ${env.APPLRGF}/TXK/${targetDir}/system-jazn-data.xml</echo>
+	</target>
+	
+	<!--  Restart opmn services by running adopmnctl.sh -->
+	
+	<target name="restartOPMNServices" if="restartOPMN">
+		<antcall target="stopOPMNServices"/>
+		<antcall target="startOPMNServices"/>		
+	</target>
+	
+	<target name="stopOPMNServices">
+	    <echo message="Stopping OPMN Services"/>
+	    <condition property="adopmnctl" value="${env.ADMIN_SCRIPTS_HOME}/adopmnctl.sh"
+	         else="${env.ADMIN_SCRIPTS_HOME}\adopmnctl.cmd">
+			<os family="unix"/>
+	    </condition>
+	    <echo>Running: ${adopmnctl} stopall</echo>
+	    <exec executable="${adopmnctl}" resultproperty="stopReturnCode">
+	        <arg line="stopall"/>
+	    </exec>
+		 <condition property="stop.Success">
+			<or>
+				<equals arg1="${stopReturnCode}" arg2="0" />
+				<equals arg1="${stopReturnCode}" arg2="150" />
+			</or>	
+        </condition>	
+		<fail unless="stop.Success">
+		  ${adopmnctl} has returned exit code of ${stopReturnCode}.
+		  Please check the logfile for any errors and restart the opmn servies.
+		</fail>
+	</target>
+
+	<target name="startOPMNServices">
+	    <echo message="Starting OPMN Services"/>
+	    <condition property="adopmnctl" value="${env.ADMIN_SCRIPTS_HOME}/adopmnctl.sh"
+	         else="${env.ADMIN_SCRIPTS_HOME}\adopmnctl.cmd">
+			<os family="unix"/>
+	    </condition>
+	    <echo>Running: ${adopmnctl} startall</echo>
+	    <exec executable="${adopmnctl}" resultproperty="startReturnCode">
+	        <arg line="startall"/>
+	    </exec>
+		 <condition property="start.Success">
+			<or>
+				<equals arg1="${startReturnCode}" arg2="0" />
+				<equals arg1="${startReturnCode}" arg2="150" />
+			</or>
+        </condition>	
+		
+		<fail unless="start.Success">
+		  ${adopmnctl} has returned exit code of ${startReturnCode}. Please check the logfile for any errors and restart the opmn servies.
+		</fail>
+		
+	</target>	
+
+	<target name="usage">
+		<echo> </echo>
+		<echo> Usage: ant -f txkEnableASADMIN.xml </echo>
+  		<echo>   -DappsDBHostname=&lt;Oracle Applications Database Hostname&gt; </echo> 
+  		<echo>   -DappsDBPort=&lt;Oracle Applications Database Portname&gt; </echo> 
+  		<echo>   -DappsDBSID=&lt;Oracle Applications Database SID&gt; </echo> 
+  		<echo>   [-DrestartOPMN=&lt;Restart OPMN Services after enabling user ASADMIN?&gt; (default : No) ] </echo> 
+  		<echo>   -DASADMINPassword=&lt;Password of the ASADMIN user&gt; </echo> 		
+  		<echo>   -DEBSDBUserPassword=&lt;Password of the apps user&gt; </echo> 			
+	</target>	
+	
+</project>

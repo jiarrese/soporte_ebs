@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmpCompHistoryDetailVO.xml 120.22.12010000.2 2009/10/12 09:35:18 cakunuru ship $ -->
+
+<ViewObject
+   Name="EmpCompHistoryDetailVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.reports.server.EmpCompHistoryDetailVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.reports.server.EmpCompHistoryDetailVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    'N' multiSelect,
+    bgid,
+    selectedBasis,
+    ass_id,
+    convcurr,
+	ben_cwb_person_info_pkg.get_fte_factor(ass_id, flag) fte,      
+    null full_name,
+    null basis,
+    null curr_code,
+    null amount_v, 
+    to_number(null) over_pay_v,
+    to_number(null) bonus_v,
+    to_number(null) commission_v,
+    to_number(null) other_v,
+    to_number(null) stock1_v,
+    to_number(null) stock2_v, 
+    to_char(flag, 'YYYY') flag,    
+    decode(:1,'BSH',nvl((
+    SELECT 
+    --ee.effective_end_date, --icm4  
+    --ee.assignment_id ass_id,    
+    elt.input_currency_code ||'&'||nvl(sum(decode (inp.uom, 'I', to_number(eev.screen_entry_value, '999999999999999999.99999999'), 'N', to_number(eev.screen_entry_value, '999999999999999999.99999999'), decode(decode(to_number(nvl(eev.screen_entry_value,'0'), '999999999999999999.99999999'), 0,null, decode(eevGP.element_entry_value_id, eev.element_entry_value_id,null, decode(to_number(nvl(eevGP.screen_entry_value,'0'), '999999999999999999.99999999'), 0,null, 1))), null,to_number(null), round(to_number(eev.screen_entry_value, '999999999999999999.99999999')/ to_number(eevGP.screen_entry_value, '999999999999999999.99999999'),0)) )), 0) ||'&'||'N' Stock1 
+FROM 
+    pay_element_entries_f ee, 
+    pay_element_entry_values_f eev, 
+    pay_element_types_f elt, 
+    pay_input_values_f inp, 
+    pay_element_entry_values_f eevGP, 
+    ben_acty_base_rt_f abr 
+WHERE 
+    ee.assignment_id         = ass_id 
+    AND eev.element_entry_id = ee.element_entry_id 
+    AND eev.screen_entry_value is not null 
+    AND decode(translate(eev.screen_entry_value, 'A0123456789.,','a'), null,translate(eev.screen_entry_value, '0123456789.,','0123456789'), 0) <> 0 
+    AND inp.input_value_id   = eev.input_value_id 
+    AND elt.element_type_id  = inp.element_type_id 
+    AND abr.element_type_id  = elt.element_type_id 
+    AND abr.input_value_id   = eev.input_value_id 
+    AND abr.sub_acty_typ_cd  = 'ICM4' 
+    AND abr.ACTY_BASE_RT_ID  = 
+    ( SELECT 
+        max(abr2.ACTY_BASE_RT_ID) 
+    FROM 
+        ben_acty_base_rt_f abr2 
+    WHERE 
+        abr2.element_type_id     = elt.element_type_id 
+        AND abr2.input_value_id  = eev.input_value_id 
+        AND abr2.sub_acty_typ_cd = 'ICM4' 
+        AND :2 BETWEEN abr2.effective_start_date AND abr2.effective_end_date 
+    ) 
+    AND :3 BETWEEN abr.effective_start_date AND abr.effective_end_date 
+    AND eevGP.element_entry_value_id = 
+    (SELECT 
+        nvl(max(eevGr.element_entry_value_id),eev.element_entry_value_id) 
+    FROM 
+        pay_element_entry_values_f eevGr, 
+        BEN_EXTRA_INPUT_VALUES inpGr, 
+        ben_acty_base_rt_f abrGr 
+        /* bind asgn id */ 
+    WHERE 
+        eevGr.element_entry_id = ee.element_entry_id 
+            AND eevGr.screen_entry_value is not null 
+            AND inpGr.input_value_id     = eevGr.input_value_id 
+            AND inpGr.RETURN_VAR_NAME    = 'GRANT_PRICE' 
+            AND abrGr.input_value_id  = inpGr.input_value_id 
+            AND abrGr.sub_acty_typ_cd = 'ICM4' 
+            AND abrGr.element_type_id = elt.element_type_id
+            AND :4 BETWEEN abrGr.effective_start_date AND abrGr.effective_end_date
+            AND ee.effective_start_date BETWEEN eevGr.effective_start_date AND eevGr.effective_end_date 
+            AND eevGr.effective_start_date = eev.effective_start_date 
+    ) 
+    AND eevGP.effective_start_date = eev.effective_start_date 
+    AND ee.effective_start_date BETWEEN elt.effective_start_date AND elt.effective_end_date 
+    AND ee.effective_start_date BETWEEN inp.effective_start_date AND inp.effective_end_date 
+    AND ee.effective_start_date BETWEEN eev.effective_start_date AND eev.effective_end_date 
+    AND elt.processing_type = 'N' 
+    AND (inp.uom = 'M' OR inp.uom = 'I' OR inp.uom = 'N') 
+    AND to_char(ee.effective_end_date, 'YYYY') = to_char(flag, 'YYYY')  
+GROUP BY elt.input_currency_code
+   -- GROUP BY ee.effective_end_date, 
+   --     ee.assignment_id
+    ), 0), '0') 
+    Stock1, 
+    decode(:5, 'ESH',
+    (SELECT 
+        nvl(sum(grant_shares - cancelled_shares),0) stock 
+        --    grant_date,  
+        --    person_id  
+    FROM ben_cwb_stock_optn_dtls 
+    WHERE person_id = pid
+    AND   to_char(grant_date, 'YYYY') = to_char(flag, 'YYYY')
+    --GROUP BY grant_date 
+    ), '0') 
+    stock2 ,
+    nvl(( --salary 
+SELECT 
+    --    asg.assignment_id ass_id,  
+    pet.input_currency_code -- decode(convcurr, '1', pet.input_currency_code, convcurr)
+    ||'&'||initcap(bases.pay_basis)
+    ||'&'||nvl(round(ppp.proposed_salary_n, 2), 0)                
+    ||'&'||nvl(decode(decode(convcurr, '1', pet.input_currency_code, convcurr), pet.input_currency_code, '1',
+               (select nvl((select decode(pl_uom, convcurr, 1/decode(xchg_rate, 0, null, xchg_rate), xchg_rate) 
+            from ben_cwb_xchg xc
+            where xc.group_pl_id = :6
+            and xc.lf_evt_ocrd_dt = :7
+            and currency = decode(pl_uom, convcurr, pet.input_currency_code, convcurr)
+            ),
+           (
+            select(max(gl1.conversion_rate))                          
+            from  gl_daily_rates gl1                                                   
+            where exists (select null from gl_daily_rates where (to_currency = convcurr) and (from_currency = pet.input_currency_code))   
+            and (gl1.conversion_date = ( select max(gl2.conversion_date)
+                                         from  gl_daily_rates gl2
+                                         where gl2.conversion_date <= :8
+                                         and gl2.conversion_rate is not null
+                                         and gl2.from_currency = pet.input_currency_code
+                                         and gl2.to_currency   = convcurr
+                                         and gl2.conversion_type = 'Corporate'
+                                        ))  
+            and gl1.from_currency = pet.input_currency_code
+            and gl1.to_currency   = convcurr
+            and gl1.conversion_type = 'Corporate'
+           ))
+           from dual)), 1) 
+    ||'&'||bases.pay_annualization_factor
+    --    initcap(bases.pay_basis) frequency,  
+    --    pet.input_currency_code curr_code,  
+    --    asg.effective_start_date start_dt,  
+    --    asg.effective_end_date end_dt  
+FROM per_pay_proposals ppp, 
+    per_all_assignments_f asg, 
+    per_pay_bases bases, 
+    pay_element_types_f pet, 
+    pay_input_values_f piv 
+WHERE asg.assignment_id = ass_id -- 255358
+    AND asg.assignment_id = ppp.assignment_id 
+    AND ppp.approved = 'Y' 
+    AND bases.pay_basis_id = asg.pay_basis_id 
+    AND bases.input_value_id = piv.input_value_id 
+    AND ppp.change_date = (select max(ppp3.change_date)
+                           from   per_pay_proposals ppp3
+                           where  ppp3.assignment_id = ppp.assignment_id
+                           and    ppp3.change_date <= to_date('31/12/'||to_char(flag, 'YYYY'), 'DD/MM/YYYY')
+						   and    ppp3.approved = 'Y')
+    AND ppp.change_date BETWEEN piv.effective_start_date AND piv.effective_end_date 
+    AND piv.element_type_id = pet.element_type_id 
+    AND ppp.change_date BETWEEN pet.effective_start_date AND pet.effective_end_date 
+    AND (piv.uom = 'M' or piv.uom = 'I' or piv.uom = 'N')
+    AND ppp.change_date BETWEEN asg.effective_start_date AND asg.effective_end_date   -- bug:5163045
+	), 0) pay_rate,
+'Y'  dispCheck,
+'OraFieldText' CssType,
+pid,
+empnum,
+null pay_rate_fmt,
+nvl((select nvl(max(col1), '0')||'%'||nvl(max(col2), '0')||'%'||nvl(max(col3), '0')||'%'||nvl(max(col4), '0') 
+from
+(
+SELECT 
+        --ee.effective_end_date, --icm8
+        --ee.assignment_id ass_id,  
+        decode(abr.sub_acty_typ_cd, 'ICM', nvl(elt.input_currency_code, '')
+                                          ||'&'||sum(nvl((to_number(eev.screen_entry_value, '999999999999999999.99999999')), 0))
+                                          ||'&'||decode( abr.nnmntry_uom , null, 'Y', 'N'), '0') col1
+       ,decode(abr.sub_acty_typ_cd, 'ICM5', nvl(elt.input_currency_code, '')
+                                          ||'&'||sum(nvl((to_number(eev.screen_entry_value, '999999999999999999.99999999')), 0))
+                                          ||'&'||decode( abr.nnmntry_uom , null, 'Y', 'N'), '0') col2
+       ,decode(abr.sub_acty_typ_cd, 'ICM8', nvl(elt.input_currency_code, '')
+                                          ||'&'||sum(nvl((to_number(eev.screen_entry_value, '999999999999999999.99999999')), 0))
+                                          ||'&'||decode( abr.nnmntry_uom , null, 'Y', 'N'), '0') col3                                             
+       ,decode(abr.sub_acty_typ_cd, 'ICM9', nvl(elt.input_currency_code, '')
+                                          ||'&'||sum(nvl((to_number(eev.screen_entry_value, '999999999999999999.99999999')), 0))
+                                          ||'&'||decode( abr.nnmntry_uom , null, 'Y', 'N'), '0') col4 
+       ,to_char(ee.effective_end_date, 'YYYY') ee_end_dt     
+    FROM pay_element_entries_f ee, 
+        pay_element_entry_values_f eev, 
+        pay_element_types_f elt, 
+        pay_input_values_f inp,
+        ben_acty_base_rt_f abr
+    WHERE 
+        -- bind asgn id             
+        ee.assignment_id = :9 --251133 
+        AND eev.element_entry_id = ee.element_entry_id 
+        AND eev.screen_entry_value is not null 
+        AND inp.input_value_id = eev.input_value_id 
+        AND elt.element_type_id = inp.element_type_id   
+        AND ee.effective_start_date BETWEEN elt.effective_start_date AND elt.effective_end_date 
+        AND eev.effective_start_date BETWEEN inp.effective_start_date AND inp.effective_end_date 
+        AND ee.effective_start_date BETWEEN eev.effective_start_date AND eev.effective_end_date 
+        --    AND ee.effective_end_date BETWEEN to_date('1/1/2004', 'DD/MM/YYYY') AND to_date('31/12/2005', 'DD/MM/YYYY')  
+        AND elt.processing_type = 'N' 
+        AND (inp.uom = 'M' or inp.uom = 'I' or inp.uom = 'N')
+        --AND to_char(ee.effective_end_date, 'YYYY') = to_char(flag, 'YYYY') 
+        AND abr.element_type_id = elt.element_type_id
+	    AND abr.input_value_id  = eev.input_value_id
+	    AND abr.sub_acty_typ_cd in ( 'ICM8', 'ICM9', 'ICM5', 'ICM')
+	    AND :10 between 
+            abr.effective_start_date and abr.effective_end_date 
+        AND abr.nnmntry_uom is null
+        AND abr.ACTY_BASE_RT_ID = ( select max(abr2.ACTY_BASE_RT_ID) 
+                                    from   ben_acty_base_rt_f abr2
+                                    where  abr2.element_type_id = elt.element_type_id
+	                                AND    abr2.input_value_id  = eev.input_value_id
+                            	    AND    abr2.sub_acty_typ_cd = abr.sub_acty_typ_cd
+                                    AND    :11 between 
+                                           abr2.effective_start_date and abr2.effective_end_date )         
+    group by abr.sub_acty_typ_cd, elt.input_currency_code, abr.nnmntry_uom, to_char(ee.effective_end_date, 'YYYY')
+    )
+    where ee_end_dt = to_char(flag, 'YYYY')), '0'||'%'||'0'||'%'||'0'||'%'||'0') grpTyp,
+    null bonus,
+    null overtime,
+    null commissions,
+    null other,
+    pl_uom   
+FROM 
+    (
+    SELECT 
+        to_number(:12) bgid,
+        :13 selectedBasis,
+        tab2.ass_id ass_id, 
+        :14 convcurr,
+        :15 pid,
+        :16 empnum,
+        tab.flag flag,
+		:17 pl_uom
+	FROM 
+        (select (trunc(add_months(add_months(sysdate, 12), -12*to_number(decode(:18,-1,(rownum), (rownum-1)))), 'YEAR'))  - 1 flag 
+	     from ben_cwb_person_info
+         WHERE rownum <= decode(:19, -1, 1, :20)
+         and  group_pl_id = :21
+         and  lf_evt_ocrd_dt = :22
+         ) tab
+        ,
+        (SELECT 
+               assignment_id ass_id
+         FROM 
+               ben_cwb_person_info bcpi 
+         WHERE group_pl_id = :23
+         AND   lf_evt_ocrd_dt = :24 ) tab2
+        --where      tab.flag between effective_start_date and  effective_end_date
+        -- group by tab.flag, assignment_id
+        ) 
+order by flag desc
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Multiselect"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MULTISELECT"
+      Expression="MULTISELECT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Bgid"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BGID"
+      Expression="BGID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selectedbasis"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTEDBASIS"
+      Expression="SELECTEDBASIS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ASS_ID"
+      Expression="ASS_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Convcurr"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONVCURR"
+      Expression="CONVCURR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fte"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FTE"
+      Expression="FTE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FULL_NAME"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Basis"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BASIS"
+      Expression="BASIS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrCode"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_CODE"
+      Expression="CURR_CODE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountV"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_V"
+      Expression="AMOUNT_V"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OverPayV"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OVER_PAY_V"
+      Expression="OVER_PAY_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BonusV"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BONUS_V"
+      Expression="BONUS_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommissionV"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COMMISSION_V"
+      Expression="COMMISSION_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OtherV"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OTHER_V"
+      Expression="OTHER_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stock1V"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="STOCK1_V"
+      Expression="STOCK1_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stock2V"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="STOCK2_V"
+      Expression="STOCK2_V"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Flag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FLAG"
+      Expression="FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stock1"
+      IsPersistent="false"
+      Precision="56"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STOCK1"
+      Expression="STOCK1"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="56" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stock2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="STOCK2"
+      Expression="STOCK2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayRate"
+      IsPersistent="false"
+      Precision="128"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_RATE"
+      Expression="PAY_RATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="128" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dispcheck"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPCHECK"
+      Expression="DISPCHECK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Csstype"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Csstype"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pid"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PID"
+      Expression="PID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Empnum"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPNUM"
+      Expression="EMPNUM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayRateFmt"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_RATE_FMT"
+      Expression="PAY_RATE_FMT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grptyp"
+      IsPersistent="false"
+      Precision="242"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRPTYP"
+      Expression="GRPTYP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="242" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Bonus"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BONUS"
+      Expression="BONUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Overtime"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OVERTIME"
+      Expression="OVERTIME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Commissions"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMISSIONS"
+      Expression="COMMISSIONS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Other"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OTHER"
+      Expression="OTHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlUom"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PL_UOM"
+      Expression="PL_UOM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="AssId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="EmpCompHistoryMainVO"
+      ViewLink="oracle.apps.ben.selfservice.cwb.reports.server.EmpCompHistoryVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

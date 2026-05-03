@@ -1,0 +1,450 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CostRevTransactionsVO.xml 120.15.12010000.2 2008/11/13 20:37:06 arbandyo ship $ -->
+
+<ViewObject
+   Name="CostRevTransactionsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.projperf.reporting.server.CostRevTransactionsVORowImpl"
+   ComponentClass="oracle.apps.pji.projperf.reporting.server.CostRevTransactionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    ei.expenditure_item_date   item_date
+   ,hr.name                    expenditure_org
+   ,NVL(per.full_name, pov.vendor_name)       supplier
+   ,lk.meaning         uom
+   ,wt.name                    work_type
+   ,ei.expenditure_type        expenditure_type
+   ,et.expenditure_category    expenditure_category
+   ,ei.bill_hold_flag          bill_hold_flag
+   ,ei.billable_flag           billable_capitalizable_flag
+   ,ei.quantity                quantity
+   ,SUM(cdla.project_raw_cost)      proj_direct_cost
+   ,SUM(cdla.amount)                projfunc_direct_cost
+   ,SUM(NVL(cdla.project_burdened_cost,0) - NVL(cdla.project_raw_cost,0))     proj_indirect_cost
+   ,SUM(NVL(cdla.burdened_cost,0) - NVL(cdla.amount,0))                       projfunc_indirect_cost
+   ,SUM(cdla.project_burdened_cost) proj_total_cost
+   ,SUM(cdla.burdened_cost)         projfunc_total_cost
+   ,ei.bill_rate               bill_rate
+   ,SUM(ei.project_bill_amount)     proj_bill_amount
+   ,SUM(ei.projfunc_bill_amount)    projfunc_bill_amount
+   ,SUM(rdl.project_revenue_amount)  proj_rev_amount
+   ,SUM(rdl.projfunc_revenue_amount)     projfunc_rev_amount
+FROM
+    pa_cost_distribution_lines_all     cdla
+   ,pa_expenditure_items_all           ei
+   ,pa_expenditure_types               et
+   ,pa_expenditure_categories          ec
+   ,pa_projects_all                    prj
+   ,hr_all_organization_units_tl       hr
+   ,pa_expenditures_all                ea
+   ,pa_work_types_tl                   wt
+   , pa_lookups                        lk
+   , per_all_people_f                  per
+   , po_vendors                        pov
+   ,(SELECT sum(project_revenue_amount) project_revenue_amount
+   			, sum(projfunc_revenue_amount) projfunc_revenue_amount
+			,ei.expenditure_item_id
+			,ei.project_id
+			,task_id task_id
+    FROM pa_cust_rev_dist_lines_all rdl
+    ,pa_draft_revenues_all              dra
+	,pa_expenditure_items_all           ei
+	, (
+    SELECT 
+     :1 p_project_id
+    ,:2 p_calendar_type
+    ,:3 p_start_date
+    ,:4 p_end_date
+    FROM dual
+  ) params
+	WHERE ei.project_id = p_project_id
+	AND ei.expenditure_item_id = rdl.expenditure_item_id
+	AND rdl.project_id            = ei.project_id
+	AND dra.project_id            = rdl.project_id
+	AND dra.draft_revenue_num     = rdl.draft_revenue_num
+	AND dra.pji_summarized_flag IS NULL 
+	AND (
+	      ('P' = p_calendar_type 
+		     AND TRUNC(dra.pa_date) >=  p_start_date AND TRUNC(dra.pa_date) <= p_end_date)
+	      OR 
+	      ('P' <> p_calendar_type AND TRUNC(dra.gl_date) >= p_start_date AND TRUNC(dra.gl_date) <= p_end_date)
+	    )
+	AND dra.transfer_status_code = 'A'
+  GROUP BY ei.project_id,
+           ei.expenditure_item_id,
+           task_id)         rdl
+WHERE 1=1
+AND prj.project_id   = rdl.project_id
+AND NVL(ei.OVERRIDE_TO_ORGANIZATION_ID,ea.INCURRED_BY_ORGANIZATION_ID) =  hr.organization_id 
+AND hr.LANGUAGE = USERENV('LANG')
+AND cdla.project_id  = rdl.project_id
+AND ei.project_id    = rdl.project_id
+AND cdla.expenditure_item_id = ei.expenditure_item_id 
+AND cdla.line_type IN ('R','I')
+AND ei.expenditure_type = et.expenditure_type
+AND et.expenditure_category = ec.expenditure_category
+AND ei.expenditure_id = ea.expenditure_id
+AND lk.lookup_type    = 'UNIT'
+AND NVL(ei.unit_of_measure, et.unit_of_measure) = lk.lookup_code
+AND ei.work_type_id = wt.work_type_id(+)
+AND wt.LANGUAGE (+) = USERENV('LANG')
+AND per.person_id(+) = ea.incurred_by_person_id
+AND (ei.expenditure_item_date BETWEEN per.effective_start_date AND per.effective_end_date
+OR nvl(ea.incurred_by_person_id,0)=0)
+AND cdla.system_reference1 = pov.vendor_id (+)
+AND rdl.expenditure_item_id   = ei.expenditure_item_id
+GROUP BY
+ei.expenditure_item_id
+,ei.expenditure_item_date
+,hr.name                
+,NVL(per.full_name, pov.vendor_name)          
+,lk.meaning     
+,wt.name                
+,ei.expenditure_type    
+,et.expenditure_category 
+,ei.bill_hold_flag
+,ei.billable_flag
+,ei.bill_rate
+,ei.quantity
+ORDER BY ei.expenditure_item_date, hr.name, supplier, lk.meaning
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ItemDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ITEM_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenditureOrg"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EXPENDITURE_ORG"
+      ColumnType="VARCHAR2"
+      Expression="EXPENDITURE_ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="SUPPLIER"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="UOM"
+      ColumnType="VARCHAR2"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="WORK_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="WORK_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenditureType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXPENDITURE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="EXPENDITURE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenditureCategory"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EXPENDITURE_CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="EXPENDITURE_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillHoldFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="BILL_HOLD_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="BILL_HOLD_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillableCapitalizableFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="BILLABLE_CAPITALIZABLE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="BILLABLE_CAPITALIZABLE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Precision="22"
+      Scale="5"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjDirectCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_DIRECT_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_DIRECT_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncDirectCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_DIRECT_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_DIRECT_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjIndirectCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_INDIRECT_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_INDIRECT_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncIndirectCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_INDIRECT_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_INDIRECT_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_TOTAL_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncTotalCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_TOTAL_COST"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_TOTAL_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillRate"
+      IsPersistent="false"
+      Precision="22"
+      Scale="5"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BILL_RATE"
+      ColumnType="VARCHAR2"
+      Expression="BILL_RATE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjBillAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_BILL_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_BILL_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncBillAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_BILL_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_BILL_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjRevAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJ_REV_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="PROJ_REV_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjfuncRevAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJFUNC_REV_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="PROJFUNC_REV_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoSecurityFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DCSecurityFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ICNoSecurityFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RANoSecurityFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BANoSecurityFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

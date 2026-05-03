@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PortfolioPcVO.xml 120.7.12010000.2 2008/09/23 06:00:55 jcgeorge ship $ -->
+
+<ViewObject
+   Name="PortfolioPcVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fpa.pjp.portfolio.server.PortfolioPcVORowImpl"
+   ComponentClass="oracle.apps.fpa.pjp.portfolio.server.PortfolioPcVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_ALL"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT /*+ ORDERED use_nl(person,ccodes,fpalookups,org) use_hash(portorg,portpc,pc,lastPC) */
+	port.portfolio portid ,
+	port.name portname,
+	port.description portDesc,
+	person.full_name Ownerid,
+	portpc.planning_cycle pcid, pc.name pcname,
+	fpalookups.meaning  pcstatus,
+	DECODE(nvl(to_char(portpc.scenario_count), '0'), '0', 
+		'ViewScenDisabled', 'ViewScenEnabled') ViewScenSwitcher ,
+DECODE (maintpc.dummy,'X',
+decode(nvl(to_char(portpc.pc_status), 'NoPC'), 'NoPC', 'CreatePCEnabled', 'CreatePCDisabled') , 'CreatePCDisabled') AS CreatePCSwitcher ,		
+DECODE (maintpc.dummy,'X',
+decode(nvl(to_char(portpc.pc_status), 'NoPC'),'CREATED', 'UpdatePCEnabled','COLLECTING', 'UpdatePCEnabled', 'UpdatePCDisabled'),'UpdatePCDisabled')
+AS UpdatePCSwitcher,
+decode(maintpc.dummy, 'X', 'T', 'F') MaintainPc,
+decode(scendev.dummy, 'X', 'T', 'F') DevelopScenario,
+decode(apprvpc.dummy, 'X', 'T', 'F') ApprovePlan,
+'T' ViewPortfolio,
+	lastPC.LastPcid lastpcid,
+	LastPC.LastPcName lastpcname,
+	null SelectFlag,
+	portorg.portfolio_class_code Porttypeid,
+	ccodes.class_code Porttypename,
+	portorg.portfolio_organization Orgid,
+	org.name Orgname,
+	fpalookups.lookup_code PcstatusCode,
+	person.person_id PersonId
+FROM 	
+	fpa_portfs_vl port,
+	fpa_aw_portf_headers_v portorg,
+	pa_class_codes ccodes,
+	per_all_people_f person,
+	HR_ALL_ORGANIZATION_UNITS_TL org,
+	(select * from fpa_aw_pc_info_v where  nvl(fpa_aw_pc_info_v.PC_STATUS,'NoPC') <> 'CLOSED')  portpc,
+	fpa_pcs_vl pc ,
+	(select * from fpa_lookups_v where lookup_type ='FPA_PC_STATUS') fpalookups,
+	(select a.planning_cycle LastPcid, b.name LastPcname, a.portfolio LastPortid
+	 from 	fpa_aw_pc_info_v a,
+		fpa_pcs_vl b
+	 where a.planning_cycle = b.planning_cycle
+	 and a.last_flag ='1' ) lastPC
+	,dual maintpc,
+	dual scendev,
+	dual apprvpc	 
+where port.portfolio = portpc.portfolio(+)
+and  portpc.planning_cycle   = pc.planning_cycle (+)
+and  portpc.pc_status =fpalookups.lookup_code(+)
+and person.person_id = fpa_security_pvt.get_owner(port.portfolio)
+and portorg.portfolio = port.portfolio
+and portorg.portfolio_class_code = ccodes.class_code_id
+and portorg.portfolio_organization = org.organization_id(+)
+and userenv('LANG') = org.language (+)
+and port.portfolio = lastPc.LastPortid (+)
+ and (trunc(sysdate) between trunc(person.EFFECTIVE_START_DATE) and trunc(person.EFFECTIVE_END_DATE))
+ and ((person.current_employee_flag = 'Y'
+      AND person.employee_number is not null)
+      or (person.current_npw_flag = 'Y' AND person.npw_number is not null))
+and fpa_security_pvt.Check_Privilege
+              ('FPA_SEC_VIEW_PORTFOLIO','PJP_PORTFOLIO',port.portfolio,NULL)  = 'X'
+and fpa_security_pvt.Check_Privilege('FPA_SEC_MAINTAIN_PC','PJP_PORTFOLIO',port.portfolio,null) = maintpc.dummy (+)
+and fpa_security_pvt.Check_Privilege('FPA_SEC_DEVELOP_SCENARIO','PJP_PORTFOLIO',port.portfolio,null) = scendev.dummy (+)
+and fpa_security_pvt.Check_Privilege('FPA_SEC_APPROVE_PC','PJP_PORTFOLIO',port.portfolio,null) = apprvpc.dummy (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.97" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Portid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PORTID"
+      Expression="PORTID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Portname"
+      IsPersistent="false"
+      Precision="55"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PORTNAME"
+      Expression="PORTNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="55" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Portdesc"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PORTDESC"
+      Expression="PORTDESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerId"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OWNERID"
+      Expression="OWNERID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pcid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PCID"
+      Expression="PCID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pcname"
+      IsPersistent="false"
+      Precision="55"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PCNAME"
+      Expression="PCNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="55" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pcstatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PCSTATUS"
+      Expression="PCSTATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Viewscenswitcher"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEWSCENSWITCHER"
+      Expression="VIEWSCENSWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Createpcswitcher"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREATEPCSWITCHER"
+      Expression="CREATEPCSWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Updatepcswitcher"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATEPCSWITCHER"
+      Expression="UPDATEPCSWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Maintainpc"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MAINTAINPC"
+      Expression="MAINTAINPC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Developscenario"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEVELOPSCENARIO"
+      Expression="DEVELOPSCENARIO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Approveplan"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPROVEPLAN"
+      Expression="APPROVEPLAN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Viewportfolio"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEWORTFOLIO"
+      Expression="VIEWORTFOLIO"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lastpcid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LASTPCID"
+      Expression="LASTPCID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lastpcname"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Lastpcname"
+      Expression="Lastpcname"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTFLAG"
+      Expression="SELECTFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Porttypeid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PORTTYPEID"
+      Expression="PORTTYPEID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Porttypename"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PORTTYPENAME"
+      Expression="PORTTYPENAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orgid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGID"
+      Expression="ORGID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orgname"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGNAME"
+      Expression="ORGNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pcstatuscode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PCSTATUSCODE"
+      Expression="PCSTATUSCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Personid"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PERSONID"
+      Expression="PERSONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PCLinkSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      DefaultValue="CurrentPCName"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PCLINKSWITCH"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Portid" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="WorkingApprScenVO"
+      ViewLink="oracle.apps.fpa.pjp.portfolio.server.PortPcToScenVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,266 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SuggContVO.xml 120.6 2006/02/21 10:31:43 rnori noship $ -->
+
+<ViewObject
+   Name="SuggContVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.prp.common.content.server.SuggContVORowImpl"
+   ComponentClass="oracle.apps.prp.common.content.server.SuggContVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select  distinct civtl.content_item_name name, 
+       civtl.description description, 
+       civtl.attachment_file_id file_id, 
+       ci.directory_node_id, 
+       civb.citem_version_id, 
+       ci.content_item_id, 
+       civtl.attachment_file_name,
+       :1 inventory_association,
+       inv1.description association_description      
+  from ibc_citem_versions_b  civb, 
+       ibc_citem_versions_tl civtl, 
+       ibc_content_items     ci, 
+       ibc_directory_nodes_b dn,      
+       ibc_associations      assc, 
+       mtl_system_items_tl inv1
+where ci.live_citem_version_id = civb.citem_version_id 
+   and civb.citem_version_id = civtl.citem_version_id 
+   and civtl.language = userenv('LANG') 
+   and 
+decode(ci.base_language,userenv('LANG'),civb.citem_version_status,civtl.citem_translation_status) 
+= 'APPROVED'    
+   and nvl(dn.hidden_flag, 'N') <> 'Y'  
+   and ci.directory_node_id = dn.directory_node_id 
+   and ci.content_item_id = assc.content_item_id    
+   and inv1.language = userenv('LANG')
+   and   exists ( select 'X' 
+                  from ibc_dirnode_permissions_v 
+                 where directory_node_id = ci.directory_node_id
+                   and permission_code in ('CITEM_READ', 
+'ALL_ALLOWED','PD_VIEW') 
+                   and user_id = fnd_global.user_id 
+                   and security_flag = :2 )
+   and (inv1.inventory_item_id, assc.associated_object_val2) 
+    in (Select inv.inventory_item_id, to_char(inv.inventory_item_id) 
+        From mtl_system_items_tl inv,
+             aso_quote_lines_all quote,
+             aso_quote_headers_all aqh,
+             prp_proposal_objects prp
+        Where prp.proposal_id = :3
+        and prp.object_id = aqh.quote_number
+        and aqh.max_version_flag = 'Y'
+        and quote.quote_header_id = aqh.quote_header_id
+        and prp.object_type = 'QUOTE'
+        and quote.inventory_item_id = inv.inventory_item_id
+        and quote.organization_id = to_number(inv.organization_id)
+        and inv.language (+) = userenv('LANG')
+        and 'Y' = :4
+        union all
+        Select inv.inventory_item_id, to_char(inv.inventory_item_id) 
+        From mtl_system_items_tl inv,
+             as_lead_lines_all oppty,
+             prp_proposal_objects prp
+        Where prp.proposal_id = :5
+        and prp.object_id = oppty.lead_id
+        and prp.object_type = 'OPPORTUNITY'
+        and oppty.inventory_item_id = inv.inventory_item_id
+        and oppty.organization_id = to_number(inv.organization_id)
+        and inv.language (+) = userenv('LANG')
+        and 'Y' = :6
+        union all
+        Select inv.inventory_item_id, to_char(inv.inventory_item_id) 
+        From mtl_system_items_tl inv,
+             as_sales_lead_lines lead,
+             prp_proposal_objects prp
+        Where prp.proposal_id = :7
+        and prp.object_id = lead.sales_lead_id
+        and prp.object_type = 'SALES_LEAD'
+        and lead.inventory_item_id = inv.inventory_item_id
+        and lead.organization_id = to_number(inv.organization_id)
+        and inv.language (+) = userenv('LANG')
+        and 'Y' = :8
+        )
+union all
+select  distinct civtl.content_item_name name, 
+       civtl.description description, 
+       civtl.attachment_file_id file_id, 
+       ci.directory_node_id, 
+       civb.citem_version_id, 
+       ci.content_item_id, 
+       civtl.attachment_file_name,
+       :9 inventory_association,
+       cat.description association_description      
+  from ibc_citem_versions_b  civb, 
+       ibc_citem_versions_tl civtl, 
+       ibc_content_items     ci, 
+       ibc_directory_nodes_b dn, 
+       ibc_associations      assc, 
+       mtl_categories_tl cat
+where ci.live_citem_version_id = civb.citem_version_id 
+   and civb.citem_version_id = civtl.citem_version_id 
+   and civtl.language = userenv('LANG') 
+   and 
+decode(ci.base_language,userenv('LANG'),civb.citem_version_status,civtl.citem_translation_status) 
+= 'APPROVED'    
+   and nvl(dn.hidden_flag, 'N') <> 'Y' 
+   and ci.directory_node_id = dn.directory_node_id 
+   and ci.content_item_id = assc.content_item_id 
+   and cat.language = userenv('LANG')
+   and   exists ( select 'X' 
+                  from ibc_dirnode_permissions_v 
+                 where directory_node_id = ci.directory_node_id
+                   and permission_code in ('CITEM_READ', 
+'ALL_ALLOWED','PD_VIEW') 
+                   and user_id = fnd_global.user_id 
+                   and security_flag = :10 )
+   and (cat.category_id, assc.associated_object_val2) 
+    in (Select cat.category_id, to_char(cat.category_id) 
+        From as_lead_lines_all oppty,
+             prp_proposal_objects prp,
+             mtl_categories cat
+        Where prp.proposal_id = :11
+        and prp.object_id = oppty.lead_id
+        and prp.object_type = 'OPPORTUNITY'
+        and oppty.product_category_id = cat.category_id   
+        and 'Y' = :12       
+        union all
+        Select cat.category_id, to_char(cat.category_id)
+        From mtl_categories cat,
+             as_sales_lead_lines lead,
+             prp_proposal_objects prp
+        Where prp.proposal_id = :13
+        and prp.object_id = lead.sales_lead_id
+        and prp.object_type = 'SALES_LEAD'
+        and lead.category_id = cat.category_id       
+        and 'Y' = :14   
+        )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FileId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FILE_ID"
+      Expression="FILE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DirectoryNodeId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DIRECTORY_NODE_ID"
+      Expression="DIRECTORY_NODE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CitemVersionId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CITEM_VERSION_ID"
+      Expression="CITEM_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContentItemId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CONTENT_ITEM_ID"
+      Expression="CONTENT_ITEM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttachmentFileName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="256"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="AttachmentFileName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryAssociation"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="256"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVENTORY_ASSOCIATION"
+      Expression="INVENTORY_ASSOCIATION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssociationDescription"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSOCIATION_DESCRIPTION"
+      Expression="ASSOCIATION_DESCRIPTION"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

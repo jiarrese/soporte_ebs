@@ -1,0 +1,869 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PosShipmentsCustomVO.xml 120.4 2006/08/07 01:16:40 shgao noship $ -->
+
+<ViewObject
+   Name="PosShipmentsCustomVO"
+   Extends="oracle.apps.pos.isp.server.PosShipmentsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.isp.server.PosShipmentsVORowImpl"
+   ComponentClass="oracle.apps.pos.isp.server.PosShipmentsCustomVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  /*  leading (plv) NO_MERGE( PLV ) USE_NL( PLV poh ) */ 
+                 POH.SEGMENT1 PO_NUMBER,
+                 PRL.RELEASE_NUM RELEASE_NUM,
+                 DECODE(PRL.PO_RELEASE_ID, NULL, POH.SEGMENT1, POH.SEGMENT1 || '-' || TO_CHAR(PRL.RELEASE_NUM)) DISPLAY_PO_NUMBER,
+                 POL.LINE_NUM LINE_NUM,
+                 POL.ITEM_ID ITEM_ID,
+                 POL.ITEM_REVISION ITEM_REVISION,
+                 POL.ITEM_DESCRIPTION ITEM_DESCRIPTION,
+                 POL.VENDOR_PRODUCT_NUM SUPPLIER_ITEM_NUMBER,
+                 NVL(PLL.PROMISED_DATE, PLL.NEED_BY_DATE) DUE_DATE,
+                 PLL.RECEIPT_DAYS_EXCEPTION_CODE RECEIPT_DAYS_EXCEPTION_CODE,
+                 PLL.DAYS_EARLY_RECEIPT_ALLOWED DAYS_EARLY_RECEIPT_ALLOWED,
+                 PLL.DAYS_LATE_RECEIPT_ALLOWED DAYS_LATE_RECEIPT_ALLOWED,
+                 POL.UNIT_MEAS_LOOKUP_CODE UNIT_MEAS_LOOKUP_CODE,
+                 TO_NUMBER(NULL) SHIPMENT_QUANTITY,
+                 PLL.QUANTITY QUANTITY_ORDERED,
+                 PLL.QUANTITY_RECEIVED QUANTITY_RECEIVED,
+                 NVL(HRL.LOCATION_CODE, SUBSTR(RTRIM(HZ.ADDRESS1)||'-'||RTRIM(HZ.CITY),1, 20)) SHIP_TO_LOCATION,
+                 PVS.VENDOR_SITE_CODE VENDOR_SITE_CODE,
+                 PVS.PAY_SITE_FLAG PAY_SITE_FLAG,
+                 POH.PO_HEADER_ID PO_HEADER_ID,
+                 POH.CURRENCY_CODE CURRENCY_CODE,
+                 POH.RATE_TYPE RATE_TYPE,
+                 POH.RATE RATE,
+                 POH.RATE_DATE RATE_DATE,
+                 POL.PO_LINE_ID PO_LINE_ID,
+                 PLL.LINE_LOCATION_ID LINE_LOCATION_ID,
+                 PLL.SHIP_TO_ORGANIZATION_ID ORG_ID,
+                 POL.UNIT_PRICE UNIT_PRICE,
+                 POH.VENDOR_ID VENDOR_ID,
+                 POH.VENDOR_SITE_ID VENDOR_SITE_ID,
+                 POV.VENDOR_NAME VENDOR_NAME,
+                 PLL.SHIPMENT_NUM SHIPMENT_NUM,
+                 POH.VENDOR_CONTACT_ID VENDOR_CONTACT_ID,
+                 MSI.CONCATENATED_SEGMENTS ITEM_NUM,
+                 PLL.TAXABLE_FLAG TAXABLE_FLAG,
+                 '' TAX_NAME,
+                 PLL.ESTIMATED_TAX_AMOUNT ESTIMATED_TAX_AMOUNT,
+                 POH.REVISION_NUM REVISION_NUM,
+                 TO_NUMBER(NULL) TOLERABLE_QUANTITY,
+                 NULL ORGANIZATION_CODE,
+                 HRO2.NAME SHIP_TO_ORG_NAME,
+                 HRO.NAME ORGANIZATION_NAME,
+                 MUM.UOM_CLASS UOM_CLASS,
+                 PLL.ORG_ID OPERATING_UNIT_ID,
+                 PLL.PO_RELEASE_ID PO_RELEASE_ID,
+                 PLL.MATCH_OPTION MATCH_OPTION,
+                 PVS.PAY_ON_CODE PAY_ON_CODE,
+                 PLL.CONSIGNED_FLAG CONSIGNED_FLAG            
+                 FROM PO_HEADERS_ALL POH,
+                      PO_LINES_ALL POL,               
+                         (select /* INDEX (poll, PO_LINE_LOCATIONS_F1) */ * 
+                          from po_line_locations_all poll 
+                          where nvl(poll.promised_date,poll.need_by_date) 
+                          between sysdate-1 and  sysdate+6 ) PLV,
+                      PO_LINE_LOCATIONS_ALL PLL,
+                      PO_RELEASES_ALL PRL,
+                      PO_VENDOR_SITES_ALL PVS,
+                      HR_LOCATIONS_ALL_TL HRL,
+                      HZ_LOCATIONS HZ,
+                      PO_VENDORS POV,
+                      MTL_SYSTEM_ITEMS_KFV MSI,
+                      MTL_UNITS_OF_MEASURE MUM,
+                      HR_ALL_ORGANIZATION_UNITS_TL HRO,
+                      HR_ALL_ORGANIZATION_UNITS_TL HRO2 
+                 WHERE PLV.PO_HEADER_ID = POH.PO_HEADER_ID AND
+                       PLV.LINE_LOCATION_ID = PLL.LINE_LOCATION_ID AND
+                       POH.PO_HEADER_ID = POL.PO_HEADER_ID AND
+                       POH.AUTHORIZATION_STATUS = 'APPROVED' AND
+                       POL.PO_LINE_ID = PLL.PO_LINE_ID AND
+                       POL.UNIT_MEAS_LOOKUP_CODE = MUM.UNIT_OF_MEASURE (+) AND
+                       PLL.PO_RELEASE_ID = PRL.PO_RELEASE_ID(+) AND
+                       POV.VENDOR_ID = POH.VENDOR_ID AND
+                       PVS.VENDOR_SITE_ID = POH.VENDOR_SITE_ID AND
+                       HRL.LOCATION_ID(+) = PLL.SHIP_TO_LOCATION_ID AND
+                       HRL.LANGUAGE(+) = USERENV('LANG') AND
+                       HZ.LOCATION_ID(+) = PLL.SHIP_TO_LOCATION_ID AND
+                       NVL(PLL.APPROVED_FLAG, 'N') = 'Y' AND
+                       NVL(PLL.CANCEL_FLAG, 'N') = 'N' AND
+                       NVL(POH.FROZEN_FLAG, 'N') = 'N' AND
+                       NVL(PLL.CLOSED_CODE, 'OPEN') NOT IN ('FINALLY CLOSED', 'CLOSED', 'CLOSED FOR RECEIVING', 'CANCELLED') AND
+                       PLL.QUANTITY > PLL.QUANTITY_RECEIVED AND
+                       PLL.SHIPMENT_TYPE IN ('STANDARD','BLANKET','SCHEDULED', 'PLANNED') AND
+                       POL.ITEM_ID = MSI.INVENTORY_ITEM_ID (+) AND
+                       NVL(MSI.ORGANIZATION_ID, PLL.SHIP_TO_ORGANIZATION_ID) = PLL.SHIP_TO_ORGANIZATION_ID AND
+                       HRO2.ORGANIZATION_ID (+) = PLL.SHIP_TO_ORGANIZATION_ID AND
+                       HRO2.LANGUAGE (+)= USERENV('LANG') AND
+                       HRO.ORGANIZATION_ID (+) = POH.ORG_ID AND
+                       HRO.LANGUAGE (+)= USERENV('LANG') AND
+                       DECODE(PLL.PO_RELEASE_ID, NULL, NVL(POH.CONSIGNED_CONSUMPTION_FLAG, 'N'), NVL(PRL.CONSIGNED_CONSUMPTION_FLAG, 'N')) != 'Y'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.10.62" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Segment1"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="PO_NUMBER"
+      ColumnType="$none$"
+      Expression="PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleaseNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RELEASE_NUM"
+      ColumnType="$none$"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="61"
+      Type="java.lang.String"
+      AliasName="DISPLAY_PO_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_PO_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_NUM"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ITEM_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemRevision"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="ITEM_REVISION"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierItemNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="SUPPLIER_ITEM_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DUE_DATE"
+      ColumnType="DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptDaysExceptionCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="RECEIPT_DAYS_EXCEPTION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="RECEIPT_DAYS_EXCEPTION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysEarlyReceiptAllowed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DAYS_EARLY_RECEIPT_ALLOWED"
+      ColumnType="NUMBER"
+      Expression="DAYS_EARLY_RECEIPT_ALLOWED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysLateReceiptAllowed"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DAYS_LATE_RECEIPT_ALLOWED"
+      ColumnType="NUMBER"
+      Expression="DAYS_LATE_RECEIPT_ALLOWED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitMeasLookupCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="UNIT_MEAS_LOOKUP_CODE"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIPMENT_QUANTITY"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityOrdered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY_ORDERED"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityReceived"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY_RECEIVED"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_LOCATION"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="VENDOR_SITE_CODE"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaySiteFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="PAY_SITE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_HEADER_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RATE_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RATE"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RateDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="RATE_DATE"
+      ColumnType="DATE"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_LINE_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineLocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_LOCATION_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORG_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UNIT_PRICE"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VENDOR_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VENDOR_SITE_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="VENDOR_NAME"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIPMENT_NUM"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorContactId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VENDOR_CONTACT_ID"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="ITEM_NUM"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxableFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="TAXABLE_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TaxName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="TAX_NAME"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedTaxAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ESTIMATED_TAX_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisionNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="REVISION_NUM"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TolerableQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOLERABLE_QUANTITY"
+      ColumnType="NUMBER"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToOrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_ORG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="SELECTFLAG"
+      ColumnType="$none$"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UomClass"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="UOM_CLASS"
+      ColumnType="VARCHAR2"
+      Expression="UOM_CLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnitId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPERATING_UNIT_ID"
+      ColumnType="NUMBER"
+      Expression="OPERATING_UNIT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReleaseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_RELEASE_ID"
+      ColumnType="NUMBER"
+      Expression="PO_RELEASE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MatchOption"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="MATCH_OPTION"
+      ColumnType="VARCHAR2"
+      Expression="&#39;See the SQL...&#39;"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayOnCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="PayOnCode"
+      ColumnType="VARCHAR2"
+      Expression="PayOnCode"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConsignedFlag"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="CONSIGNED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="CONSIGNED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_OverrideAttr" Value="true" />
+         <Attr Name="_SuperAttr" Value="true" />
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

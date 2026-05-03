@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: CollateralsVO.xml 120.0 2006/02/14 04:43:16 arvsrini noship $-->
+
+<ViewObject
+   Name="CollateralsVO"
+   BindingStyle="JDBC"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT OH.ORDER_NUMBER ORDER_NUMBER
+     , OH.REQUEST_DATE REQUEST_DATE
+     , OLOOK.MEANING REQUEST_STATUS
+     , MTL.INVENTORY_ITEM_ID COLLATERAL_ID
+     , TL.DELIVERABLE_NAME COLLATERAL_NAME
+     , TL.DESCRIPTION COLLATERAL_DESC
+     , OSHIP.MEANING SHIPPING_METHOD
+     , SUBSTR(HZL.ADDRESS1||', '||HZL.ADDRESS2||', '||HZL.ADDRESS3||' '||HZL.CITY||' '||HZL.STATE||' '||HZL.POSTAL_CODE, 1, 500) MAIL_TO
+  FROM HZ_LOCATIONS HZL
+     , HZ_PARTY_SITES HZPS
+     , HZ_CUST_ACCT_SITES_ALL ACS
+     , HZ_CUST_SITE_USES_ALL ASU 
+     , AMS_DELIVERABLES_ALL_TL TL
+     , AMS_DELIVERABLES_ALL_B B 
+     , MTL_SYSTEM_ITEMS MTL
+     , OE_LOOKUPS OLOOK
+     , OE_SHIP_METHODS_V OSHIP
+     , OE_ORDER_HEADERS_ALL OH
+     , OE_ORDER_LINES_ALL OL
+     , (SELECT HZACC.CUST_ACCOUNT_ID
+          FROM HZ_CUST_ACCOUNTS HZACC
+         WHERE HZACC.PARTY_ID = :1) ACCT
+ WHERE HZL.LOCATION_ID = HZPS.LOCATION_ID
+   AND HZPS.PARTY_SITE_ID = ACS.PARTY_SITE_ID
+   AND ACS.CUST_ACCT_SITE_ID = ASU.CUST_ACCT_SITE_ID
+   AND ASU.SITE_USE_ID = OL.SHIP_TO_ORG_ID
+   AND TL.DELIVERABLE_ID = B.DELIVERABLE_ID
+   AND TL.LANGUAGE = USERENV('LANG') 
+   AND B.INVENTORY_ITEM_ID =  MTL.INVENTORY_ITEM_ID
+   AND B.INVENTORY_ITEM_ID = OL.INVENTORY_ITEM_ID
+   AND B.INVENTORY_FLAG = 'Y'
+   AND MTL.ORGANIZATION_ID = OL.SHIP_FROM_ORG_ID
+   AND MTL.COLLATERAL_FLAG = 'Y'
+   AND MTL.INVENTORY_ITEM_ID = OL.INVENTORY_ITEM_ID
+   AND OLOOK.LOOKUP_CODE = OL.FLOW_STATUS_CODE
+   AND OLOOK.LOOKUP_TYPE = 'LINE_FLOW_STATUS'
+   AND OSHIP.LOOKUP_CODE (+) = OL.SHIPPING_METHOD_CODE
+   AND OSHIP.LOOKUP_TYPE (+) = 'SHIP_METHOD'
+   AND OH.SOLD_TO_ORG_ID = ACCT.CUST_ACCOUNT_ID
+   AND OH.HEADER_ID = OL.HEADER_ID
+   AND OL.SHIP_TO_CONTACT_ID IS NULL
+UNION ALL
+SELECT HIS.HIST_REQ_ID ORDER_NUMBER
+     , HIS.SUBMIT_DT_TM REQUEST_DATE
+     , OUTCOME.MEANING REQUEST_STATUS
+     , CON.MES_DOC_ID COLLATERAL_ID
+     , TL.DELIVERABLE_NAME COLLATERAL_NAME
+     , TL.DESCRIPTION COLLATERAL_DESC
+     , (SELECT MEANING FROM AR_LOOKUPS WHERE LOOKUP_TYPE = 'CONTACT_TYPE' AND LOOKUP_CODE = 'EMAIL') SHIPPING_METHOD
+     , CON.DESTINATION_ADDR MAIL_TO
+  FROM Jtf_ih_media_items media
+     , Jtf_ih_activities act
+     , AMS_DELIVERABLES_ALL_TL TL
+     , AMS_DELIVERABLES_ALL_B B
+     , Fnd_lookups outcome
+     , JTF_FM_CONTENT_HISTORY_V CON
+     , JTF_FM_REQUEST_HISTORY HIS
+ WHERE media.media_id = act.media_id
+   AND act.doc_source_object_name = TO_CHAR(con.hist_req_id)
+   AND outcome.lookup_code = his.outcome_code
+   AND outcome.lookup_type = 'JTF_FM_REQUEST_OUTCOME_CODE'
+   AND TL.DELIVERABLE_ID = B.DELIVERABLE_ID
+   AND TL.LANGUAGE = USERENV('LANG') 
+   AND B.JTF_AMV_ITEM_ID = CON.MES_DOC_ID
+   AND HIS.HIST_REQ_ID = CON.HIST_REQ_ID
+   AND CON.CONTENT_TYPE = '10'
+   AND CON.PARTY_ID = :2
+UNION ALL
+SELECT HIS.HIST_REQ_ID ORDER_NUMBER
+     , HIS.SUBMIT_DT_TM REQUEST_DATE
+     , OUTCOME.MEANING REQUEST_STATUS
+     , CON.MES_DOC_ID COLLATERAL_ID
+     , att.file_name COLLATERAL_NAME
+     , att.description COLLATERAL_DESC
+     , ship.meaning SHIPPING_METHOD
+     , CON.DESTINATION_ADDR MAIL_TO
+  FROM Jtf_ih_media_items media
+     , Jtf_ih_activities act
+     , Jtf_amv_attachments att
+     , Jtf_amv_items_b itm
+     , Fnd_lookups outcome
+     , ar_lookups SHIP
+     , JTF_FM_CONTENT_HISTORY_V CON
+     , JTF_FM_REQUEST_HISTORY HIS
+ WHERE media.media_id = act.media_id
+   AND act.doc_source_object_name = TO_CHAR(con.hist_req_id)
+   AND outcome.lookup_code = his.outcome_code
+   AND outcome.lookup_type = 'JTF_FM_REQUEST_OUTCOME_CODE'
+   AND ship.lookup_code (+) = media.media_item_type
+   AND ship.lookup_type (+) = 'CONTACT_TYPE'
+   AND att.attachment_used_by_id (+)= itm.item_id
+   AND att.attachment_used_by (+) = 'ITEM'
+   and itm.content_type_id (+) = 20
+   and itm.application_id (+)= 690
+   AND CON.MES_DOC_ID = itm.item_id (+)
+   AND HIS.HIST_REQ_ID = CON.HIST_REQ_ID
+   AND CON.CONTENT_TYPE <> '10'
+   AND CON.PARTY_ID = :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.7" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDER_NUMBER"
+      ColumnType="NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="REQUEST_DATE"
+      ColumnType="DATE"
+      Expression="REQUEST_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="REQUEST_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="REQUEST_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CollateralId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COLLATERAL_ID"
+      ColumnType="NUMBER"
+      Expression="COLLATERAL_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CollateralName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="COLLATERAL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="COLLATERAL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CollateralDesc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="COLLATERAL_DESC"
+      ColumnType="VARCHAR2"
+      Expression="COLLATERAL_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShippingMethod"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SHIPPING_METHOD"
+      ColumnType="VARCHAR2"
+      Expression="SHIPPING_METHOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MailTo"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="500"
+      Type="java.lang.String"
+      AliasName="MAIL_TO"
+      ColumnType="VARCHAR2"
+      Expression="MAIL_TO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="500" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LearnerCatalogChatsVO.xml 120.10 2006/03/30 19:12 aabalakr noship $ -->
+
+<ViewObject
+   Name="LearnerCatalogChatsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+  C.chat_id,
+  CL.name name,
+  CL.description description,
+--  C.start_date_active start_date,
+--  C.start_time_active start_time,
+--  C.end_date_active end_Date,
+--  C.end_time_active end_time,
+  ota_timezone_util.get_DateDT(C.start_date_active, C.start_time_active, 'Y', C.timezone_code) start_date,
+  ota_timezone_util.get_DateDT_Time(C.start_date_active, C.start_time_active, 'Y', C.timezone_code) start_time,
+  ota_timezone_util.get_DateDT(C.end_date_active, nvl(C.end_time_active,'23:59'), 'Y', C.timezone_code) end_Date,
+  ota_timezone_util.get_DateDT_Time(C.end_date_active, nvl(C.end_time_active,'23:59'), 'Y', C.timezone_code) end_time,
+  OBJ.object_id,
+  CU.users_entered num_users_entered,
+  nvl(CM.recent_messages,0) recent_messages,
+  decode(nvl2(CU2.chat_id,'Y','N'), 'Y', 'EnterChatEnabled', 'N', 'EnterChatDisabled') can_enter_chat,
+  ota_timezone_util.get_timezone_name(nvl(fnd_timezones.get_client_timezone_code, C.timezone_code)) Timezone  
+from OTA_CHATS_B C,
+     OTA_CHATS_TL CL,
+     OTA_CHAT_OBJ_INCLUSIONS OBJ,
+     ota_category_usages CAT,
+     (
+       select chat_id as chat_id,
+       sum(nvl2(person_id,1,0) + nvl2(contact_id,1,0)) as users_entered
+       from ota_chat_users
+       group by chat_id
+     ) CU,
+     (
+       select chat_id as chat_id
+       from ota_open_fc_enrollments
+       where (person_id is null or person_id = :1)
+       and (contact_id is null or contact_id = :2)
+     ) CU2,
+     (
+       select chat_id as chat_id, count(chat_message_id) as recent_messages
+       from ota_chat_messages 
+       where creation_date > sysdate-1/24
+       group by chat_id
+     ) CM
+WHERE C.chat_id = CL.chat_id
+  and CL.language = USERENV('LANG')
+  and C.chat_id = OBJ.chat_id
+  and C.chat_id = CU.chat_id (+)
+  and C.chat_id = CU2.chat_id (+)
+  and C.chat_id = CM.chat_id (+)
+  and OBJ.object_type = 'C'
+  and OBJ.object_id = CAT.category_usage_id
+  and ota_learner_access_util.learner_can_enroll_in_chat(:3, :4, C.chat_id, C.PUBLIC_FLAG, C.START_DATE_ACTIVE, :5) = 'Y'
+and CAT.category_usage_id = :6
+--and trunc(sysdate) BETWEEN NVL(C.START_DATE_ACTIVE, trunc(sysdate))
+--AND NVL(C.END_DATE_ACTIVE,trunc(sysdate))
+and ota_timezone_util.convert_date(sysdate, to_char(sysdate,'HH24:MI'), ota_timezone_util.get_server_timezone_code, c.timezone_code)
+BETWEEN NVL(to_date( to_char(c.START_DATE_ACTIVE, 'YYYY/MM/DD') || ' ' || c.START_TIME_ACTIVE, 'YYYY/MM/DD HH24:MI'),  
+            ota_timezone_util.convert_date(sysdate, to_char(sysdate,'HH24:MI'),ota_timezone_util.get_server_timezone_code, c.timezone_code))
+AND     NVL(to_date( to_char(nvl(c.END_DATE_ACTIVE, to_date('4712/12/31','YYYY/MM/DD')), 'YYYY/MM/DD') || ' ' 
+           || nvl(c.END_TIME_ACTIVE, '23:59'),'YYYY/MM/DD HH24:MI'),
+	    ota_timezone_util.convert_date(sysdate, to_char(sysdate,'HH24:MI'),ota_timezone_util.get_server_timezone_code, c.timezone_code))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="0" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChatId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHAT_ID"
+      ColumnType="VARCHAR2"
+      Expression="CHAT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="NAME"
+      ColumnType="VARCHAR2"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="Start_Date"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartTime"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="StartTime"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="End_Date"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndTime"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="EndTime"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      Expression="ObjectId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumUsersEntered"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMUSERSENTERED"
+      ColumnType="VARCHAR2"
+      Expression="NumUsersEntered"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecentMessages"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECENT_MESSAGES"
+      ColumnType="VARCHAR2"
+      Expression="RECENT_MESSAGES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CanEnterChat"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="CAN_ENTER_CHAT"
+      ColumnType="VARCHAR2"
+      Expression="CAN_ENTER_CHAT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Timezone"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TIMEZONE"
+      ColumnType="VARCHAR2"
+      Expression="TIMEZONE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

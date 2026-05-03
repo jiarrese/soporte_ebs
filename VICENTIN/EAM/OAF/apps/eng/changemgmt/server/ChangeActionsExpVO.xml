@@ -1,0 +1,718 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChangeActionsExpVO.xml 120.12 2007/04/12 09:39:56 sdarbha ship $ -->
+
+<ViewObject
+   Name="ChangeActionsExpVO"
+   OrderBy="CREATION_DATE asc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.eng.changemgmt.server.ChangeActionsExpVORowImpl"
+   ComponentClass="oracle.apps.eng.changemgmt.server.ChangeActionsExpVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DISTINCT ecav.ACTION_ID
+ ,ecav.ACTION_TYPE
+ ,lk1.meaning ACTION_TYPE_MEANING
+ ,ecav.OBJECT_NAME
+ ,ecav.OBJECT_ID1
+ ,ecav.OBJECT_ID2
+ ,ecav.OBJECT_ID3
+ ,ecav.OBJECT_ID4
+ ,ecav.OBJECT_ID5
+ ,ecav.PARENT_ACTION_ID
+ ,ecav.STATUS_CODE
+ ,Decode(ecav.OBJECT_NAME ,'ENG_CHANGE_LINE',
+                                           decode((SELECT route_type_code
+                                            FROM eng_change_routes
+                                            WHERE object_name = 'ENG_CHANGE_LINE'
+                                            AND object_id1 =ecav.OBJECT_ID2
+                                            AND template_flag = 'N'),'NOTIFICATION',(SELECT StatusLookup.meaning
+                                            FROM  fnd_lookup_values_vl StatusLookup
+                                            WHERE  StatusLookup.lookup_type = 'ENG_DIST_LINE_STATUSES'
+                                             AND StatusLookup.lookup_code =ecav.STATUS_CODE ) ,ecsv.STATUS_NAME ),
+					    'ENG_NEW_ITEM_REQUEST_LINES',
+					    (SELECT StatusLookup.meaning
+					     FROM  fnd_lookup_values_vl StatusLookup
+					     WHERE  StatusLookup.lookup_type = 'ENG_CHANGE_LINE_STATUSES'
+					     AND StatusLookup.lookup_code =ecav.STATUS_CODE) 
+                                             ,ecsv.STATUS_NAME) STATUS
+ ,ecav.PRIORITY_CODE
+ ,ecp.ENG_CHANGE_PRIORITY_CODE PRIORITY 
+ ,ecav.ASSIGNEE_ID
+ ,LTRIM(hza.PARTY_NAME,'* ') ASSIGNED_TO_PERSON_NAME
+ ,ecav.RESPONSE_BY_DATE
+ ,ecav.PARTY_ID_LIST
+ ,TO_NUMBER(ecav.PARENT_STATUS_CODE)
+ ,NULL PARENT_STATUS 
+ ,ecav.WORKFLOW_ITEM_TYPE
+ ,ecav.WORKFLOW_ITEM_KEY
+ ,ecav.ROUTE_ID
+ ,Company.PARTY_NAME         COMPANY_NAME
+ ,LTRIM(NVL(Parties.PARTY_NAME,act_user.user_name),'* ') PERSON_NAME
+ ,Parties.PARTY_ID PERSON_ID
+ ,ecav.CREATED_BY
+ ,ecav.CREATION_DATE
+ ,ecav.LAST_UPDATED_BY
+ ,ecav.LAST_UPDATE_DATE
+ ,ecav.DESCRIPTION
+ ,'N' AS SELECT_DISABLE
+ ,NULL AS SELECT_FLAG
+ ,NULL AS ACTION_PARTY_ROW
+ ,NULL AS ACTION_PARTY_LINK
+ ,NULL AS ACTION_TYPE_ROW
+ ,'0' AS ACTION_OBJ_ROW
+ ,NULL AS ROUTE_LINK
+ ,NULL AS ROW_SWITCHER
+ ,ecl.SEQUENCE_NUMBER AS CHANGE_LINE_NUMBER
+ ,MSIKFV.CONCATENATED_SEGMENTS AS REVISED_ITEM_NUMBER
+ ,ecl.CHANGE_TYPE_ID AS LINE_CHG_TYPE_ID
+ ,NULL AS ACTION_CONTENT
+ ,mcrv.ROUTE_NAME AS ROUTE_NAME
+ ,ecav.local_organization_id local_organization_id 
+ ,ood.organization_name local_organization_name
+ ,ood.organization_code local_organization_code
+ , Decode( ecav.OBJECT_NAME , 'ENG_NEW_ITEM_REQUEST_LINES' , (SELECT b.concatenated_segments 
+                                                        FROM eng_change_subjects a, mtl_system_items_kfv b 
+                                                        WHERE a.change_line_id= ecav.object_id2
+                                                        AND a.entity_name='EGO_ITEM' 
+                                                        AND a.pk1_value=b.inventory_item_id
+                                                      AND a.pk2_value=b.organization_id) ,'') Line_Item
+FROM Eng_Change_Actions_VL ecav,
+     HZ_PARTIES hza,
+     HZ_RELATIONSHIPS Emp_Cmpy,
+     HZ_PARTIES Company ,
+     HZ_PARTIES Parties ,
+     ENG_SECURITY_PEOPLE_V act_user ,
+     ENG_CHANGE_PRIORITIES ecp,
+     FND_LOOKUP_VALUES_VL  lk1,
+     ENG_CHANGE_STATUSES_VL  ecsv,
+     ENG_CHANGE_LINES ecl,
+     ENG_REVISED_ITEMS eri,
+     MTL_SYSTEM_ITEMS_KFV msikfv,
+     ENG_CHANGE_ROUTES_VL mcrv,
+     org_organization_definitions ood
+WHERE hza.PARTY_ID(+) = ecav.ASSIGNEE_ID
+  AND Emp_Cmpy.SUBJECT_TYPE (+)= 'PERSON'
+  AND Emp_Cmpy.SUBJECT_TABLE_NAME (+)= 'HZ_PARTIES'
+  AND Emp_Cmpy.OBJECT_TYPE (+)= 'ORGANIZATION'
+  AND Emp_Cmpy.RELATIONSHIP_CODE (+)= 'EMPLOYEE_OF'
+  AND Emp_Cmpy.OBJECT_TABLE_NAME (+)= 'HZ_PARTIES'
+  AND Emp_Cmpy.STATUS (+)= 'A'
+  AND Emp_Cmpy.START_DATE (+)<= SYSDATE
+  AND (Emp_Cmpy.END_DATE IS NULL OR Emp_Cmpy.END_DATE >= SYSDATE)
+  AND Company.PARTY_ID (+)= Emp_Cmpy.OBJECT_ID
+  AND Company.STATUS (+)= 'A'
+  AND Emp_Cmpy.SUBJECT_ID (+)= Parties.PARTY_ID
+  AND Parties.PARTY_TYPE(+) = 'PERSON'
+  AND Parties.PARTY_ID(+) = act_user.PERSON_ID 
+  AND act_user.USER_ID(+) = ecav.created_by
+  AND lk1.LOOKUP_TYPE IN ('ENG_CHANGE_ACTION_TYPES' , 'ENG_NEW_ITEM_ACTION_TYPES')
+  AND lk1.LOOKUP_CODE = ecav.ACTION_TYPE
+  AND ecsv.STATUS_CODE(+) = ecav.STATUS_CODE
+  AND ecp.ENG_CHANGE_PRIORITY_CODE(+) = ecav.PRIORITY_CODE
+  AND ecp.ORGANIZATION_ID(+) = -1 
+  AND ecl.change_line_id(+) = ecav.OBJECT_ID2
+  AND eri.revised_item_sequence_id(+) = ecav.OBJECT_ID2
+  AND msikfv.inventory_item_id(+) = eri.revised_item_id
+  AND msikfv.organization_id(+) = eri.organization_id
+  AND mcrv.route_id(+) = ecav.ROUTE_ID
+  and ecav.local_organization_id=ood.organization_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ActionId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACTION_ID"
+      Expression="ActionId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionType"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_TYPE"
+      Expression="ActionType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionTypeMeaning"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_TYPE_MEANING"
+      Expression="ActionTypeMeaning"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OBJECT_NAME"
+      Expression="ObjectName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId1"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_ID1"
+      Expression="ObjectId1"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId2"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_ID2"
+      Expression="ObjectId2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId3"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_ID3"
+      Expression="ObjectId3"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId4"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_ID4"
+      Expression="ObjectId4"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectId5"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OBJECT_ID5"
+      Expression="ObjectId5"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentActionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARENT_ACTION_ID"
+      Expression="PARENT_ACTION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorityCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIORITY_CODE"
+      Expression="PRIORITY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Priority"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIORITY"
+      Expression="PRIORITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssigneeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNEE_ID"
+      Expression="ASSIGNEE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedToPersonName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNED_TO_PERSON_NAME"
+      Expression="ASSIGNED_TO_PERSON_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResponseByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="RESPONSE_BY_DATE"
+      Expression="RESPONSE_BY_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyIdList"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_ID_LIST"
+      Expression="PARTY_ID_LIST"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentStatusCode"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARENT_STATUS_CODE"
+      Expression="PARENT_STATUS_CODE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_STATUS"
+      Expression="PARENT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkflowItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORKFLOW_ITEM_TYPE"
+      Expression="WORKFLOW_ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkflowItemKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WORKFLOW_ITEM_KEY"
+      Expression="WORKFLOW_ITEM_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RouteId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ROUTE_ID"
+      Expression="RouteId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CompanyName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMPANY_NAME"
+      Expression="CompanyName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonName"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERSON_NAME"
+      Expression="PersonName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PERSON_ID"
+      Expression="PersonId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CREATED_BY"
+      Expression="CreatedBy"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CREATION_DATE"
+      Expression="CreationDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LAST_UPDATED_BY"
+      Expression="LastUpdatedBy"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LastUpdateDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="Description"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectDisable"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_DISABLE"
+      Expression="SelectDisable"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Expression="SelectFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionPartyRow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_PARTY_ROW"
+      Expression="ActionPartyRow"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionPartyLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_PARTY_LINK"
+      Expression="ActionPartyLink"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionTypeRow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_TYPE_ROW"
+      Expression="ActionTypeRow"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionObjRow"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_OBJ_ROW"
+      Expression="ActionObjRow"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RouteLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROUTE_LINK"
+      Expression="RouteLink"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_SWITCHER"
+      Expression="ROW_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeLineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CHANGE_LINE_NUMBER"
+      Expression="CHANGE_LINE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisedItemNumber"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REVISED_ITEM_NUMBER"
+      Expression="REVISED_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineChgTypeId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LINE_CHG_TYPE_ID"
+      Expression="LINE_CHG_TYPE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionContent"
+      IsPersistent="false"
+      Precision="5000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_CONTENT"
+      Expression="ACTION_CONTENT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RouteName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ROUTE_NAME"
+      Expression="ROUTE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocalOrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOCAL_ORGANIZATION_ID"
+      Expression="LOCAL_ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocalOrganizationName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCAL_ORGANIZATION_NAME"
+      Expression="LOCAL_ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocalOrganizationCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCAL_ORGANIZATION_CODE"
+      Expression="LOCAL_ORGANIZATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineItem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_ITEM"
+      Expression="LINE_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="ParentActionIdChangeActionsExpVO"
+      ViewLink="oracle.apps.eng.changemgmt.server.ChangeActionsExpVOVL"
+      Type="oracle.jbo.Row"
+      Reversed="true"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+   <ViewLinkAccessor
+      Name="ActionIdChangeActionsExpVO"
+      ViewLink="oracle.apps.eng.changemgmt.server.ChangeActionsExpVOVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

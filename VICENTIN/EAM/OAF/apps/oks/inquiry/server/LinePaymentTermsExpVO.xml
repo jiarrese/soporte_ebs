@@ -1,0 +1,582 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LinePaymentTermsExpVO.xml 120.18.12010000.4 2009/11/17 16:45:03 cgopinee ship $ -->
+
+<ViewObject
+   Name="LinePaymentTermsExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.inquiry.server.LinePaymentTermsExpVORowImpl"
+   ComponentClass="oracle.apps.oks.inquiry.server.LinePaymentTermsExpVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   LineSelect.inv_print_profile summary_print
+         ,fndBillService.meaning interface_to_ar
+         ,LineSelect.hold_credit
+         ,LineSelect.summary_trx_yn summary_transaction
+         ,inv_rule.name  invoicing_rule
+         ,acct_rule.name accounting_rule
+         ,LineSelect.po_required
+         ,LineSelect.purchase_order
+         ,fnd.meaning    payment_method              
+         ,LineSelect.commitment_number
+         ,LineSelect.payment_type
+         ,LineSelect.payment_term_id 
+         ,to_number(null) unbilled
+         ,to_number(null) credit
+         ,to_number(null) suppressed
+         ,to_number(null) overridden
+         ,to_number(null) total
+         ,LineSelect.date_terminated date_terminated
+         ,LineSelect.currency_code currency_code  
+         ,LineSelect.id
+         ,(CASE WHEN 'SL'=:1 AND (LineSelect.summary_trx_yn = 'Y' OR fnd_profile.value('OKS_AR_TRANSACTIONS_SUBMIT_SUMMARY_YN') = 'YES') THEN
+               null
+           ELSE
+               nvl(OKS_MISC_UTIL_WEB.get_line_billed_amount(LineSelect.id,:2),0)
+           END ) Line_Billed_Amount
+
+         ,(CASE WHEN 'SL'=:3 AND (LineSelect.summary_trx_yn = 'Y' OR fnd_profile.value('OKS_AR_TRANSACTIONS_SUBMIT_SUMMARY_YN') = 'YES') THEN
+               null
+           ELSE
+               nvl(OKS_MISC_UTIL_WEB.get_line_unbilled_amount(LineSelect.id,:4),0) 
+           END ) unbilled_amount
+         ,fndter.meaning  Termination_reason  
+         ,LineSelect.period_uom 
+         ,fndInstruction.meaning payment_instruction
+         ,LineSelect.masked_cc_number 
+         ,LineSelect.payment_instruction_type instruction     
+         ,LineSelect.method 
+         ,Decode(lineselect.encrypted, 'A', lookup1.meaning, to_char(LineSelect.expiry_date,'MM/YY')) expiration_status
+FROM     (SELECT mainline.id id,                   COALESCE(mainline.inv_rule_id,topline.inv_rule_id,okchdr.inv_rule_id,-99) inv_rule_id
+                ,mainline.payment_instruction_type
+                ,mainline.date_terminated date_terminated
+                ,mainline.dnz_chr_id   
+                ,mainline.trn_code trn_code                 ,COALESCE(line.acct_rule_id,topSLine.acct_rule_id,okshdr.acct_rule_id,-99) acct_rule_id
+                ,okshdr.inv_print_profile  
+                ,okshdr.hold_billing      hold_credit
+                ,okshdr.summary_trx_yn    
+                ,okshdr.inv_print_profile summary_print
+                ,okshdr.ar_interface_yn    
+                ,okchdr.payment_term_id 
+                ,okchdr.currency_code currency_code
+                ,line.cust_po_number_req_yn po_required
+                ,line.cust_po_number   purchase_order
+                ,line.commitment_id commitment_number
+                ,line.payment_type method
+                ,line.cle_id
+                ,line.payment_type 
+                ,ibycredit.masked_cc_number
+                ,ibycredit.expirydate expiry_date
+                ,ibycredit.expired_flag cc_expired_flag
+                ,ibycredit.encrypted encrypted
+                ,mtlperuom.unit_of_measure_tl	 period_uom     
+          FROM  okc_k_lines_b mainline 
+                ,okc_k_lines_b topline
+                ,oks_k_lines_b line 
+                ,oks_k_lines_b topSLine
+                ,okc_k_headers_all_b okchdr
+                ,oks_k_headers_b     okshdr
+                ,iby_fndcpt_tx_extensions ibyext
+                ,iby_pmt_instr_uses_all pmtinstr
+                ,iby_creditcard ibycredit
+                ,mtl_units_of_measure_tl mtlperuom
+          WHERE mainline.id     = :5  
+          AND   mainline.cle_id = topline.id (+)
+          AND   line.cle_id     =  mainline.id 
+          AND   topline.id      = topSLine.cle_id (+)
+          AND   okchdr.id       = mainline.dnz_chr_id
+          AND   okshdr.chr_id   = okchdr.id
+          AND   line.trxn_extension_id     = ibyext.trxn_extension_id (+)
+          AND   ibyext.instr_assignment_id = pmtinstr.instrument_payment_use_id(+)
+          AND   pmtinstr.instrument_id     =  ibycredit.instrid(+)
+          AND   mtlperuom.uom_code(+)      = line.price_uom
+          AND   mtlperuom.LANGUAGE (+)     = USERENV('LANG')) LineSelect         
+        ,ra_rules inv_rule
+        ,ra_rules acct_rule                   
+        ,fnd_lookup_values fnd       
+        ,fnd_lookup_values fndter 
+        ,fnd_lookup_values fndInstruction  
+        ,fnd_lookup_values fndBillService
+        ,fnd_lookup_values lookup1          
+WHERE  inv_rule.rule_id  (+) = LineSelect.inv_rule_id 
+AND    acct_rule.rule_id (+) = LineSelect.acct_rule_id 
+AND    fnd.lookup_code(+)    = LineSelect.payment_type
+AND    fnd.lookup_type (+)   = 'OKS_PAYMENT_METHODS'
+AND    fnd.language (+)      = userenv('LANG')
+AND    fnd.view_application_id(+) = 0
+AND    fndter.lookup_code(+)= LineSelect.trn_code
+AND    fndter.lookup_type(+)= 'OKC_TERMINATION_REASON'
+AND    fndter.language (+) = userenv('LANG')
+AND    fndter.view_application_id(+)  = 0
+AND    fndInstruction.lookup_code (+) = LineSelect.payment_instruction_type
+AND    fndInstruction.lookup_type (+) = 'OKS_PAYMENT_INST_TYPE'
+AND    fndInstruction.language (+)    = userenv('LANG')
+AND    fndInstruction.view_application_id(+) = 0
+AND    fndBillService.lookup_code(+) = LineSelect.ar_interface_yn
+AND    fndBillService.lookup_type(+) = 'OKS_AR_INTERFACE'
+AND    fndBillService.language (+)   = userenv('LANG')
+AND    fndBillService.view_application_id(+) = 0
+AND lookup1.lookup_type(+) = 'IBY_CARD_EXPIRATION_STATUS'
+AND lookup1.lookup_code(+) = decode(LineSelect.cc_expired_flag, 'Y','EXPIRED', 'UNEXPIRED')
+AND lookup1.language(+) = userenv('LANG')
+AND lookup1.view_application_id (+) = 0
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SummaryPrint"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUMMARY_PRINT"
+      Expression="SUMMARY_PRINT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceToAr"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INTERFACE_TO_AR"
+      Expression="INTERFACE_TO_AR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoldCredit"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HOLD_CREDIT"
+      Expression="HOLD_CREDIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SummaryTransaction"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUMMARY_TRANSACTION"
+      Expression="SUMMARY_TRANSACTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoicingRule"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INVOICING_RULE"
+      Expression="INVOICING_RULE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountingRule"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCOUNTING_RULE"
+      Expression="ACCOUNTING_RULE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoRequired"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PO_REQUIRED"
+      Expression="PO_REQUIRED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurchaseOrder"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURCHASE_ORDER"
+      Expression="PURCHASE_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentMethod"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_METHOD"
+      Expression="PAYMENT_METHOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommitmentNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COMMITMENT_NUMBER"
+      Expression="COMMITMENT_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TYPE"
+      Expression="PAYMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentTermId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TERM_ID"
+      Expression="PAYMENT_TERM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Unbilled"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UNBILLED"
+      Expression="UNBILLED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Credit"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CREDIT"
+      Expression="CREDIT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Suppressed"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPRESSED"
+      Expression="SUPPRESSED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Overridden"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OVERRIDDEN"
+      Expression="OVERRIDDEN"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Total"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL"
+      Expression="TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateTerminated"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DATE_TERMINATED"
+      Expression="DATE_TERMINATED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Id"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ID"
+      Expression="ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineBilledAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_BILLED_AMOUNT"
+      Expression="LINE_BILLED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnbilledAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UNBILLED_AMOUNT"
+      Expression="UNBILLED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TerminationReason"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TERMINATION_REASON"
+      Expression="TERMINATION_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodUom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERIOD_UOM"
+      Expression="PERIOD_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentInstruction"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_INSTRUCTION"
+      Expression="PaymentInstruction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaskedCcNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MASKED_CC_NUMBER"
+      Expression="MASKED_CC_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Instruction"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INSTRUCTION"
+      Expression="INSTRUCTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Method"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="METHOD"
+      Expression="METHOD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpirationStatus"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPIRATION_STATUS"
+      Expression="EXPIRATION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnbilledAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditedAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuppressedAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OverriddenAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BilledAmountFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnbilledFormat"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Id" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="LineBillingScheduleExpVO"
+      ViewLink="oracle.apps.oks.inquiry.server.LineBillingHdrToScheduleVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

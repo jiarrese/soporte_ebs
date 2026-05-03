@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ViewPlanEffortByTaskVO.xml 120.3 2006/10/25 12:46:05 akgupta noship $ -->
+
+<ViewObject
+   Name="ViewPlanEffortByTaskVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.viewplan.reporting.server.ViewPlanEffortByTaskVORowImpl"
+   ComponentClass="oracle.apps.pji.viewplan.reporting.server.ViewPlanEffortByTaskVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+       innersql.name WBS_Element_Name, 
+       innersql.project_element_id,
+	   -- budget plan
+       nvl(SUM(bp_labor_hours*ac_mask),0)		  		  bp_people_effort,  -- budget_labor_hours,
+       nvl(SUM(bp_current_labor_hours*ac_mask),0)        bp_current_people_effort,  -- current_budget_labor_hours,
+       nvl(SUM(bp_original_labor_hours*ac_mask),0)       bp_original_people_effort, -- original_budget_labor_hours, 
+       nvl(SUM(bp_equipment_hours*ac_mask),0)		  	  bp_equipment_effort,  -- budget_labor_hours,
+       nvl(SUM(bp_current_equipment_hours*ac_mask),0)    bp_current_equipment_effort,  -- current_budget_labor_hours, 
+       nvl(SUM(bp_original_equipment_hours*ac_mask),0)   bp_original_equipment_effort, -- original_budget_labor_hours, 
+	   -- forecast plan
+       nvl(SUM(fp_labor_hours*ac_mask),0)	 	  		  fp_people_effort, -- forecast_labor_hours, 
+       nvl(SUM(fp_prior_labor_hours*ac_mask),0) 	  	  fp_prior_people_effort, -- prior_forecast_labor_hours, 
+       nvl(SUM(fp_actual_labor_hours*ac_mask),0)	  	  fp_actual_people_effort, -- act_labor_hours_fore,
+       nvl(SUM(fp_equipment_hours*ac_mask),0)	 	  	  fp_equipment_effort, 
+       nvl(SUM(fp_prior_equipment_hours*ac_mask),0) 	  fp_prior_equipment_effort, 
+       nvl(SUM(fp_actual_equipment_hours*ac_mask),0)	  fp_actual_equipment_effort
+FROM 
+( 
+  SELECT /* NO_MERGE */ 
+	 fact.project_id, 
+	 fact.project_element_id,
+	 denorm.name, 
+	 --
+	 CASE WHEN fact.plan_version_id = versions.bp 
+	 	THEN labor_hrs				END bp_labor_hours, 
+	 CASE WHEN fact.plan_version_id = versions.bp_current 
+	 	THEN labor_hrs				END bp_current_labor_hours, 
+	 CASE WHEN fact.plan_version_id = versions.bp_original 
+	 	THEN labor_hrs    			END bp_original_labor_hours,
+	 CASE WHEN fact.plan_version_id = versions.bp 
+	 	THEN equipment_hours		END bp_equipment_hours, 
+	 CASE WHEN fact.plan_version_id = versions.bp_current 
+	 	THEN equipment_hours		END bp_current_equipment_hours, 
+	 CASE WHEN fact.plan_version_id = versions.bp_original 
+	 	THEN equipment_hours    	END bp_original_equipment_hours,		
+	 --  
+	 CASE WHEN fact.plan_version_id = versions.fp 
+	 	THEN labor_hrs 				END fp_labor_hours, 
+	 CASE WHEN fact.plan_version_id = versions.fp_prior 
+	 	THEN labor_hrs 				END fp_prior_labor_hours,
+	 CASE WHEN fact.plan_version_id = versions.fp
+  	 	THEN act_labor_hrs			END fp_actual_labor_hours,				
+	 CASE WHEN fact.plan_version_id = versions.fp 
+	 	THEN equipment_hours 		END fp_equipment_hours, 
+	 CASE WHEN fact.plan_version_id = versions.fp_prior 
+	 	THEN equipment_hours 		END fp_prior_equipment_hours,
+	 CASE WHEN fact.plan_version_id = versions.fp
+  	 	THEN act_equip_hrs			END fp_actual_equipment_hours,		 denorm.display_sequence display_sequence,
+	 denorm.relationship_type,
+	 denorm.rollup_flag,
+	-- ac or itd (itd is only for published versions)
+	DECODE(fact.calendar_type, parameters.calendar_type, 1, 0)                               			   ac_mask,
+	DECODE(fact.calendar_type, parameters.calendar_type, 1*working_version_flag, 1*published_version_flag)  itd_mask	  	
+  FROM  PJI_FP_XBS_ACCUM_F  fact,
+  	PJI_REP_XBS_DENORM  denorm,
+  (
+    SELECT
+	   :1 project_id,
+	   :2 wbs_element_id,
+	   :3 wbs_version_id,
+	   :4 rbs_element_id,
+	   :5 rbs_version_id,
+	   :6 calendar_type,
+	   :7 calendar_id,
+	   :8 currency_code,
+	   :9 curr_record_type_id,
+	   :10 prg_flag,
+	   :11 rbs_aggr_level_flag1,
+	   :12 rbs_aggr_level_flag2,
+	   :13 yes_flag,
+	   :14 no_flag,
+	   :15 wbs_rollup_flag,
+	   :16 link_flag1,
+	   :17 link_flag2,
+	   :18 working_version_flag,
+	   :19 published_version_flag,	
+	   :20  show_data_flag
+    FROM dual
+  ) parameters,
+	(	
+	SELECT
+		   time_id, 
+		   period_type_id
+	 FROM pji_time_cal_rpt_struct   report_times
+	 WHERE 1=1
+	 AND report_times.report_date = TO_DATE(:21, :22)
+	 AND bitand(report_times.record_type_id, :23) = report_times.record_type_id	 
+     AND report_times.calendar_id = :24
+    UNION ALL
+	 SELECT
+	 	   -1, 2048
+	 FROM DUAL  	
+	) times, 
+  ( 
+    SELECT 
+	   :25 bp, 	
+	   :26 bp_current,
+	   :27 bp_original,
+	   :28 fp,
+	   :29 fp_prior
+    FROM dual
+   ) versions
+   WHERE 1=1 
+   AND	 denorm.project_id = parameters.project_id
+   AND	 fact.project_id = parameters.project_id   
+   AND   denorm.parent_element_id = parameters.wbs_element_id	 
+   AND 	 denorm.wbs_version_id = parameters.wbs_version_id
+   AND 	 fact.rbs_element_id = parameters.rbs_element_id
+   AND 	 fact.rbs_version_id = parameters.rbs_version_id
+--   AND	 fact.calendar_type = parameters.calendar_type
+   AND 	 fact.currency_code = parameters.currency_code
+   AND 	 bitand(fact.curr_record_type_id, parameters.curr_record_type_id) = parameters.curr_record_type_id
+   AND 	 denorm.prg_flag = parameters.prg_flag	 
+   AND 	 fact.prg_rollup_flag IN (parameters.prg_flag, parameters.no_flag)
+   AND 	 fact.rbs_aggr_level IN (parameters.rbs_aggr_level_flag1, parameters.rbs_aggr_level_flag2)
+   -- filtering
+   AND   fact.project_element_id = denorm.child_element_id	
+   AND   (
+	  denorm.rollup_flag = parameters.yes_flag
+	  OR 
+	  (
+	   denorm.rollup_flag = parameters.no_flag
+	   AND 
+	   fact.wbs_rollup_flag = parameters.no_flag
+	  )
+	 )
+   AND   denorm.relationship_type in (parameters.link_flag1, parameters.link_flag2)
+   AND   denorm.rollup_flag IN (parameters.no_flag, parameters.wbs_rollup_flag)
+   AND	 fact.plan_version_id IN (
+   		versions.bp, 
+	     	versions.bp_current,
+	     	versions.bp_original, 
+	     	versions.fp,
+	     	versions.fp_prior
+          	)
+   -- ac or itd
+   AND fact.time_id = times.time_id
+   AND fact.period_type_id = times.period_type_id		
+   AND parameters.show_data_flag = parameters.yes_flag
+) innersql 
+WHERE 1=1 
+GROUP BY 
+      innersql.project_element_id, 
+      innersql.name,
+      innersql.display_sequence
+ORDER BY
+      innersql.display_sequence
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="WbsElementName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="WBS_ELEMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="WBS_ELEMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectElementId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PROJECT_ELEMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PROJECT_ELEMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPCURRENTPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpCurrentPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPORIGINALPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpOriginalPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPEQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPCURRENTEQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpCurrentEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BPORIGINALEQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="BpOriginalEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPPRIORPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpPriorPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualPeopleEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPACTUALPEOPLEEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpActualPeopleEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPEQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPPRIOREQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpPriorEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualEquipmentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FPACTUALEQUIPMENTEFFORT"
+      ColumnType="NUMBER"
+      Expression="FpActualEquipmentEffort"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_TOTAL_EFFORT"
+      ColumnType="Number"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpCurrentTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_CURRENT_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BpOriginalTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BP_ORIGINAL_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpPriorTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_PRIOR_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FpActualTotalEffort"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="FP_ACTUAL_TOTAL_EFFORT"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

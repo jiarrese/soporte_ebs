@@ -1,0 +1,992 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: CSTransactionVO.xml 120.20.12010000.2 2008/08/28 06:15:27 bkanimoz ship $-->
+
+<ViewObject
+   Name="CSTransactionVO"
+   OrderBy="2,9"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.cs.cost.reports.server.CSTransactionVORowImpl"
+   ComponentClass="oracle.apps.cs.cost.reports.server.CSTransactionVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  cia.incident_id ,  flv.meaning BillingType,ced.currency_code "Currency",cic.currency_code ,
+	flv.lookup_code LookupCode,ced.org_id "ou",
+        ced.estimate_detail_id "EstimateDetailId",
+        ced.line_number "LineNumber", (
+        CASE
+                WHEN    fnd_profile.value('ENABLE_TIMEZONE_CONVERSIONS') ='Y'
+                THEN    to_char( hz_timezone_pub.convert_datetime(fnd_profile.value('SERVER_TIMEZONE_ID'),fnd_profile.value('CLIENT_TIMEZONE_ID'),ced.creation_date),'Mon dd, yyyy hh24:mi:ss')
+                ELSE    to_char(ced.creation_date,'Mon dd, yyyy hh24:mi:ss')
+        END) "ChargeCreationDate" ,
+		cic.cost_id,
+        ced.transaction_type_id "TransactionTypeId",
+        (SELECT name
+        FROM    cs_transaction_types_vl ctv
+        WHERE   ctv.transaction_type_id= ced.transaction_type_id
+        )
+        "ServiceActivityCode",
+        ced.business_process_id "BusinessProcessId",
+        (SELECT name
+        FROM    CS_BUSINESS_PROCESSES cbp
+        WHERE   cbp.business_process_id = ced.business_process_id
+        )
+        "BusinessProcessName",
+        ced.inventory_item_id "InventoryItemId",
+        (SELECT msi.concatenated_segments
+        FROM    mtl_system_items_b_kfv msi
+        WHERE   msi.inventory_item_id = ced.inventory_item_id
+            AND msi.organization_id   = ced.org_id
+        )
+        "Item" ,
+        (SELECT msi_tl.description
+        FROM    mtl_system_items_tl msi_tl
+        WHERE   msi_tl.inventory_item_id = ced.inventory_item_id
+            AND msi_tl.organization_id   = ced.org_id
+            AND msi_tl.language          = userenv('LANG')
+        )
+        "ItemDescription" ,
+        ( CASE WHEN ced.source_code ='SD' THEN
+                (SELECT quantity FROM csf_debrief_lines cdl WHERE debrief_line_id = ced.source_id )
+        END)"FsQuantity",
+        (CASE WHEN ced.source_code='DR' THEN
+                (SELECT quantity FROM CSD_REPAIRS WHERE repair_line_id = ced.source_id)
+         END )   "RepairQuantity"   ,
+      (  CASE WHEN ced.source_code ='SD' THEN
+                (SELECT msi.concatenated_segments
+                 FROM csf_debrief_lines cdl,mtl_system_items_kfv msi
+                  WHERE  msi.inventory_item_id = cdl.inventory_item_id
+                  AND cdl.debrief_line_id = ced.source_id AND msi.organization_id = ced.org_id)
+        END)"FsItem",
+          (  CASE WHEN ced.source_code='DR' THEN
+                (SELECT msi.concatenated_segments
+                  FROM    mtl_system_items_b_kfv msi
+                  WHERE   msi.inventory_item_id = ced.inventory_item_id
+                  AND msi.organization_id   = ced.org_id)
+           END)        "RepairItem"       ,
+           (  CASE WHEN ced.source_code='DR' THEN
+                (SELECT cdl.serial_number FROM CSD_REPAIRS cdl
+                 WHERE  cdl.repair_line_id = ced.source_id )
+           END)        "RepairSerialNo"       ,
+            (  CASE WHEN ced.source_code='DR' THEN
+                (SELECT repair_number FROM CSD_REPAIRS cdl
+                 WHERE cdl.repair_line_id = ced.source_id )
+           END)        "RepairOrder"       ,
+            (  CASE WHEN ced.source_code='DR' THEN
+                (SELECT crt.name FROM CSD_REPAIRS cdl,CSD_REPAIR_TYPES_TL crt
+                 WHERE crt.repair_type_id = cdl.repair_type_id
+                 and crt.source_lang = UserEnv('LANG')
+                 and cdl.repair_line_id = ced.source_id)
+           END)        "RepairType"       ,
+        ced.quantity_required "QuantityRequired",
+        ced.unit_of_measure_code "UnitOfMeasureCode",
+        Nvl(ced.list_price,0) "ListPrice",
+        Nvl(ced.selling_price,0) "OverrideUnitPrice",
+        Nvl(ced.selling_price * ced.quantity_required,0) "ExtendedPrice" ,
+        Nvl(ced.contract_discount_amount,0) "ContractDiscountAmount",
+        Nvl(ced.after_warranty_cost,0) "NetCharges" ,
+        Nvl(cic.unit_cost,0) "UnitCost" ,
+        Nvl(cic.extended_cost,0) "ExtendedCost"   ,
+        Nvl((ced.after_warranty_cost  - Nvl(cic.extended_cost,0)),0) "ProfitMargin"        ,
+        decode(nvl(cic.extended_cost,0),0,decode(ced.after_warranty_cost,0,0,100),Nvl((((ced.after_warranty_cost - nvl(cic.extended_cost,0))/cic.extended_cost)*100),0)) "ProfitMargin%",
+        (decode (flv.lookup_code,'M',after_warranty_cost,0)) "MaterialRevenue" ,
+        (decode (flv.lookup_code,'L',after_warranty_cost,0)) "LaborRevenue" ,
+        (decode (flv.lookup_code,'E',after_warranty_cost,0)) "ExpenseRevenue"   ,
+(decode (flv.lookup_code,'M',cic.extended_cost,0)) "MaterialCost" ,
+        (decode (flv.lookup_code,'L',cic.extended_cost,0)) "LaborCost" ,
+        (decode (flv.lookup_code,'E',cic.extended_cost,0)) "ExpenseCost"        
+FROM    cs_estimate_Details ced,
+        cs_incidents_all_b cia ,
+        cs_cost_details cic       ,
+        cs_txn_billing_types ctb,
+         fnd_lookup_values flv
+WHERE   ced.incident_id        = cia.incident_id
+AND cic.estimate_detail_id(+) = ced.estimate_Detail_id
+AND ctb.txn_billing_type_id = ced.txn_billing_type_id
+AND ced.CHARGE_LINE_TYPE  ='ACTUAL'
+AND flv.lookup_type         = 'CS_BILLING_CATEGORY'
+AND ctb.billing_type        = flv.lookup_code
+AND flv.LANGUAGE            = UserEnv('LANG')
+UNION
+  SELECT  cia.incident_id ,  flv.meaning BillingType,ced.currency_code "Currency",cic.currency_code ,
+	flv.lookup_code LookupCode,cic.org_id "ou",
+        ced.estimate_detail_id "EstimateDetailId",
+        ced.line_number "LineNumber", (
+        CASE
+                WHEN    fnd_profile.value('ENABLE_TIMEZONE_CONVERSIONS') ='Y'
+                THEN    to_char( hz_timezone_pub.convert_datetime(fnd_profile.value('SERVER_TIMEZONE_ID'),fnd_profile.value('CLIENT_TIMEZONE_ID'),ced.creation_date),'Mon dd, yyyy hh24:mi:ss')
+                ELSE    to_char(ced.creation_date,'Mon dd, yyyy hh24:mi:ss')
+        END) "ChargeCreationDate" ,
+		cic.cost_id,
+        cic.transaction_type_id "TransactionTypeId",
+        (SELECT name
+        FROM    cs_transaction_types_vl ctv
+        WHERE   ctv.transaction_type_id= cic.transaction_type_id
+        )
+        "ServiceActivityCode",
+        ced.business_process_id "BusinessProcessId",
+        (SELECT name
+        FROM    CS_BUSINESS_PROCESSES cbp
+        WHERE   cbp.business_process_id = ced.business_process_id
+        )
+        "BusinessProcessName",
+        cic.inventory_item_id "InventoryItemId",
+        (SELECT msi.concatenated_segments
+        FROM    mtl_system_items_b_kfv msi
+        WHERE   msi.inventory_item_id = cic.inventory_item_id
+            AND msi.organization_id   = cic.org_id
+        )
+        "Item" ,
+        (SELECT msi_tl.description
+        FROM    mtl_system_items_tl msi_tl
+        WHERE   msi_tl.inventory_item_id = cic.inventory_item_id
+            AND msi_tl.organization_id   = cic.org_id
+            AND msi_tl.language          = userenv('LANG')
+        )
+        "ItemDescription" ,
+        ( CASE WHEN cic.source_code ='SD' THEN
+                (SELECT quantity FROM csf_debrief_lines cdl WHERE debrief_line_id = cic.source_id )
+        END)"FsQuantity",
+        (CASE WHEN cic.source_code='DR' THEN
+                (SELECT quantity FROM CSD_REPAIRS WHERE repair_line_id = cic.source_id)
+         END )   "RepairQuantity"   ,
+     (  CASE WHEN cic.source_code ='SD' THEN
+                (SELECT msi.concatenated_segments
+                 FROM csf_debrief_lines cdl,mtl_system_items_kfv msi
+                  WHERE  msi.inventory_item_id = cdl.inventory_item_id
+                  AND cdl.debrief_line_id = cic.source_id AND msi.organization_id = cic.org_id)
+        END)"FsItem",
+          (  CASE WHEN cic.source_code='DR' THEN
+                (SELECT msi.concatenated_segments
+                  FROM    mtl_system_items_b_kfv msi
+                  WHERE   msi.inventory_item_id = cic.inventory_item_id
+                  AND msi.organization_id   = cic.org_id)
+           END)        "RepairItem"   	   ,
+	   (  CASE WHEN cic.source_code='DR' THEN
+                (SELECT cdl.serial_number FROM CSD_REPAIRS cdl
+                 WHERE  cdl.repair_line_id = cic.source_id )
+           END)        "RepairSerialNo" ,
+        (  CASE WHEN cic.source_code='DR' THEN
+                (SELECT repair_number FROM CSD_REPAIRS cdl
+                 WHERE cdl.repair_line_id = cic.source_id )
+           END)        "RepairOrder"       ,
+            (  CASE WHEN cic.source_code='DR' THEN
+                (SELECT crt.name FROM CSD_REPAIRS cdl,CSD_REPAIR_TYPES_TL crt
+                 WHERE crt.repair_type_id = cdl.repair_type_id
+                 and crt.source_lang= UserEnv('LANG')
+                 and cdl.repair_line_id = cic.source_id)
+           END)        "RepairType"       ,
+        cic.quantity  "QuantityRequired",
+        cic.unit_of_measure_code "UnitOfMeasureCode",
+        Nvl(ced.list_price,0) "ListPrice",
+        Nvl(ced.selling_price,0) "OverrideUnitPrice",
+        Nvl(ced.selling_price * ced.quantity_required,0) "ExtendedPrice" ,
+        Nvl(ced.contract_discount_amount,0) "ContractDiscountAmount",
+        Nvl(ced.after_warranty_cost,0) "NetCharges" ,
+        Nvl(cic.unit_cost,0) "UnitCost" ,
+        Nvl(cic.extended_cost,0) "ExtendedCost"   ,
+        Nvl((ced.after_warranty_cost  - Nvl(cic.extended_cost,0)),0) "ProfitMargin"        ,
+        decode(nvl(cic.extended_cost,0),0,decode(ced.after_warranty_cost,0,0,100),Nvl((((ced.after_warranty_cost - nvl(cic.extended_cost,0))/cic.extended_cost)*100),0)) "ProfitMargin%",
+        (decode (flv.lookup_code,'M',ced.after_warranty_cost,0)) "MaterialRevenue" ,
+        (decode (flv.lookup_code,'L',ced.after_warranty_cost,0)) "LaborRevenue" ,
+        (decode (flv.lookup_code,'E',ced.after_warranty_cost,0)) "ExpenseRevenue"   ,
+        (decode (flv.lookup_code,'M',cic.extended_cost,0)) "MaterialCost" ,
+        (decode (flv.lookup_code,'L',cic.extended_cost,0)) "LaborCost" ,
+        (decode (flv.lookup_code,'E',cic.extended_cost,0)) "ExpenseCost"        
+FROM     cs_estimate_Details ced,
+         cs_incidents_all_b cia ,
+         cs_cost_details cic       ,
+         cs_txn_billing_types ctb,
+         fnd_lookup_values flv
+WHERE   cic.incident_id        = cia.incident_id
+AND cic.estimate_detail_id     = ced.estimate_Detail_id(+)
+AND ctb.txn_billing_type_id    = cic.txn_billing_type_id
+--AND ced.CHARGE_LINE_TYPE       ='ACTUAL'
+AND flv.lookup_type            = 'CS_BILLING_CATEGORY'
+AND ctb.billing_type           = flv.lookup_code
+AND flv.LANGUAGE               = UserEnv('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="IncidentId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INCIDENT_ID"
+      Expression="INCIDENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Billingtype"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BillingType"
+      Expression="BILLINGTYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Currency"
+      Expression="Currency"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lookupcode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUPCODE"
+      Expression="LOOKUPCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Ou"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ou"
+      Expression="ou"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Estimatedetailid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EstimateDetailId"
+      Expression="EstimateDetailId"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Linenumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LineNumber"
+      Expression="LineNumber"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Chargecreationdate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ChargeCreationDate"
+      Expression="ChargeCreationDate"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COST_ID"
+      Expression="COST_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Transactiontypeid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TransactionTypeId"
+      Expression="TransactionTypeId"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Serviceactivitycode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ServiceActivityCode"
+      Expression="ServiceActivityCode"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Businessprocessid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BusinessProcessId"
+      Expression="BusinessProcessId"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Businessprocessname"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BusinessProcessName"
+      Expression="BusinessProcessName"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Inventoryitemid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="InventoryItemId"
+      Expression="InventoryItemId"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Item"
+      Expression="Item"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Itemdescription"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ItemDescription"
+      Expression="ItemDescription"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fsquantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FsQuantity"
+      Expression="FsQuantity"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repairquantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RepairQuantity"
+      Expression="RepairQuantity"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fsitem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FsItem"
+      Expression="FsItem"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repairitem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RepairItem"
+      Expression="RepairItem"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repairserialno"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RepairSerialNo"
+      Expression="RepairSerialNo"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repairorder"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RepairOrder"
+      Expression="RepairOrder"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Repairtype"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RepairType"
+      Expression="RepairType"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantityrequired"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="QuantityRequired"
+      Expression="QuantityRequired"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Unitofmeasurecode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UnitOfMeasureCode"
+      Expression="UnitOfMeasureCode"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Listprice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ListPrice"
+      Passivate="true"
+      Expression="ListPrice"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Overrideunitprice"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OverrideUnitPrice"
+      Expression="OverrideUnitPrice"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Extendedprice"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ExtendedPrice"
+      Expression="ExtendedPrice"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contractdiscountamount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ContractDiscountAmount"
+      Expression="ContractDiscountAmount"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Netcharges"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NetCharges"
+      Expression="NetCharges"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Unitcost"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="UnitCost"
+      Expression="UnitCost"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Extendedcost"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ExtendedCost"
+      Expression="ExtendedCost"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ProfitMargin"
+      Expression="ProfitMargin"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      Expression="ProfitMargin%"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Materialrevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MaterialRevenue"
+      Expression="MaterialRevenue"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Laborrevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LaborRevenue"
+      Expression="LaborRevenue"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Expenserevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ExpenseRevenue"
+      Expression="ExpenseRevenue"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Materialcost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MaterialCost"
+      Expression="MaterialCost"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Laborcost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LaborCost"
+      Expression="LaborCost"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Expensecost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ExpenseCost"
+      Expression="ExpenseCost"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="Quantity"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Costcurrency"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CostCurrency"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Profitmargin1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1_1"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

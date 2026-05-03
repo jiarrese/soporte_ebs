@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ArticleAdoptionStatusExpVO.xml 120.2 2005/06/12 02:44:47 appldev  $ -->
+
+<ViewObject
+   Name="ArticleAdoptionStatusExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.articles.server.ArticleAdoptionStatusExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT    hru.name    org_name,
+          adoption_type_lu.meaning    adoption_type,            
+          adoption_status_lu.meaning    adoption_status,    
+          arta.last_update_date    adoption_date,
+          translated_yn_lu.meaning     translation_only,
+          art.article_title,
+          artv.article_version_number
+FROM    okc_article_adoptions      arta,
+        hr_all_organization_units  hru,
+        fnd_lookups                adoption_type_lu,
+        fnd_lookups                adoption_status_lu,
+        fnd_lookups                translated_yn_lu,
+        okc_article_versions       artv,
+        okc_articles_all           art
+WHERE   arta.local_org_id = hru.organization_id
+AND     adoption_type_lu.lookup_type = 'OKC_ARTICLE_ADOPTION_TYPE'
+AND     adoption_type_lu.lookup_code = arta.adoption_type
+AND     adoption_status_lu.lookup_type = 'OKC_ARTICLE_STATUS'
+AND     adoption_status_lu.lookup_code = decode(artv.article_status, 'APPROVED', decode(greatest(nvl(trunc(end_date), trunc(sysdate))+1, trunc(sysdate)), trunc(sysdate), 'EXPIRED', artv.article_status), artv.article_status)
+AND     artv.article_version_id  = arta.local_article_version_id
+AND     art.article_id = artv.article_id
+AND     nvl(artv.translated_yn, 'N') = translated_yn_lu.lookup_code
+AND     translated_yn_lu.lookup_type = 'OKC_YN'
+AND     arta.adoption_type = 'LOCALIZED'
+AND     arta.global_article_version_id = :1
+UNION ALL
+SELECT    hru.name    org_name,
+          adoption_type_lu.meaning    adoption_type,            
+          decode(arta.adoption_type, 'ADOPTED', adoption_status_lu.meaning,
+                                     'AVAILABLE', decode (adoption_status, NULL, NULL, adoption_status_lu.meaning), 
+                                     adoption_status_lu.meaning)  adoption_status,    
+          decode(arta.adoption_type, 'AVAILABLE',  to_date(NULL), 'ADOPTED', decode(adoption_status, 'APPROVED', arta.last_update_date, NULL), 'LOCALIZED', decode('APPROVED', arta.last_update_date, NULL), arta.last_update_date)    adoption_date,
+          NULL      translation_only,
+          art.article_title,
+          artv.article_version_number
+FROM    okc_article_adoptions      arta,
+   hr_all_organization_units  hru,
+       fnd_lookups                adoption_type_lu,
+       fnd_lookups                adoption_status_lu,
+       okc_articles_all           art,
+       okc_article_versions       artv
+WHERE   arta.local_org_id = hru.organization_id
+AND     adoption_type_lu.lookup_type = 'OKC_ARTICLE_ADOPTION_TYPE'
+AND     adoption_type_lu.lookup_code = arta.adoption_type
+AND     adoption_status_lu.lookup_type = 'OKC_ARTICLE_STATUS'
+AND     artv.article_id = art.article_id
+AND     artv.article_version_id = arta.global_article_version_id
+AND     arta.adoption_type in ('AVAILABLE','ADOPTED')
+AND     arta.global_article_version_id = :2
+AND     adoption_status_lu.lookup_code = decode(arta.adoption_type,
+'AVAILABLE',
+   decode(
+      decode(arta.adoption_status,
+      'REJECTED', 'REJECTED',
+      decode(greatest(nvl(trunc(end_date), trunc(sysdate))+1, trunc(sysdate)),
+      trunc(sysdate), 'EXPIRED',
+      artv.article_status)
+      ),
+   'APPROVED', nvl(arta.adoption_status,'DRAFT'),
+   'EXPIRED', 'EXPIRED',
+   'ON_HOLD', 'ON_HOLD',
+   'REJECTED', 'REJECTED'
+   ),
+'ADOPTED',
+   decode(
+      decode(arta.adoption_status,
+      'PENDING_APPROVAL', 'PENDING_APPROVAL',
+      decode(greatest(nvl(trunc(end_date), trunc(sysdate))+1, trunc(sysdate)),
+      trunc(sysdate), 'EXPIRED',
+      artv.article_status)
+      ),
+   'APPROVED', arta.adoption_status,
+   'EXPIRED', 'EXPIRED',
+   'ON_HOLD', 'ON_HOLD',
+   'PENDING_APPROVAL', 'PENDING_APPROVAL'
+   )
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.11.64" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORG_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdoptionType"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ADOPTION_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ADOPTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdoptionStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ADOPTION_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="ADOPTION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdoptionDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ADOPTION_DATE"
+      ColumnType="VARCHAR2"
+      Expression="ADOPTION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TranslationOnly"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="TRANSLATION_ONLY"
+      ColumnType="VARCHAR2"
+      Expression="TRANSLATION_ONLY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleTitle"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="ARTICLE_TITLE"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ArticleVersionNumber"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ARTICLE_VERSION_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ARTICLE_VERSION_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

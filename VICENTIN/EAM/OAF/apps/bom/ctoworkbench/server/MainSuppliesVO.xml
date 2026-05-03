@@ -1,0 +1,378 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MainSuppliesVO.xml 120.15 2007/10/09 09:27:48 abhissri ship $ -->
+
+<ViewObject
+   Name="MainSuppliesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.bom.ctoworkbench.server.MainSuppliesVORowImpl"
+   ComponentClass="oracle.apps.bom.ctoworkbench.server.MainSuppliesVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+       mlk2.meaning     supply_type,       CTO_WORKBENCH_UTIL_PK.convert_uom(mr.reservation_uom_code,oel.order_quantity_uom,nvl(mr.reservation_quantity,0),oel.inventory_item_id) rsv_qty,
+       oel.order_quantity_uom        rsv_uom_code,
+       mr.organization_id             org_id,
+       we.wip_entity_name             job_number,
+       mlk.meaning                    status,
+       wdj.scheduled_completion_date  exp_comp_date,
+       oel.schedule_ship_date         need_by_date,
+       null secondary_uom,
+       null secondary_quantity,
+       null grade,
+       mr.reservation_id supply_detail_id
+FROM mtl_reservations mr,
+     wip_discrete_jobs wdj,
+     wip_entities we,
+     mfg_lookups mlk,
+     mfg_lookups mlk2,
+     oe_order_lines_all oel
+WHERE  oel.line_id = :1
+and demand_source_type_id = decode(CTO_WORKBENCH_UTIL_PK.get_source_document_id(:2), 10,8,2)
+   AND    oel.line_id = mr.demand_source_line_id
+   AND    mr.supply_source_type_id = 5 
+   AND wdj.wip_entity_id = mr.supply_source_header_id
+   AND wdj.organization_id = mr.organization_id
+   AND we.wip_entity_id = wdj.wip_entity_id
+   AND mlk.lookup_type = 'WIP_JOB_STATUS'
+   AND mlk.lookup_code = wdj.status_type
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = 1
+UNION
+SELECT
+      mlk2.meaning                supply_type,
+      CTO_WORKBENCH_UTIL_PK.convert_uom(msi.primary_uom_code,oel.order_quantity_uom,nvl(wfs.planned_quantity,0)-nvl(wfs.quantity_completed,0),oel.inventory_item_id)    rsv_qty,
+      oel.order_quantity_uom         rsv_uom_code,
+      wfs.organization_id            org_id,
+      wfs.schedule_number            job_number,
+      mlk.meaning                    status,
+      wfs.scheduled_completion_date  exp_comp_date,
+      oel.schedule_ship_date         need_by_date,
+       null secondary_uom,
+       null secondary_quantity,
+       null grade,
+     wfs.wip_entity_id supply_detail_id
+FROM wip_flow_schedules wfs,
+     oe_order_lines_all oel,
+     mtl_system_items msi,
+     mfg_lookups mlk,
+     mfg_lookups mlk2
+WHERE  
+   wfs.demand_source_line = :3
+   AND oel.line_id = :4
+   AND mlk.lookup_type = 'WIP_FLOW_SCHEDULE_STATUS'
+   AND mlk.lookup_code = wfs.status
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = 2
+   AND wfs.status = 1
+   AND msi.inventory_item_id = oel.inventory_item_id
+   AND msi.organization_id   = oel.ship_from_org_id
+union
+select mlk2.meaning         supply_type,
+       CTO_WORKBENCH_UTIL_PK.convert_uom(uom.uom_code,oel.order_quantity_uom,nvl(mr.reservation_quantity,0),oel.inventory_item_id) rsv_qty,
+       oel.ORDER_QUANTITY_UOM   rsv_uom_code,
+       poh.org_id               org_id,
+       poh.segment1             job_number, 
+       poh.AUTHORIZATION_STATUS status,
+       poll.promised_date          exp_comp_date,
+       oel.schedule_ship_date   need_by_date,
+       poll.secondary_unit_of_measure secondary_uom,
+       poll.secondary_quantity secondary_quantity,
+       poll.preferred_grade grade,
+       mr.reservation_id supply_detail_id
+from mtl_reservations mr, 
+     po_headers_all poh, 
+     po_lines_all pol,
+     po_line_locations_all poll,
+     oe_order_lines_all oel,
+     mtl_units_of_measure uom,
+     mfg_lookups mlk2
+where mr.demand_source_type_id in(8,2)
+  and mr.demand_source_line_id = oel.line_id
+  and mr.supply_source_type_id =  1 
+  and mr.supply_source_header_id = poh.po_header_id
+  and poh.po_header_id = poll.po_header_id
+  and mr.supply_source_line_id = poll.line_location_id
+  and poll.po_line_id = pol.po_line_id
+  and pol.unit_meas_lookup_code = uom.unit_of_measure
+  and oel.line_id = :5
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = 3
+union
+select mlk2.meaning        Supply_type,
+     	CTO_WORKBENCH_UTIL_PK.convert_uom(uom.uom_code,oel.order_quantity_uom,nvl(mr.reservation_quantity,0),oel.inventory_item_id) rsv_qty,
+          oel.ORDER_QUANTITY_UOM rsv_uom_code,
+          porh.org_id                org_id,
+          porh.segment1              job_number, 
+          porh.AUTHORIZATION_STATUS status,
+          porl.need_by_date         exp_comp_date,
+          oel.schedule_ship_date    need_by_date,
+          porl.secondary_unit_of_measure secondary_uom,
+          porl.secondary_quantity secondary_quantity,
+          porl.preferred_grade grade,
+          mr.reservation_id supply_detail_id
+from mtl_reservations mr, 
+     po_requisition_headers_all porh,
+     po_requisition_lines_all porl, 
+     oe_order_lines_all  oel,
+     mtl_units_of_measure uom,
+     mfg_lookups mlk2
+where oel.line_id = :6
+  and mr.demand_source_type_id in (8,2)
+  and mr.demand_source_line_id = oel.line_id
+  and mr.supply_source_type_id in (7, 17)
+  and mr.supply_source_header_id = porh.requisition_header_id
+  and porh.requisition_header_id = porl.requisition_header_id
+  and mr.supply_source_line_id = porl.requisition_line_id
+  and porl.unit_meas_lookup_code = uom.unit_of_measure
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = decode(mr.supply_source_type_id, 17, 4, 7, 8)
+union
+select mlk2.meaning     Supply_type,
+       CTO_WORKBENCH_UTIL_PK.convert_uom(uom.uom_code,oel.order_quantity_uom,nvl(poll.quantity,0),oel.inventory_item_id) rsv_qty,
+        oel.ORDER_QUANTITY_UOM        rsv_uom_code,
+        poh.org_id          org_id, 
+        poh.segment1        job_number, 
+        poh.AUTHORIZATION_STATUS status,
+        poll.promised_date                exp_comp_date,
+        oel.schedule_ship_date    need_by_date,
+        poll.secondary_unit_of_measure secondary_uom,
+        poll.secondary_quantity secondary_quantity,
+        poll.preferred_grade grade,
+        ods.drop_ship_source_id supply_detail_id
+from oe_drop_ship_sources ods, 
+       po_headers_all poh, 
+       po_line_locations_all poll,
+       po_lines_all pol,
+       oe_order_lines_all  oel,
+       mtl_units_of_measure uom,
+       mfg_lookups mlk2
+where oel.line_id = :7
+  and ods.line_id = oel.line_id
+  and ods.po_header_id = poh.po_header_id
+  and poh.po_header_id = poll.po_header_id
+  and ods.line_location_id = poll.line_location_id
+  and ods.po_line_id = pol.po_line_id
+  and pol.unit_meas_lookup_code = uom.unit_of_measure
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = 5
+union
+select mlk2.meaning Supply_Type,
+       CTO_WORKBENCH_UTIL_PK.convert_uom(uom.uom_code,oel.order_quantity_uom,nvl(porl.quantity,0),oel.inventory_item_id) rsv_qty,
+          oel.ORDER_QUANTITY_UOM rsv_uom_code,
+          porh.org_id                 org_id,
+          porh.segment1               job_number, 
+          porh.AUTHORIZATION_STATUS status,
+          porl.need_by_date          exp_comp_date,
+          oel.schedule_ship_date     need_by_Date,
+          porl.secondary_unit_of_measure secondary_uom,
+          porl.secondary_quantity secondary_quantity,
+          porl.preferred_grade grade,
+          ods.drop_ship_source_id supply_detail_id
+from oe_drop_ship_sources ods,   
+     po_requisition_headers_all porh,
+     po_requisition_lines_all porl, 
+     oe_order_lines_all oel,
+     mtl_units_of_measure uom,
+     mfg_lookups mlk2
+where oel.line_id = :8
+  and ods.line_id = oel.line_id
+  and ods.po_header_id is null
+  and ods.requisition_header_id = porh.requisition_header_id
+  and porh.requisition_header_id = porl.requisition_header_id
+  and ods.requisition_line_id = porl.requisition_line_id
+  and porl.unit_meas_lookup_code = uom.unit_of_measure
+   AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE'
+   AND mlk2.lookup_code = 6
+union	
+select mlk2.meaning supply_type,      CTO_WORKBENCH_UTIL_PK.convert_uom(uom.uom_code,oel.order_quantity_uom,nvl(mr.reservation_quantity,0),oel.inventory_item_id) rsv_qty, 
+      oel.ORDER_QUANTITY_UOM rsv_uom_code,
+      null org_id, 
+      asn_headers.shipment_num job_number,
+      asn_lines.shipment_line_status_code status, 
+      asn_headers.expected_receipt_date exp_comp_date, 
+      oel.schedule_ship_date need_by_date,
+      asn_lines.secondary_unit_of_measure secondary_uom,
+      asn_lines.secondary_quantity_shipped secondary_quantity,
+      null grade,
+      mr.reservation_id supply_detail_id
+from mtl_reservations mr, 
+     oe_order_lines_all oel, 
+     mtl_units_of_measure uom, 
+     mfg_lookups mlk2, 
+     rcv_shipment_lines ASN_LINES, 
+     rcv_shipment_headers ASN_HEADERS
+where mr.demand_source_type_id in (8,2)
+and mr.demand_source_line_id = oel.line_id 
+and mr.supply_source_type_id = 25 
+and mr.supply_source_line_detail = ASN_LINES.shipment_line_id 
+and ASN_LINES.unit_of_measure = uom.unit_of_measure 
+and ASN_LINES.shipment_header_id = ASN_HEADERS.shipment_header_id 
+and oel.line_id = :9 
+AND mlk2.lookup_type = 'CTO_WB_SUPPLY_TYPE' 
+AND mlk2.lookup_code = 9
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SupplyType"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLY_TYPE"
+      Expression="SUPPLY_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RsvQty"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="RSV_QTY"
+      Expression="RSV_QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RsvUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RSV_UOM_CODE"
+      Expression="RSV_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="Number"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobNumber"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JOB_NUMBER"
+      Expression="JOB_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpCompDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EXP_COMP_DATE"
+      Expression="EXP_COMP_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="Date"
+      AliasName="NEED_BY_DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecondaryUom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SECONDARY_UOM"
+      Expression="SECONDARY_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecondaryQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SECONDARY_QUANTITY"
+      Expression="SECONDARY_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grade"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GRADE"
+      Expression="GRADE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplyDetailId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUPPLY_DETAIL_ID"
+      Expression="SUPPLY_DETAIL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="SupplyDetailId" />
+   </AttrArray>
+</ViewObject>

@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: CustServiceSummaryVO.xml 120.3 2005/10/31 15:16:46 smadapus noship $-->
+
+<ViewObject
+   Name="CustServiceSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.asn.common.server.CustServiceSummaryVORowImpl"
+   ComponentClass="oracle.apps.asn.common.server.CustServiceSummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT flv.meaning as  metric,
+       NVL(serv.count,0) as count,
+       'N' as severity_flag,
+       NULL as severity_name,
+       flv.lookup_code as metric_code
+FROM   fnd_lookup_values flv,
+       (SELECT count,
+              lookup_code
+       FROM (WITH  service_summary  as  
+        (SELECT    SUM(backlog_count)  backlog_count,
+                   'OPEN_REQ' as backlog_code,
+                   sum(nvl(escalated_count, 0)) escalated_count,
+                   'ESCALATION' as escalated_code
+        FROM      BIV_BAC_AGE_SUM_F
+        WHERE     customer_id = :1
+        AND       report_date = (SELECT  MAX(TRUNC(report_date)) FROM biv_dbi_backlog_age_dates)
+        AND     grp_id = 2)
+        SELECT   backlog_count  as count,
+                 backlog_code   as lookup_code
+        FROM     service_summary
+        WHERE    backlog_code = 'OPEN_REQ'
+        UNION ALL
+        SELECT   escalated_count,
+                 escalated_code
+        FROM     service_summary
+        WHERE    escalated_code = 'ESCALATION'
+        ))serv
+WHERE  flv.lookup_code = serv.lookup_code
+AND    flv.view_application_id = 0
+AND    flv.language = USERENV('LANG')
+AND    flv.lookup_type = 'ASN_SERVICE_REQUEST_TYPE'
+AND    flv.enabled_flag = 'Y'
+AND    flv.security_group_id = 0
+UNION ALL
+SELECT * FROM (SELECT     'Average Days to Close - ' || bsv.value as metric,
+          ROUND(NVL(serv.time_to_close,0),2) as  time_to_close,
+           'Y' as severity_flag,
+           bsv.value as severity_name,
+           to_char(bsv.id) as metric_code
+FROM       biv_severities_v  bsv,
+           (SELECT  f.incident_severity_id,
+                    SUM(f.total_time_to_close)/ decode(sum(f.closed_count),0,null,sum(f.closed_count)) AS time_to_close
+            FROM    BIV_CLO_SUM_MV f,
+                    FII_TIME_STRUCTURES c
+            WHERE   f.customer_id = :2
+            AND     f.time_id = c.time_id
+            AND     f.period_type_id = c.period_type_id
+            AND     c.report_date = trunc(SYSDATE)
+            AND     bitand(c.record_type_id,8192) = 8192
+            GROUP BY f.incident_severity_id
+            ) serv
+WHERE  serv.incident_severity_id = bsv.id
+ORDER BY  bsv.importance_level)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.asn.common.fwk.server.ASNViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Metric"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="METRIC"
+      ColumnType="VARCHAR2"
+      Expression="METRIC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MetricCount"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="METRIC_COUNT"
+      ColumnType="Number"
+      Expression="METRIC_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SeverityFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SEVERITY_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SEVERITY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SeverityName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="SEVERITY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SEVERITY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MetricCode"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="METRIC_CODE"
+      ColumnType="VARCHAR2"
+      Expression="METRIC_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MetricCountString"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="METRIC_COUNT_STRING"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="MetricCode" />
+   </AttrArray>
+</ViewObject>

@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: QuotePeriodicityTotalsVO.xml 120.1 2005/09/26 13:31:34 gkeshava noship $-->
+
+<ViewObject
+   Name="QuotePeriodicityTotalsVO"
+   OrderBy="decode(charge_periodicity_code,&#39;ONE_TIME&#39;,&#39;A&#39;,charge_periodicity_code)"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.qot.quote.pricing.server.QuotePeriodicityTotalsVORowImpl"
+   ComponentClass="oracle.apps.qot.quote.pricing.server.QuotePeriodicityTotalsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select line_smry.quote_header_id,
+line_smry.charge_periodicity_code,
+decode(line_smry.charge_periodicity_code, 'ONE_TIME', 
+(SELECT meaning
+FROM fnd_lookup_values
+WHERE lookup_type = 'ASO_PERIODICITY_CODE' AND
+lookup_code = 'ONE_TIME' AND
+view_application_id = 697  AND
+enabled_flag = 'Y'  AND
+language = USERENV('LANG')),
+line_smry.unit_of_measure) periodicity,
+sum(line_smry.total_list_price) total_list_price,
+decode(sum(line_smry.total_list_price),0,0, 100 * (sum(line_smry.total_adjusted_amount)/sum(line_smry.total_list_price))) total_adjusted_percent,
+sum(line_smry.total_adjusted_amount) total_adjusted_amount,
+sum(line_smry.total_selling_price) total_selling_price,
+sum(nvl(line_taxes.total_tax,0)) total_tax,
+( 
+sum(line_smry.total_selling_price) +
+decode(line_smry.charge_periodicity_code, 'ONE_TIME',sum(nvl(line_charges.line_chrg_amt,0)) +  nvl(header_charges.header_chrg_amt,0),sum(nvl(line_charges.line_chrg_amt,0))) +
+sum(nvl(line_taxes.total_tax,0))
+) total_quote_price,
+decode(line_smry.charge_periodicity_code, 'ONE_TIME',sum(nvl(line_charges.line_chrg_amt,0)) +  nvl(header_charges.header_chrg_amt,0),sum(nvl(line_charges.line_chrg_amt,0))) total_charges
+from 
+(
+select quote_header_id, 
+quote_line_id,
+nvl(aql.charge_periodicity_code, 'ONE_TIME') charge_periodicity_code,
+mc.unit_of_measure,
+(aql.quantity * nvl(aql.line_list_price,0)) total_list_price,
+(aql.quantity * nvl(aql.line_adjusted_amount,0)) total_adjusted_amount,
+(aql.quantity * nvl(aql.line_quote_price,0)) total_selling_price
+from aso_quote_lines_all aql,
+mtl_uom_conversions mc
+where aql.quote_header_id = :1
+and aql.charge_periodicity_code = mc.uom_code (+)
+) line_smry,
+(select aql.quote_line_id, 
+Sum(DECODE(aql.line_category_code, 'RETURN',-1,1) * aql.quantity*nvl(apa.adjusted_amount,0))  line_chrg_amt 
+from aso_price_adjustments apa,
+aso_quote_lines_all aql
+where apa.quote_line_id  = aql.quote_line_id
+and aql.quote_header_id = :2
+and apa.quote_line_id is not null
+and apa.applied_flag ='Y'
+and apa.modifier_line_type_code = 'FREIGHT_CHARGE'
+group by aql.quote_line_id
+) line_charges,
+(
+select tax.quote_line_id,
+sum(nvl(tax.tax_amount,0)) total_tax
+from aso_tax_details tax
+where tax.quote_header_id = :3
+and quote_line_id is not null
+group by tax.quote_line_id
+) line_taxes,
+(select apa.quote_header_id, 
+Sum(nvl(adjusted_amount,0))  header_chrg_amt 
+from aso_price_adjustments apa
+where apa.quote_header_id = :4
+and apa.quote_line_id is null
+and apa.applied_flag ='Y'
+and apa.modifier_line_type_code = 'FREIGHT_CHARGE'
+group by apa.quote_header_id
+) header_charges
+where line_smry.quote_line_id = line_charges.quote_line_id(+)
+and line_smry.quote_line_id = line_taxes.quote_line_id(+)
+and line_smry.quote_header_id = header_charges.quote_header_id(+)
+group by line_smry.charge_periodicity_code,
+line_smry.unit_of_measure, 
+header_charges.header_chrg_amt,
+line_smry.quote_header_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="QuoteHeaderId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTE_HEADER_ID"
+      ColumnType="NUMBER"
+      Expression="QUOTE_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChargePeriodicityCode"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      AliasName="CHARGE_PERIODICITY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CHARGE_PERIODICITY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Periodicity"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PERIODICITY"
+      ColumnType="VARCHAR2"
+      Expression="PERIODICITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalListPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_LIST_PRICE"
+      ColumnType="NUMBER"
+      Expression="TOTAL_LIST_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAdjustedPercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ADJUSTED_PERCENT"
+      ColumnType="NUMBER"
+      Expression="TOTAL_ADJUSTED_PERCENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAdjustedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ADJUSTED_AMOUNT"
+      ColumnType="NUMBER"
+      Expression="TOTAL_ADJUSTED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalSellingPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_SELLING_PRICE"
+      ColumnType="NUMBER"
+      Expression="TOTAL_SELLING_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalTax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_TAX"
+      ColumnType="NUMBER"
+      Expression="TOTAL_TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalQuotePrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_QUOTE_PRICE"
+      ColumnType="NUMBER"
+      Expression="TOTAL_QUOTE_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalCharges"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_CHARGES"
+      ColumnType="NUMBER"
+      Expression="TOTAL_CHARGES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DetailsFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="DETAILS_FLAG"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

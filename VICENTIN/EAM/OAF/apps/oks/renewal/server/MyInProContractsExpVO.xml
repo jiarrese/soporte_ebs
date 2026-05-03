@@ -1,0 +1,673 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: MyInProContractsExpVO.xml 120.19.12010000.3 2009/06/04 12:03:45 cgopinee ship $ -->
+
+<ViewObject
+   Name="MyInProContractsExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.oks.renewal.server.MyInProContractsExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+org.name Operating_Unit,
+decode(NVL(OKC_K_HEADERS_ALL_B.CONTRACT_NUMBER_MODIFIER,'NOVAL'),'NOVAL',OKC_K_HEADERS_ALL_B.CONTRACT_NUMBER,OKC_K_HEADERS_ALL_B.CONTRACT_NUMBER||'
+- '||OKC_K_HEADERS_ALL_B.CONTRACT_NUMBER_MODIFIER) Contract_number ,
+OKC_K_HEADERS_ALL_B.CONTRACT_NUMBER_MODIFIER Modifier,
+OKC_K_HEADERS_ALL_B.SCS_CODE Contract_Category,
+okc_subclasses_tl.meaning category_meaning,
+OKC_K_HEADERS_TL.COGNOMEN Known_As,
+NVL(OKS_K_HEADERS_B.RENEWAL_TYPE_USED,'NOVAL') Renewal_Process_used,
+rentype_lookup.meaning Renewal_Process_meaning,
+nvl(OKC_K_HEADERS_ALL_B.estimated_amount,0)+nvl(OKS_K_HEADERS_B.tax_amount,0)
+TotalAmount,
+OKC_K_HEADERS_ALL_B.CURRENCY_CODE currency,
+OKC_K_HEADERS_TL.SHORT_DESCRIPTION Short_Description,
+OKC_K_HEADERS_ALL_B.DATE_SIGNED Date_Signed,
+OKC_K_HEADERS_ALL_B.sts_code,
+OKS_K_HEADERS_B.EST_REV_PERCENT forecast_percentage,
+OKS_K_HEADERS_B.EST_REV_DATE forecast_close_date,
+OKS_K_HEADERS_B.RENEWAL_STATUS negotiation_status,
+neg_lookup.meaning negotiation_status_meaning,
+lookup.meaning Followup_Action_meaning,
+OKS_K_HEADERS_B.FOLLOW_UP_DATE Due_Date,
+CASE WHEN OKS_K_HEADERS_B.FOLLOW_UP_DATE <  sysdate THEN 'T' END overdue,
+OKC_K_HEADERS_ALL_B.ID CONTRACT_ID,
+OKC_K_HEADERS_ALL_B.START_DATE START_DATE,
+OKC_K_HEADERS_ALL_B.END_DATE END_DATE,
+IV.party_name customer,
+okc_statuses_tl.meaning status_meaning,
+oks_k_headers_b.rmndr_suppress_flag send_reminder,
+OKC_K_HEADERS_ALL_B.end_date-trunc(sysdate) DaysToExpiry,
+kcc.name QtoContact_name,
+FND_CONC_WEB_UTIL.GET_REQUEST_STATUS_IMAGE(OKS_K_HEADERS_B.PROCESS_REQUEST_ID)
+request_code,
+IV.party_id party_id,
+OKS_K_HEADERS_B.PROCESS_REQUEST_ID ProcessReqId,
+decode(NVL(OKS_K_HEADERS_B.FOLLOW_UP_ACTION,'N'),'N','N','Y') followupActionCode,
+okc_statuses_b.ste_code steCode,
+decode(NVL(OKS_K_HEADERS_B.RENEWAL_TYPE_USED,'N'),'N','N','Y') renewalProcessIsUsed,
+FND_CONC_WEB_UTIL.GET_REQUEST_STATUS_IMG_TIP(OKS_K_HEADERS_B.PROCESS_REQUEST_ID)
+request_tip,
+nvl(OKC_K_HEADERS_ALL_B.estimated_amount,0) Subtotal,
+nvl(OKS_K_HEADERS_B.tax_amount,0) Tax,
+decode(NVL(OKS_K_HEADERS_B.RMNDR_SENT_FLAG,'N'),'N','N','Y') reminder_sent_yn
+FROM
+OKC_K_HEADERS_ALL_B,
+OKC_K_HEADERS_TL,
+OKS_K_HEADERS_B,
+okc_subclasses_tl,
+(select 
+CAR.CUST_ACCOUNT_ROLE_ID, 
+SUBSTRB(P.PERSON_LAST_NAME,1,50) || ', ' || SUBSTRB(P.PERSON_FIRST_NAME,1,40) NAME 
+FROM
+HZ_CUST_ACCOUNT_ROLES CAR,
+HZ_PARTIES P,
+HZ_RELATIONSHIPS R 
+where CAR.ROLE_TYPE = 'CONTACT' AND 
+R.PARTY_ID = CAR.PARTY_ID AND 
+R.CONTENT_SOURCE_TYPE = 'USER_ENTERED' AND  
+P.PARTY_ID = R.SUBJECT_ID AND 
+R.DIRECTIONAL_FLAG = 'F'
+) kcc,
+hr_all_organization_units_tl org,
+fnd_lookups lookup,
+fnd_lookups neg_lookup,
+fnd_lookups rentype_lookup,
+okc_statuses_tl,
+okc_statuses_b,
+okc_contacts c,
+(select decode(a.rle_code,'CUSTOMER', 'CUSTOMER', 'SUBSCRIBER', 'CUSTOMER', 'THIRD_PARTY') role,
+ b.party_id, b.party_name, a.dnz_chr_id
+from okc_k_party_roles_b a, hz_parties b
+where a.rle_code in ('CUSTOMER', 'SUBSCRIBER', 'THIRD_PARTY')
+and a.object1_id1 = b.party_id
+and a.chr_id is not null) IV
+WHERE OKC_K_HEADERS_ALL_B.ID = OKS_K_HEADERS_B.CHR_ID
+AND OKC_K_HEADERS_ALL_B.ID = OKC_K_HEADERS_TL.ID
+AND OKC_K_HEADERS_TL.language = USERENV('LANG')
+AND OKC_K_HEADERS_ALL_B.sts_code=okc_statuses_b.code
+AND okc_statuses_b.ste_code = 'ENTERED'
+AND okc_statuses_tl.code = okc_statuses_b.code
+AND okc_statuses_tl.language = userenv('LANG')
+AND okc_subclasses_tl.code IN ('SERVICE', 'WARRANTY', 'SUBSCRIPTION')
+And okc_subclasses_tl.code = OKC_K_HEADERS_ALL_B.SCS_CODE
+AND okc_subclasses_tl.language = userenv('LANG')
+AND OKC_K_HEADERS_ALL_B.id = IV.dnz_chr_id(+)
+AND IV.role(+) = 'CUSTOMER'
+AND okc_statuses_tl.code = OKC_K_HEADERS_ALL_B.sts_code
+AND okc_statuses_tl.language = userenv('LANG')
+and OKC_K_HEADERS_ALL_B.org_id = org.organization_id
+AND org.language = USERENV('LANG')
+and OKC_K_HEADERS_ALL_B.TEMPLATE_YN = 'N'
+AND okc_util.GET_K_ACCESS_LEVEL(OKC_K_HEADERS_ALL_B.ID)<> 'N'
+AND kcc.CUST_ACCOUNT_ROLE_ID (+) = OKS_K_HEADERS_B.QUOTE_TO_CONTACT_ID
+AND lookup.lookup_code (+) = OKS_K_HEADERS_B.FOLLOW_UP_ACTION
+and lookup.lookup_type (+) = 'OKS_FOLLOWUP_ACTION'
+AND neg_lookup.lookup_code (+) = OKS_K_HEADERS_B.RENEWAL_STATUS
+and neg_lookup.lookup_type (+) = 'OKS_AUTO_RENEW_STATUS'
+AND rentype_lookup.lookup_code (+) = OKS_K_HEADERS_B.RENEWAL_TYPE_USED
+and rentype_lookup.lookup_type (+) = 'OKS_RENEWAL_TYPE'
+and OKC_K_HEADERS_ALL_B.ID = c.dnz_chr_id
+and c.dnz_ste_code = 'ENTERED'
+and c.object1_id1 in 
+(select to_char(rs.salesrep_id)
+from
+jtf_rs_salesreps rs,
+fnd_user u,
+jtf_rs_resource_extns extn
+where
+extn.resource_id = rs.resource_id
+and  extn.user_id = u.user_id
+and u.user_name = :USERNAME
+)
+and c.jtot_object1_code = 'OKX_SALEPERS'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.oks.renewal.server.ContractsBaseRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATING_UNIT"
+      Expression="OPERATING_UNIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="120" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Modifier"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MODIFIER"
+      Expression="MODIFIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="120" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractCategory"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_CATEGORY"
+      Expression="CONTRACT_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CategoryMeaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CATEGORY_MEANING"
+      Expression="CATEGORY_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KnownAs"
+      IsPersistent="false"
+      Precision="300"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="KNOWN_AS"
+      Expression="KNOWN_AS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="300" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenewalProcessUsed"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RENEWAL_PROCESS_USED"
+      Expression="RENEWAL_PROCESS_USED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RenewalProcessMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RENEWAL_PROCESS_MEANING"
+      Expression="RENEWAL_PROCESS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Totalamount"
+      IsPersistent="false"
+      Precision="56"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTALAMOUNT"
+      Expression="TOTALAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShortDescription"
+      IsPersistent="false"
+      Precision="600"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHORT_DESCRIPTION"
+      Expression="SHORT_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="600" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateSigned"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DATE_SIGNED"
+      Expression="DATE_SIGNED"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StsCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STS_CODE"
+      Expression="STS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastPercentage"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FORECAST_PERCENTAGE"
+      Expression="FORECAST_PERCENTAGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForecastCloseDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="FORECAST_CLOSE_DATE"
+      Expression="FORECAST_CLOSE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NegotiationStatus"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEGOTIATION_STATUS"
+      Expression="NEGOTIATION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NegotiationStatusMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEGOTIATION_STATUS_MEANING"
+      Expression="NEGOTIATION_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FollowupActionMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FOLLOWUP_ACTION_MEANING"
+      Expression="FOLLOWUP_ACTION_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Overdue"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OVERDUE"
+      Expression="OVERDUE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractId"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_ID"
+      Expression="CONTRACT_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customer"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER"
+      Expression="CUSTOMER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusMeaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_MEANING"
+      Expression="STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SendReminder"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SEND_REMINDER"
+      Expression="SEND_REMINDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Daystoexpiry"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DAYSTOEXPIRY"
+      Expression="DAYSTOEXPIRY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QtocontactName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QTOCONTACT_NAME"
+      Expression="QTOCONTACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestCode"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_CODE"
+      Expression="REQUEST_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartyId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARTY_ID"
+      Expression="PARTY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Processreqid"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="Processreqid"
+      Expression="Processreqid"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Followupactioncode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Followupactioncode"
+      Expression="Followupactioncode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stecode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Stecode"
+      Expression="Stecode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Renewalprocessisused"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Renewalprocessisused"
+      Expression="Renewalprocessisused"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestTip"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_TIP"
+      Expression="RequestTip"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Subtotal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUBTOTAL"
+      Expression="SUBTOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Tax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TAX"
+      Expression="TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReminderSentYn"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REMINDER_SENT_YN"
+      Expression="REMINDER_SENT_YN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedYn"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTED_YN"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="renderImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayTotalAmount"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplaySubtotal"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayTax"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ContractId" />
+   </AttrArray>
+</ViewObject>

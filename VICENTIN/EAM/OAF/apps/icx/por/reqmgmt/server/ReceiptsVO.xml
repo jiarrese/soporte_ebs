@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ReceiptsVO.xml 120.7 2007/04/27 11:53:34 kkram ship $ -->
+
+<ViewObject
+   Name="ReceiptsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.icx.por.reqmgmt.server.ReceiptsVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+	DISTINCT RSH.RECEIPT_NUM,
+	RSH.WAYBILL_AIRBILL_NUM WAYBILL_NUM, 
+	RT.QUANTITY QTY, 
+	RT.TRANSACTION_DATE, 
+	RT.PARENT_TRANSACTION_ID, 
+	RT.TRANSACTION_ID,		POR_RCV_TRANSACTION_SV.GET_NET_DELIVERED_QTY(RT.TRANSACTION_ID) NET_QTY,
+	RT.DELIVER_TO_PERSON_ID, 
+	DECODE(PAP.FULL_NAME, NULL, 'EMPID '
+||RT.EMPLOYEE_ID || ' NOT DEFINED', 
+	                 PAP.FULL_NAME) 
+	RECEIVING_PERSON,
+	PAP.EMAIL_ADDRESS,
+	(select H.PHONE_NUMBER from 	PER_PHONES H where H.PARENT_TABLE (+) = 	'PER_ALL_PEOPLE_F' 
+		AND        H.PARENT_ID (+) = PAP.PERSON_ID
+		AND        H.PHONE_TYPE (+) = 'W1'
+		AND        trunc(SYSDATE) BETWEEN nvl(H.DATE_FROM, trunc(SYSDATE)) 
+		AND        nvl(H.DATE_TO, trunc(SYSDATE))  ) PHONE_NUMBER,	
+  	DECODE(POL.MATCHING_BASIS, 'AMOUNT', RT.CURRENCY_CODE, MUOM.UNIT_OF_MEASURE_TL) UOM,
+	DECODE(POL.MATCHING_BASIS, 'AMOUNT', 'Y', 'N') AMOUNT_LINE_FLAG,
+ 	RT.CURRENCY_CODE,
+   POR_VIEW_REQS_PKG.GET_RETURN_FLAG(RT.TRANSACTION_ID) as RETURN_FLAG_VALUE
+FROM 	PO_REQUISITION_LINES_ALL PRL,
+        RCV_TRANSACTIONS RT, 
+	RCV_SHIPMENT_HEADERS RSH,
+	RCV_SHIPMENT_LINES RSL,
+        PO_DISTRIBUTIONS_ALL PD,
+        PO_LINE_LOCATIONS_ALL POLL,
+	PER_ALL_PEOPLE_F PAP,
+	PO_LINES_ALL POL,
+	MTL_UNITS_OF_MEASURE_VL MUOM 
+WHERE   PRL.REQUISITION_LINE_ID = :1 AND
+        PD.LINE_LOCATION_ID = PRL.LINE_LOCATION_ID AND 
+        PD.PO_DISTRIBUTION_ID = RT.PO_DISTRIBUTION_ID AND
+        POLL.LINE_LOCATION_ID=PRL.LINE_LOCATION_ID AND
+        POLL.PAYMENT_TYPE IS NULL AND
+        POLL.SHIPMENT_TYPE IN ('STANDARD', 'BLANKET') AND
+        RT.PO_LINE_LOCATION_ID = PRL.LINE_LOCATION_ID (+) AND
+        RT.TRANSACTION_TYPE = 'DELIVER' AND
+        RT.SOURCE_DOCUMENT_CODE = 'PO' AND
+        RT.ROUTING_HEADER_ID = 3 AND
+        RT.SHIPMENT_LINE_ID = RSL.SHIPMENT_LINE_ID AND
+        RSL.SHIPMENT_HEADER_ID = RSH.SHIPMENT_HEADER_ID AND
+        RT.EMPLOYEE_ID  = PAP.PERSON_ID (+) AND  
+        trunc(SYSDATE) BETWEEN   nvl(PAP.EFFECTIVE_START_DATE, trunc(SYSDATE))
+        AND nvl(PAP.EFFECTIVE_END_DATE, trunc(SYSDATE))
+	AND RT.UNIT_OF_MEASURE = MUOM.UNIT_OF_MEASURE(+)
+	AND RT.PO_LINE_ID = POL.PO_LINE_ID (+)
+        AND 'PO'= :2
+UNION ALL
+SELECT DISTINCT RSH.RECEIPT_NUM,
+	RSH.WAYBILL_AIRBILL_NUM WAYBILL_NUM, 
+	RT.QUANTITY QTY, 
+	RT.TRANSACTION_DATE, 
+	RT.PARENT_TRANSACTION_ID, 
+	RT.TRANSACTION_ID,		
+        POR_RCV_TRANSACTION_SV.GET_NET_DELIVERED_QTY(RT.TRANSACTION_ID) NET_QTY,
+	RT.DELIVER_TO_PERSON_ID, 
+	DECODE(PAP.FULL_NAME, NULL, 'EMPID '
+||RT.EMPLOYEE_ID || ' NOT DEFINED', 
+	                 PAP.FULL_NAME) 
+	RECEIVING_PERSON,
+	PAP.EMAIL_ADDRESS,
+	(select H.PHONE_NUMBER from 	PER_PHONES H where H.PARENT_TABLE (+) = 	'PER_ALL_PEOPLE_F' 
+		AND        H.PARENT_ID (+) = PAP.PERSON_ID
+		AND        H.PHONE_TYPE (+) = 'W1' 
+        AND        trunc(SYSDATE) BETWEEN nvl(H.DATE_FROM, trunc(SYSDATE))
+        AND        nvl(H.DATE_TO, trunc(SYSDATE)) ) PHONE_NUMBER,	
+  	DECODE(POL.MATCHING_BASIS, 'AMOUNT', RT.CURRENCY_CODE, MUOM.UNIT_OF_MEASURE_TL) UOM,
+	DECODE(POL.MATCHING_BASIS, 'AMOUNT', 'Y', 'N') AMOUNT_LINE_FLAG,
+ 	RT.CURRENCY_CODE,
+   POR_VIEW_REQS_PKG.GET_RETURN_FLAG(RT.TRANSACTION_ID) as RETURN_FLAG_VALUE
+FROM 	PO_REQUISITION_LINES_ALL PRL,
+        PO_REQ_DISTRIBUTIONS_ALL PRD,
+        RCV_TRANSACTIONS RT, 
+	RCV_SHIPMENT_HEADERS RSH,
+	RCV_SHIPMENT_LINES RSL,
+        PO_DISTRIBUTIONS_ALL PD,
+        PO_DISTRIBUTIONS_ALL PPD,
+        PO_LINE_LOCATIONS_ALL POLL,
+	PER_ALL_PEOPLE_F PAP,
+	MTL_UNITS_OF_MEASURE_VL MUOM,
+        PO_LINES_ALL POL
+WHERE   PRL.REQUISITION_LINE_ID = :3 AND
+  PRD.REQUISITION_LINE_ID = PRL.REQUISITION_LINE_ID AND
+  PD.SOURCE_DISTRIBUTION_ID = PPD.PO_DISTRIBUTION_ID AND 
+  PRD.DISTRIBUTION_ID = PPD.REQ_DISTRIBUTION_ID AND
+  POL.PO_LINE_ID = PD.PO_LINE_ID AND
+  POL.PO_LINE_ID = POLL.PO_LINE_ID AND
+  POLL.PAYMENT_TYPE IS NULL AND
+  POLL.SHIPMENT_TYPE='SCHEDULED' AND
+  RT.TRANSACTION_TYPE = 'DELIVER' AND
+  RT.SOURCE_DOCUMENT_CODE = 'PO' AND
+  RT.ROUTING_HEADER_ID = 3 AND
+  RT.SHIPMENT_LINE_ID = RSL.SHIPMENT_LINE_ID AND
+  RSL.SHIPMENT_HEADER_ID = RSH.SHIPMENT_HEADER_ID AND
+  RT.PO_LINE_ID = POL.PO_LINE_ID AND
+  RT.PO_LINE_LOCATION_ID = POLL.LINE_LOCATION_ID AND
+  RT.EMPLOYEE_ID  = PAP.PERSON_ID (+) AND  
+  trunc(SYSDATE) BETWEEN   nvl(PAP.EFFECTIVE_START_DATE, trunc(SYSDATE)) AND
+  nvl(PAP.EFFECTIVE_END_DATE, trunc(SYSDATE)) AND
+  RT.UNIT_OF_MEASURE = MUOM.UNIT_OF_MEASURE(+)
+  AND 'PO'= :4
+UNION ALL
+SELECT 
+	DISTINCT RSH.RECEIPT_NUM,
+	RSH.WAYBILL_AIRBILL_NUM WAYBILL_NUM, 
+	RT.QUANTITY QTY, 
+	RT.TRANSACTION_DATE, 
+	RT.PARENT_TRANSACTION_ID, 
+	RT.TRANSACTION_ID,		POR_RCV_TRANSACTION_SV.GET_NET_DELIVERED_QTY(RT.TRANSACTION_ID) NET_QTY,
+	RT.DELIVER_TO_PERSON_ID, 
+	DECODE(PAP.FULL_NAME, NULL, 'EMPID '
+||RT.EMPLOYEE_ID || ' NOT DEFINED', 
+	                 PAP.FULL_NAME) 
+	RECEIVING_PERSON,
+	PAP.EMAIL_ADDRESS,
+	(select H.PHONE_NUMBER from 	PER_PHONES H where H.PARENT_TABLE (+) = 	'PER_ALL_PEOPLE_F' 
+		AND        H.PARENT_ID (+) = PAP.PERSON_ID
+		AND        H.PHONE_TYPE (+) = 'W1' 
+        AND        trunc(SYSDATE) BETWEEN nvl(H.DATE_FROM, trunc(SYSDATE))
+        AND        nvl(H.DATE_TO, trunc(SYSDATE)) ) PHONE_NUMBER,	
+  	DECODE(PRL.MATCHING_BASIS, 'AMOUNT', RT.CURRENCY_CODE, MUOM.UNIT_OF_MEASURE_TL) UOM,
+	DECODE(PRL.MATCHING_BASIS, 'AMOUNT', 'Y', 'N') AMOUNT_LINE_FLAG,
+ 	RT.CURRENCY_CODE,
+   POR_VIEW_REQS_PKG.GET_RETURN_FLAG(RT.TRANSACTION_ID) as RETURN_FLAG_VALUE 
+FROM 	PO_REQUISITION_LINES_ALL PRL,
+       	 RCV_TRANSACTIONS RT, 
+	RCV_SHIPMENT_HEADERS RSH,
+	RCV_SHIPMENT_LINES RSL,
+  	PER_ALL_PEOPLE_F PAP,
+	MTL_UNITS_OF_MEASURE_VL MUOM 
+WHERE   PRL.REQUISITION_LINE_ID = :5 AND
+	RT.REQUISITION_LINE_ID = PRL.REQUISITION_LINE_ID AND
+        RT.TRANSACTION_TYPE = 'DELIVER' AND
+        RT.SOURCE_DOCUMENT_CODE = 'REQ' AND
+        RT.ROUTING_HEADER_ID = 3 AND
+        (RT.SHIPMENT_LINE_ID = RSL.SHIPMENT_LINE_ID) AND
+        RSL.SHIPMENT_HEADER_ID = RSH.SHIPMENT_HEADER_ID AND
+        RT.EMPLOYEE_ID  = PAP.PERSON_ID (+) AND  
+        trunc(SYSDATE) BETWEEN   nvl(PAP.EFFECTIVE_START_DATE, trunc(SYSDATE))
+        AND nvl(PAP.EFFECTIVE_END_DATE, trunc(SYSDATE))
+	AND RT.UNIT_OF_MEASURE = MUOM.UNIT_OF_MEASURE(+)
+        AND 'SO' = :6
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ReceiptNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RECEIPT_NUM"
+      ColumnType="VARCHAR2"
+      Expression="RECEIPT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WaybillNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="WAYBILL_NUM"
+      ColumnType="VARCHAR2"
+      Expression="WAYBILL_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Qty"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QTY"
+      ColumnType="VARCHAR2"
+      Expression="QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="TRANSACTION_DATE"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentTransactionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_TRANSACTION_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TRANSACTION_ID"
+      ColumnType="VARCHAR2"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NetQty"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NET_QTY"
+      ColumnType="VARCHAR2"
+      Expression="NET_QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliverToPersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DELIVER_TO_PERSON_ID"
+      ColumnType="VARCHAR2"
+      Expression="DELIVER_TO_PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceivingPerson"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="RECEIVING_PERSON"
+      ColumnType="VARCHAR2"
+      Expression="RECEIVING_PERSON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EMAIL_ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PhoneNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="PHONE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PHONE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NLSTransactionDate"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="NLSTRANSACTION_DATE"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="Uom"
+      ColumnType="VARCHAR2"
+      Expression="Uom"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountLineFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="AmountLineFlag"
+      ColumnType="VARCHAR2"
+      Expression="AmountLineFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsQuantityRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsAmountRendered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CurrencyCode"
+      ColumnType="VARCHAR2"
+      Expression="CurrencyCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnFlagValue"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="ReturnFlagValue"
+      ColumnType="VARCHAR2"
+      Expression="ReturnFlagValue"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnFlag"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnSwitcher"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: OfferUtilizationReportVO.xml 120.4 2005/11/21 08:21 rrajesh noship $ -->
+
+<ViewObject
+   Name="OfferUtilizationReportVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ams.oa.reports.campaign.server.OfferUtilizationReportVORowImpl"
+   ComponentClass="oracle.apps.ams.oa.reports.campaign.server.OfferUtilizationReportVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT off.offer_code,
+      qp.description,
+      (SELECT  plan_curr_utilized_amt
+       FROM ozf_object_fund_summary
+       WHERE object_id = off.qp_list_header_id AND object_type = 'OFFR'
+       ) utilized_budget_amount,
+       (SELECT count(quote.quote_header_id)
+        from  aso_quote_headers_all quote,
+              aso_price_Adjustments adjq
+        where quote.quote_header_id = adjq.quote_header_id
+		and adjq.MODIFIER_HEADER_ID = off.qp_list_header_id
+        and quote.quote_version = (select max(quote_version)
+                                   from aso_quote_headers_all quote1
+                                   where quote1.quote_number = quote.quote_number)) number_of_quotes,
+        
+        (select sum(quote.total_quote_price)
+         from aso_quote_headers_all quote,
+				aso_price_Adjustments adjq
+        where quote.quote_header_id = adjq.quote_header_id
+		and adjq.MODIFIER_HEADER_ID = off.qp_list_header_id
+		and quote.quote_version = (select max(quote_version)
+                                   from aso_quote_headers_all quote1
+                                   where quote1.quote_number = quote.quote_number)) total_quote_amount,         
+       (select count(h.header_id)
+        from oe_order_headers_all H,
+             oe_price_adjustments adjp
+        WHERE H.header_id = adjp.header_id
+        AND  H.booked_flag = 'Y'
+        AND  H.booked_date IS NOT NULL
+		AND adjp.list_header_id = off.qp_list_header_id
+		) number_of_orders,
+       (SELECT  sum(decode(h.transactional_curr_code,null,nvl(i.unit_selling_price * i.ordered_quantity,0),
+							fnd_profile.value('AMS_DEFAULT_CURR_CODE'),nvl(i.unit_selling_price * i.ordered_quantity,0),gl_currency_api.CONVERT_AMOUNT_SQL(currency_code, 
+							fnd_profile.value('AMS_DEFAULT_CURR_CODE'), h.ordered_date,null,nvl(i.unit_selling_price * i.ordered_quantity,0)))) booked_revenue
+				FROM      oe_order_headers_all H,
+					  oe_order_lines_all I,
+					  oe_price_adjustments adjp
+			   WHERE H.header_id = I.header_id
+			   AND  adjp.applied_flag = 'Y'
+			   AND I.cancelled_flag = 'N'
+               AND I.booked_flag = 'Y'
+			   AND adjp.header_id = H.header_id AND adjp.list_header_id = off.qp_list_header_id 
+			   ) order_amount,
+		(SELECT  sum( decode(h.transactional_curr_code,null,nvl(i.unit_selling_price * i.invoiced_quantity,0),
+					fnd_profile.value('AMS_DEFAULT_CURR_CODE'),nvl(i.unit_selling_price * i.invoiced_quantity,0),gl_currency_api.CONVERT_AMOUNT_SQL(currency_code, fnd_profile.value('AMS_DEFAULT_CURR_CODE'), 
+					h.ordered_date,null,nvl(i.unit_selling_price * i.invoiced_quantity,0)))) invoiced_revenue                
+				 FROM       oe_order_headers_all H,
+				            oe_order_lines_all I,
+				            oe_price_adjustments adjp
+				   WHERE H.header_id = I.header_id
+				   AND  adjp.applied_flag = 'Y'
+						AND I.cancelled_flag = 'N'
+						AND I.booked_flag = 'Y'
+						AND adjp.header_id = H.header_id AND adjp.list_header_id = off.qp_list_header_id 
+						AND  EXISTS (SELECT 1 FROM dual WHERE H.flow_status_code = 'BOOKED'
+                       UNION ALL
+                       SELECT /*+ first_rows */ 1
+                       FROM OE_SYSTEM_PARAMETERS_ALL ospa, MTL_SYSTEM_ITEMS_B item
+                       WHERE H.org_id = ospa.org_id  AND I.inventory_item_id = item.inventory_item_id
+                       AND nvl(I.ship_from_org_id, ospa.master_organization_id) = item.organization_id) ) invoiced_amount         
+FROM OZF_ACT_OFFERS ACT_OFFER,
+    ozf_offers off,  
+    qp_list_headers_vl qp ,
+    ams_act_access_denorm acc,
+    ozf_lookups l         
+WHERE ACT_OFFER.ARC_ACT_OFFER_USED_BY = 'CSCH'
+AND   ACT_OFFER.act_offer_used_by_id = :1
+AND   off.qp_list_header_id = ACT_OFFER.qp_list_header_id
+AND   off.qp_list_header_id = qp.list_header_id
+AND   l.lookup_type = 'OZF_OFFER_TYPE'   
+AND   l.lookup_code = off.offer_type
+AND   acc.object_type(+) = 'OFFR'
+AND   acc.object_id(+) = off.qp_list_header_id
+AND   acc.resource_id(+) =  :2
+AND  ((nvl(off.confidential_flag,'N') ='N')
+ OR (nvl(off.confidential_flag,'N')='Y' and  acc.resource_id= :3))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="OfferCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="OFFER_CODE"
+      ColumnType="VARCHAR2"
+      Expression="OFFER_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UtilizedBudgetAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="UTILIZED_BUDGET_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="UTILIZED_BUDGET_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfQuotes"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMBER_OF_QUOTES"
+      ColumnType="VARCHAR2"
+      Expression="NUMBER_OF_QUOTES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalQuoteAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_QUOTE_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_QUOTE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfOrders"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUMBER_OF_ORDERS"
+      ColumnType="VARCHAR2"
+      Expression="NUMBER_OF_ORDERS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDER_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoicedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="INVOICED_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="INVOICED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetUtilizedByOffer"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotesAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrederAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResultingAmount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

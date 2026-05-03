@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AwardsBySupplierTotalVO.xml 120.4 2007/06/29 09:23:47 tarkumar ship $ -->
+
+<ViewObject
+   Name="AwardsBySupplierTotalVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pon.intelligence.server.AwardsBySupplierTotalVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+sum(decode(contract_type, 'BLANKET', po_agreed_amount, 'CONTRACT', po_agreed_amount, total_amount)) total_amount,
+sum(decode(internal_name,'BUYER_AUCTION', decode(contract_type, 'BLANKET', po_agreed_amount, 'CONTRACT', po_agreed_amount, total_amount),
+null,decode(auction_type,'REVERSE', decode(contract_type, 'BLANKET', po_agreed_amount, 'CONTRACT', po_agreed_amount, total_amount),0), 0)) bid_amount,
+sum(decode(internal_name,'REQUEST_FOR_QUOTE',decode(contract_type, 'BLANKET', po_agreed_amount, 'CONTRACT', po_agreed_amount, total_amount),0)) quote_amount
+FROM
+(SELECT 
+sum(nvl(bi.award_price*bi.award_quantity,0)) total_amount, 
+bh.po_agreed_amount,
+ad.internal_name,
+ah.contract_type,
+ah.auction_type
+from 
+pon_auction_headers_v ah, 
+pon_bid_headers bh, 
+pon_bid_item_prices bi, 
+pon_auc_doctypes ad
+WHERE 
+ah.auction_header_id = bh.auction_header_id 
+AND bh.auction_header_id = bi.auction_header_id(+) 
+and bh.bid_number = bi.bid_number (+)
+and ah.doctype_id = ad.doctype_id(+) 
+and decode(nvl(ah.has_items_flag,'N'),'Y', bi.award_status, 'N', bh.award_status)  = 'AWARDED'
+and decode(nvl(ah.has_items_flag,'N'),'Y',bi.auc_trading_partner_id, 'N', ah.trading_partner_id) like :1
+AND decode(:2,'%','%',bi.category_id) LIKE :3 
+AND ah.currency_code like :4 
+and decode(nvl(ah.has_items_flag,'N'),'Y',bi.bid_trading_partner_id, 'N', bh.trading_partner_id) like :5
+and ah.award_complete_date is not null
+AND ((ah.award_complete_date between :6 and :7) OR (1=:8))
+AND ((ah.award_complete_date >= :9) OR (1=:10))
+AND ((ah.award_complete_date <= :11) OR (1=:12))
+AND ah.contract_type = decode(:13, 'N', 'STANDARD', ah.contract_type)
+GROUP BY bh.bid_number, bh.po_agreed_amount, ad.internal_name, ah.auction_type, ah.contract_type)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TotalAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_AMOUNT"
+      ColumnType="INTEGER"
+      Expression="TOTAL_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_AMOUNT"
+      ColumnType="INTEGER"
+      Expression="BID_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuoteAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTE_AMOUNT"
+      ColumnType="INTEGER"
+      Expression="QUOTE_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

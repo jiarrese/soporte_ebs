@@ -1,0 +1,411 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IMCImpBatchSummaryEOView.xml 120.11 2006/08/09 10:59:51 vravicha noship $ -->
+
+<ViewObject
+   Name="IMCImpBatchSummaryEOView"
+   OrderBy="LAST_UPDATE_DATE desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.imc.imp.server.IMCImpBatchSummaryEOViewImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT IMCImpBatchSummaryEO.BATCH_ID, 
+       IMCImpBatchSummaryEO.BATCH_NAME, 
+       IMCImpBatchSummaryEO.ORIGINAL_SYSTEM, 
+       IMCImpBatchSummaryEO.LOAD_TYPE, 
+       IMCImpBatchSummaryEO.BATCH_DEDUP_STATUS, 
+       IMCImpBatchSummaryEO.ADDR_VAL_STATUS, 
+       IMCImpBatchSummaryEO.IMPORT_STATUS, 
+       IMCImpBatchSummaryEO.BATCH_STATUS, 
+       IMCImpBatchSummaryEO.BATCH_DEDUP_REQ_ID, 
+       IMCImpBatchSummaryEO.ADDR_VAL_REQ_ID, 
+       IMCImpBatchSummaryEO.IMPORT_REQ_ID, 
+       IMCImpBatchSummaryEO.TOTAL_RECORDS_IMPORTED, 
+       IMCImpBatchSummaryEO.CREATED_BY,
+       IMCImpBatchSummaryEO.CREATION_DATE, 
+       IMCImpBatchSummaryEO.REQUEST_ID, 
+       IMCImpBatchSummaryEO.TOTAL_BATCH_RECORDS, 
+       IMCImpBatchSummaryEO.ROWID, 
+       IMCImpBatchSummaryEO.LAST_UPDATE_DATE, 
+       IMCImpBatchSummaryEO.LAST_UPDATED_BY, 
+       IMCImpBatchSummaryEO.LAST_UPDATE_LOGIN,
+(select meaning from fnd_lookup_values_vl where lookup_type = 'HZ_IMP_STATUS' and lookup_code = upper(IMCImpBatchSummaryEO.BATCH_DEDUP_STATUS)) BATCH_DEDUP_STATUS_MEANING,
+(select meaning from fnd_lookup_values_vl where lookup_type = 'HZ_IMP_STATUS' and lookup_code = upper(IMCImpBatchSummaryEO.ADDR_VAL_STATUS)) ADDR_VAL_STATUS_MEANING,
+(select meaning from fnd_lookup_values_vl where lookup_type = 'HZ_IMP_STATUS' and lookup_code = upper(IMCImpBatchSummaryEO.IMPORT_STATUS)) IMPORT_STATUS_MEANING,
+(select meaning from fnd_lookup_values_vl where lookup_type = 'HZ_IMP_STATUS' and lookup_code = upper(IMCImpBatchSummaryEO.BATCH_STATUS)) BATCH_STATUS_MEANING,
+decode(IMCImpBatchSummaryEO.BATCH_DEDUP_REQ_ID, null, 'DedupNoLink', DECODE(upper(IMCImpBatchSummaryEO.BATCH_DEDUP_STATUS), 'DECLINED', 'DedupNoLink', 'PENDING', 'DedupNoLink', '', 'DedupNoLink', 'DedupLink')) as DEDUP_REQ_LINK,
+decode(IMCImpBatchSummaryEO.ADDR_VAL_REQ_ID, null, 'AddrNoLink', DECODE(upper(IMCImpBatchSummaryEO.ADDR_VAL_STATUS), 'DECLINED', 'AddrNoLink', 'PENDING', 'AddrNoLink', '', 'AddrNoLink', 'AddrLink')) as ADDR_REQ_LINK,
+decode(IMCImpBatchSummaryEO.IMPORT_REQ_ID, null, 'ImpNoLink', DECODE(upper(IMCImpBatchSummaryEO.IMPORT_STATUS), 'DECLINED', 'ImpNoLink', 'ACTION_REQUIRED', 'ImpNoLink', 'PENDING', 'ImpNoLink', '', 'ImpNoLink', 'ImpLink')) as IMP_REQ_LINK,
+DECODE(upper(IMCImpBatchSummaryEO.BATCH_STATUS), 
+              'REJECTED', 'Y', 'COMPLETED', 'Y', 'PROCESSING', 'Y', 'PENDING', 'Y', 
+              'ACTION_REQUIRED', 
+              decode(upper(IMCImpBatchSummaryEO.IMPORT_STATUS), 'ACTION_REQUIRED', 'N', 
+                     'COMPL_ERRORS','N', 'COMPL_ERROR_LIMIT', 'N',
+                     'PENDING', nvl2(nullif('ERROR',addr_val_status),
+                                     nvl2(nullif('ERROR',batch_dedup_status),'Y','N'),
+                                    'N'),
+                     'Y'), 
+              'N') as select_flag,
+DECODE(UPPER(IMCImpBatchSummaryEO.MAIN_CONC_STATUS), 'COMPLETED', decode(upper(IMCImpBatchSummaryEO.IMPORT_STATUS),'ACTION_REQUIRED', 'EnabledDetail', 'DisabledDetail'), 'DisabledDetail') as DetailsIcon,
+DECODE(upper(IMCImpBatchSummaryEO.BATCH_STATUS), 'PROCESSING', 'DisabledPurge', '', 'DisabledPurge', 'PENDING', 'DisabledPurge', 'EnabledPurge') as PurgeIcon,
+'N' selected,
+decode(upper(IMCImpBatchSummaryEO.IMPORT_STATUS),'ERROR', 'true', 'COMPL_ERROR_LIMIT', 'true', 'COMPLETED', 'true', 'COMPL_ERRORS', 'true', 'false') as NAME_LINK, 
+DECODE(IMCImpBatchSummaryEO.batch_status, 'PROCESSING', 
+         (SELECT to_char(Nvl(max(stage),0)) FROM hz_imp_work_units wu WHERE wu.batch_id = IMCImpBatchSummaryEO.batch_id),
+  IMCImpBatchSummaryEO.batch_status) as stage,
+DECODE(IMCImpBatchSummaryEO.batch_status, 'PROCESSING', 
+  ( SELECT Nvl(ROUND( MAX(pcnt) KEEP (DENSE_RANK LAST ORDER BY stage, status DESC) * 100 ) ,0)
+    FROM (
+      SELECT v.batch_id, v.stage, v.status, ratio_to_report(v.cnt) OVER (PARTITION BY v.batch_id) pcnt
+      FROM (SELECT wu.batch_id,wu.stage, wu.status, count(1) cnt FROM hz_imp_work_units wu 
+            GROUP BY wu.batch_id, wu.stage, wu.status) v 
+    ) WHERE batch_id = IMCImpBatchSummaryEO.batch_id) ,
+  NULL) as stage_pct 
+FROM HZ_IMP_BATCH_SUMMARY IMCImpBatchSummaryEO
+where NVL(IMCImpBatchSummaryEO.BATCH_STATUS, 'NEW') <> 'PURGED'
+AND ( (IMCImpBatchSummaryEO.original_system = 'CSV' 
+         AND NVL(IMCImpBatchSummaryEO.CSV_STATUS, 'NEW') = 'COMPLETED') 
+      OR IMCImpBatchSummaryEO.original_system <> 'CSV'
+    )
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="IMCImpBatchSummaryEO"
+      Entity="oracle.apps.imc.imp.server.IMCImpBatchSummaryEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="BatchId"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="BatchId"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="BATCH_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchName"
+      IsNotNull="true"
+      EntityAttrName="BatchName"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="BATCH_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalSystem"
+      IsNotNull="true"
+      EntityAttrName="OriginalSystem"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="ORIGINAL_SYSTEM" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoadType"
+      EntityAttrName="LoadType"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="LOAD_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchDedupStatus"
+      EntityAttrName="BatchDedupStatus"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="BATCH_DEDUP_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddrValStatus"
+      EntityAttrName="AddrValStatus"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="ADDR_VAL_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportStatus"
+      EntityAttrName="ImportStatus"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="IMPORT_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchStatus"
+      EntityAttrName="BatchStatus"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="BATCH_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchDedupReqId"
+      EntityAttrName="BatchDedupReqId"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="BATCH_DEDUP_REQ_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddrValReqId"
+      EntityAttrName="AddrValReqId"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="ADDR_VAL_REQ_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportReqId"
+      EntityAttrName="ImportReqId"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="IMPORT_REQ_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalRecordsImported"
+      EntityAttrName="TotalRecordsImported"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="TOTAL_RECORDS_IMPORTED" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsNotNull="true"
+      EntityAttrName="CreatedBy"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsNotNull="true"
+      EntityAttrName="CreationDate"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestId"
+      EntityAttrName="RequestId"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="REQUEST_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalBatchRecords"
+      EntityAttrName="TotalBatchRecords"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="TOTAL_BATCH_RECORDS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowID"
+      IsUpdateable="false"
+      EntityAttrName="RowID"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="ROWID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="IMCImpBatchSummaryEO"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchDedupStatusMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_DEDUP_STATUS_MEANING"
+      Expression="BATCH_DEDUP_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddrValStatusMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDR_VAL_STATUS_MEANING"
+      Expression="ADDR_VAL_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImportStatusMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMPORT_STATUS_MEANING"
+      Expression="IMPORT_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchStatusMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BATCH_STATUS_MEANING"
+      Expression="BATCH_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DedupReqLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DEDUP_REQ_LINK"
+      Expression="DEDUP_REQ_LINK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddrReqLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ADDR_REQ_LINK"
+      Expression="ADDR_REQ_LINK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImpReqLink"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IMP_REQ_LINK"
+      Expression="IMP_REQ_LINK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECT_FLAG"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Detailsicon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DETAILSICON"
+      Expression="DETAILSICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Purgeicon"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="13"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PURGEICON"
+      Expression="PURGEICON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="13" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selected"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SELECTED"
+      Expression="SELECTED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NameLink"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME_LINK"
+      Expression="NAME_LINK"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Stage"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STAGE"
+      Expression="STAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StagePct"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="STAGE_PCT"
+      Expression="STAGE_PCT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="BatchId" />
+      <Item Value="RowID" />
+   </AttrArray>
+</ViewObject>

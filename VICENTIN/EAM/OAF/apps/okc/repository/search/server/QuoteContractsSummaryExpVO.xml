@@ -1,0 +1,449 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: QuoteContractsSummaryExpVO.xml 120.24 2007/02/23 19:46:13 andixit ship $-->
+
+<ViewObject
+   Name="QuoteContractsSummaryExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.repository.search.server.QuoteContractsSummaryExpVORowImpl"
+   ComponentClass="oracle.apps.okc.repository.search.server.QuoteContractsSummaryExpVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT /*+ CARDINALITY(@inner 0) */
+    x.quote_header_id AS doc_id
+    ,x.quote_version AS doc_version
+    ,x.quote_number AS doc_num 
+    ,o.name AS operating_unit
+    ,z.party_name AS customer_name
+    ,a.account_number AS customer_number      
+    ,jtf_res.resource_name AS salesperson
+    ,q.meaning AS status
+    ,tt.name AS type
+    ,x.currency_code AS currency     
+    ,NVL2(
+      x.quote_expiration_date,
+      DECODE(SIGN(NVL(x.quote_expiration_date,SYSDATE) - SYSDATE),
+        1, TRUNC(NVL(x.quote_expiration_date,SYSDATE)) - TRUNC(SYSDATE),
+        0),
+      NULL) AS days_to_expiry
+    ,x.quote_name AS doc_name    
+    ,x.total_quote_price AS amount    
+    ,ta.template_name AS template
+    ,ca.full_name AS contract_admin
+    ,x.quote_expiration_date AS expiration_date    
+    ,ROWNUM AS row_num 
+    ,'QUOTE' AS doc_type_code 
+    ,x.org_id 
+    ,pay.cust_po_number
+FROM (
+SELECT /*+ QB_NAME(inner) */
+    h.quote_header_id
+    ,h.quote_version
+    ,h.quote_number
+    ,h.quote_name
+    ,h.quote_expiration_date
+    ,h.org_id
+    ,h.quote_status_id
+    ,h.currency_code 
+    ,h.total_quote_price
+    ,h.order_type_id
+    ,h.resource_id
+    ,h.cust_account_id
+FROM 
+  aso_quote_headers h
+  ,aso_quote_statuses_b sb
+WHERE h.max_version_flag = 'Y'
+AND   sb.status_code <> 'STORE DRAFT'
+AND   h.quote_status_id = sb.quote_status_id
+AND okc_rep_util_pvt.get_quote_access(  
+  (SELECT resource_id  
+  FROM jtf_rs_resource_extns  
+  WHERE user_id = fnd_global.user_id()),  
+  h.quote_number) <> 'NONE'
+AND  h.quote_number = :01                      --#RepQuoteNumber
+AND  UPPER(h.quote_name) LIKE UPPER(:02||'%')  --#RepQuoteName
+AND  h.org_id = :03                            --#RepQuoteOrgId
+AND EXISTS(                                    --#RepQuoteAgentId
+  SELECT NULL                                  --#RepQuoteAgentId
+  FROM   aso_quote_accesses a                  --#RepQuoteAgentId
+  WHERE  a.quote_number = h.quote_number       --#RepQuoteAgentId
+  AND    a.resource_id = :04)                  --#RepQuoteAgentId
+AND  h.quote_status_id = :05                   --#RepQuoteStatus
+AND EXISTS(                                    --#RepQuoteItemId
+  SELECT NULL                                  --#RepQuoteItemId
+  FROM   aso_quote_lines_all i                 --#RepQuoteItemId
+  WHERE  i.quote_header_id = h.quote_header_id --#RepQuoteItemId
+  AND    i.inventory_item_id = :08)            --#RepQuoteItemId
+AND  EXISTS (                                          --#RepQuoteCustomer
+  SELECT NULL                                          --#RepQuoteCustomer
+  FROM   hz_cust_accounts a                            --#RepQuoteCustomer
+         ,hz_parties z                                 --#RepQuoteCustomer
+  WHERE  h.cust_account_id = a.cust_account_id          --#RepQuoteCustomer
+  AND    z.party_id = a.party_id                       --#RepQuoteCustomer
+  AND    UPPER(z.party_name) LIKE UPPER(:14||'%'))     --#RepQuoteCustomer
+AND  EXISTS (                                          --#RepQuoteCustomerNum
+  SELECT NULL                                          --#RepQuoteCustomerNum
+  FROM   hz_cust_accounts a                            --#RepQuoteCustomerNum
+  WHERE  h.cust_account_id = a.cust_account_id          --#RepQuoteCustomerNum
+  AND    a.account_number = :15)                       --#RepQuoteCustomerNum
+AND EXISTS(                                    --#RepQuoteContactId
+  SELECT NULL                                  --#RepQuoteContactId
+  FROM   hz_relationships r                    --#RepQuoteContactId
+  WHERE h.party_id = r.party_id                --#RepQuoteContactId
+  AND  r.subject_table_name = 'HZ_PARTIES'     --#RepQuoteContactId
+  AND  h.cust_party_id = r.object_id           --#RepQuoteContactId
+  AND  r.object_table_name = 'HZ_PARTIES'      --#RepQuoteContactId
+  AND  r.subject_id = :09)                     --#RepQuoteContactId
+AND  h.currency_code = :10                     --#RepQuoteCurrency
+AND  h.total_quote_price >= :11                --#RepQuoteAmountFrom
+AND  h.total_quote_price <= :12                --#RepQuoteAmountTo
+AND  TRUNC(h.quote_expiration_date) >= :13     --#RepQuoteExpDateFrom
+AND  TRUNC(h.quote_expiration_date) <= :14     --#RepQuoteExpDateTo
+AND  TRUNC(h.quote_expiration_date) >= :13     --#RepQuoteExpDateFrom
+AND  TRUNC(h.quote_expiration_date) <= :14     --#RepQuoteExpDateTo
+AND EXISTS(                                    --#RepQuoteContractAdminId
+  SELECT NULL                                  --#RepQuoteContractAdminId
+  FROM   okc_template_usages t                 --#RepQuoteContractAdminId
+  WHERE  t.document_id = h.quote_header_id     --#RepQuoteContractAdminId
+  AND    t.document_type = 'QUOTE'             --#RepQuoteContractAdminId
+  AND    t.contract_admin_id = :17)            --#RepQuoteContractAdminId
+AND EXISTS(                                    --#RepQuoteTemplateId
+  SELECT NULL                                  --#RepQuoteTemplateId
+  FROM   okc_template_usages t                 --#RepQuoteTemplateId
+  WHERE  t.document_id = h.quote_header_id     --#RepQuoteTemplateId
+  AND    t.document_type = 'QUOTE'             --#RepQuoteTemplateId
+  AND    t.template_id = :07)                  --#RepQuoteTemplateId
+AND EXISTS(                                    --#RepQuoteContainsContractTerms
+  SELECT NULL                                  --#RepQuoteContainsContractTerms
+  FROM   okc_template_usages t                 --#RepQuoteContainsContractTerms
+  WHERE  t.document_id = h.quote_header_id     --#RepQuoteContainsContractTerms
+  AND    t.document_type = 'QUOTE')            --#RepQuoteContainsContractTerms
+AND EXISTS(                                    --#RepQuoteCustPoNumber
+  SELECT NULL                                  --#RepQuoteCustPoNumber
+  FROM   aso_payments p                        --#RepQuoteCustPoNumber
+  WHERE  h.quote_header_id = p.quote_header_id --#RepQuoteCustPoNumber
+  AND    UPPER(p.cust_po_number) LIKE UPPER(:18||'%'))               --#RepQuoteCustPoNumber
+AND  (h.quote_expiration_date > SYSDATE        --#RepQuoteExcludeExpired
+  OR h.quote_expiration_date IS NULL)          --#RepQuoteExcludeExpired
+AND  sb.status_code <> 'INACTIVE'              --#RepQuoteExcludeInactive
+AND  h.quote_status_id = sb.quote_status_id    --#RepQuoteExcludeInactive
+AND  h.resource_grp_id = :19                   --#RepQuoteSalesGroup
+AND  h.order_type_id = :20                     --#RepQuoteOrderType
+ORDER BY quote_number
+) x
+  ,hr_all_organization_units_tl o 
+  ,aso_quote_statuses_tl q
+  ,hz_parties z
+  ,okc_template_usages t
+  ,oe_transaction_types_tl tt
+  ,jtf_rs_salesreps s
+  ,jtf_rs_resource_extns_vl jtf_res
+  ,hz_cust_accounts a
+  ,okc_terms_templates_all ta
+  ,per_all_people_f ca  
+  ,fnd_user u
+  ,aso_payments pay
+WHERE  x.org_id = o.organization_id 
+AND  o.language = USERENV('LANG')
+AND  x.cust_account_id = a.cust_account_id(+)
+AND  a.party_id = z.party_id(+)
+AND  x.quote_status_id = q.quote_status_id 
+AND  q.language = USERENV('LANG')
+AND  x.order_type_id = tt.transaction_type_id 
+AND  tt.language = USERENV('LANG')
+AND  x.resource_id = s.resource_id(+) 
+AND  x.org_id = s.org_id(+)
+AND  s.resource_id = jtf_res.resource_id (+)
+AND  x.quote_header_id = t.document_id(+)
+AND  t.document_type(+) = 'QUOTE'
+AND  t.template_id = ta.template_id(+)
+AND  t.contract_admin_id = u.user_id(+)
+AND  u.employee_id = ca.person_id(+)
+AND  ca.start_date(+) = ca.effective_start_date(+)
+AND  x.quote_header_id = pay.quote_header_id(+)
+AND  pay.quote_line_id is null
+/* 
+ number character is used to separate search condition from search attribute
+ bind variables have to be 2 character long (e.g. :01)
+*/
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="DocId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_ID"
+      Expression="DOC_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocVersion"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_VERSION"
+      Expression="DOC_VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocNum"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_NUM"
+      Expression="DOC_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OperatingUnit"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OPERATING_UNIT"
+      Expression="OPERATING_UNIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NAME"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NUMBER"
+      Expression="CUSTOMER_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Salesperson"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SALESPERSON"
+      Expression="SALESPERSON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DaysToExpiry"
+      IsPersistent="false"
+      Precision="80"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DAYS_TO_EXPIRY"
+      Expression="DAYS_TO_EXPIRY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_NAME"
+      Expression="DOC_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT"
+      Expression="AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Template"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TEMPLATE"
+      Expression="TEMPLATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractAdmin"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_ADMIN"
+      Expression="CONTRACT_ADMIN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpirationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EXPIRATION_DATE"
+      Expression="EXPIRATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RowNum"
+      IsPersistent="false"
+      Precision="5"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ROW_NUM"
+      Expression="ROW_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocTypeCode"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOC_TYPE_CODE"
+      Expression="DOC_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsSelected"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustPoNumber"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUST_PO_NUMBER"
+      Expression="CUST_PO_NUMBER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="RowNum" />
+   </AttrArray>
+</ViewObject>

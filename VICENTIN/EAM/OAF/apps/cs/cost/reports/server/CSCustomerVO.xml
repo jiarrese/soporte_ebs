@@ -1,0 +1,540 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: CSCustomerVO.xml 120.6 2008/01/17 05:05:48 bkanimoz noship $-->
+<ViewObject
+   Name="CSCustomerVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.cs.cost.reports.server.CSCustomerVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  inc.incident_id "incident_id" ,
+        inc.incident_number "ServiceRequestNumber" , 
+        tl.summary "ProblemSummary" ,
+        (SELECT resolution.meaning 
+        FROM    FND_LOOKUP_VALUES resolution 
+        WHERE   resolution.lookup_code         = inc.resolution_code 
+            AND resolution.lookup_type         = 'REQUEST_RESOLUTION_CODE' 
+            AND resolution.LANGUAGE            = userenv('LANG') 
+            AND resolution.View_APPLICATION_ID = 170 
+            AND resolution.SECURITY_GROUP_ID   = fnd_global.lookup_security_group(resolution.LOOKUP_TYPE, resolution.VIEW_APPLICATION_ID) 
+        ) 
+        "Resolutioncode" ,
+        tl.resolution_summary "ResolutionSummary" ,( 
+        CASE 
+                WHEN    fnd_profile.value('ENABLE_TIMEZONE_CONVERSIONS') ='Y' 
+                THEN    to_char( hz_timezone_pub.convert_datetime(fnd_profile.value('SERVER_TIMEZONE_ID'),fnd_profile.value('CLIENT_TIMEZONE_ID'),inc.incident_date),'Mon dd, yyyy hh24:mi:ss') 
+                ELSE    to_char(inc.incident_date,'Mon dd, yyyy hh24:mi:ss') 
+        END) "ReportedDate" ,( 
+        CASE 
+                WHEN    fnd_profile.value('ENABLE_TIMEZONE_CONVERSIONS') ='Y' 
+                THEN    to_char( hz_timezone_pub.convert_datetime(fnd_profile.value('SERVER_TIMEZONE_ID'),fnd_profile.value('CLIENT_TIMEZONE_ID'),inc.INCIDENT_OCCURRED_DATE),'Mon dd, yyyy hh24:mi:ss') 
+                ELSE    to_char(inc.INCIDENT_OCCURRED_DATE,'Mon dd, yyyy hh24:mi:ss') 
+        END) "IncidentOccurredDate" ,(
+        CASE 
+                WHEN    fnd_profile.value('ENABLE_TIMEZONE_CONVERSIONS') ='Y' 
+                THEN    to_char( hz_timezone_pub.convert_datetime(fnd_profile.value('SERVER_TIMEZONE_ID'),fnd_profile.value('CLIENT_TIMEZONE_ID'),inc.EXPECTED_RESOLUTION_DATE),'Mon dd, yyyy hh24:mi:ss') 
+                ELSE    to_char(inc.EXPECTED_RESOLUTION_DATE,'Mon dd, yyyy hh24:mi:ss') 
+        END) "ResolveBy" ,
+        (SELECT type.name 
+        FROM    cs_incident_types_tl type 
+        WHERE   type.incident_type_id = inc.incident_type_id 
+            AND type.language         = userenv('LANG')
+        ) 
+        "RequestType" ,
+        (SELECT status.name 
+        FROM    cs_incident_statuses_tl status 
+        WHERE   status.incident_status_id = inc.incident_status_id 
+            AND status.language           = userenv('LANG') 
+        ) 
+        "RequestStatus" ,
+        (SELECT sev.name 
+        FROM    cs_incident_severities_tl sev 
+        WHERE   sev.incident_severity_id = inc.incident_severity_id 
+            AND sev.language             = userenv('LANG')
+        ) 
+        "RequestSeverity" ,
+        (SELECT sev.importance_level 
+        FROM    cs_incident_severities_b sev 
+        WHERE   sev.incident_severity_id = inc.incident_severity_id 
+        ) 
+        SevImportanceLevel ,
+        (SELECT urgency.name 
+        FROM    cs_incident_urgencies_tl urgency 
+        WHERE   urgency.incident_urgency_id = inc.incident_urgency_id 
+            AND urgency.language            = userenv('LANG')
+        ) 
+        "RequestUrgency" ,
+        (SELECT gr.group_name 
+        FROM    jtf_rs_groups_tl gr 
+        WHERE   gr.group_id = inc.owner_group_id 
+            AND gr.LANGUAGE = userenv('LANG') 
+        )
+        SrGroup ,
+        (SELECT rs.resource_name 
+        FROM    jtf_rs_resource_extns_tl rs 
+        WHERE   rs.resource_id = inc.incident_owner_id 
+            AND language       = userenv('LANG') 
+        ) 
+        "RequestOwner" ,
+        (SELECT cont_type_lkup.meaning 
+        FROM    FND_LOOKUP_VALUES cont_type_lkup 
+        WHERE   sr_cont.contact_type               =cont_type_lkup.lookup_code 
+            AND cont_type_lkup.lookup_type         = 'CS_SR_CONTACT_TYPE' 
+            AND cont_type_lkup.LANGUAGE            = userenv('LANG') 
+            AND cont_type_lkup.View_APPLICATION_ID = 170 
+            AND cont_type_lkup.SECURITY_GROUP_ID   = fnd_global.lookup_security_group(cont_type_lkup.LOOKUP_TYPE, cont_type_lkup.VIEW_APPLICATION_ID) 
+        )
+        "ContactType" ,
+        csz_servicerequest_util_pvt.get_contact_name(sr_cont.contact_type, sr_cont.party_id, inc.customer_id) "ContactName" ,
+        decode(sr_cont.contact_type,'EMPLOYEE', 
+        (SELECT phone_number 
+        FROM    per_phones per 
+        WHERE   per.phone_id = sr_cont.contact_point_id
+        ) 
+        , (nvl2(hzcp.phone_country_code, hzcp.phone_country_code || '-',null ) || nvl2(hzcp.phone_area_code, hzcp.phone_area_code || '-', null) || hzcp.phone_number ) ) ContactPhoneNumber ,
+        party.party_number "CustomerNumber" ,
+        party.party_name "CustomerName" ,
+        (SELECT account.account_number 
+        FROM    hz_cust_accounts account 
+        WHERE   account.cust_account_id = inc.account_id
+        ) 
+        "AccountNumber" ,
+        inc.inventory_item_id InventoryItemId ,
+        (SELECT product_b.concatenated_segments 
+        FROM    mtl_system_items_b_kfv product_b 
+        WHERE   product_b.inventory_item_id = inc.inventory_item_id 
+            AND product_b.organization_id   = inc.inv_organization_id
+        ) 
+        "Product" ,
+        (SELECT product_tl.description 
+        FROM    mtl_system_items_tl product_tl 
+        WHERE   product_tl.inventory_item_id = inc.inventory_item_id 
+            AND product_tl.organization_id   = inc.inv_organization_id 
+            AND product_tl.language          = userenv('LANG')
+        ) 
+        "ProductDescription" , 
+        nvl((SELECT csi.serial_number FROM csi_item_instances csi WHERE csi.instance_id = inc.customer_product_id ), inc.current_serial_number ) 
+        "SerialNumber" ,
+        inc.org_id OrganizationId ,
+        (SELECT organization_name 
+        FROM    org_organization_Definitions 
+        WHERE   organization_id =inc.org_id
+        ) 
+        "OperatingUnit" 
+FROM    cs_incidents_all_b inc ,
+        cs_incidents_all_tl tl ,
+        hz_parties party ,
+        cs_hz_sr_contact_points sr_cont ,
+        hz_contact_points hzcp 
+WHERE   inc.incident_id          = tl.incident_id 
+    AND tl.language              = userenv('lang') 
+    AND inc.customer_id          = party.party_id (+) 
+    AND inc.incident_id          = sr_cont.incident_id (+) 
+    AND sr_cont.primary_flag (+) ='Y' 
+    AND inc.incident_id          = :1 
+    AND sr_cont.contact_point_id = hzcp.contact_point_id (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="IncidentId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="incident_id"
+      Expression="incident_id"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Servicerequestnumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="64"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ServiceRequestNumber"
+      Expression="ServiceRequestNumber"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="64" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Problemsummary"
+      IsUpdateable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ProblemSummary"
+      Expression="ProblemSummary"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resolutioncode"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Resolutioncode"
+      Expression="Resolutioncode"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resolutionsummary"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ResolutionSummary"
+      Expression="ResolutionSummary"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reporteddate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ReportedDate"
+      Expression="ReportedDate"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Incidentoccurreddate"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IncidentOccurredDate"
+      Expression="IncidentOccurredDate"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Resolveby"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ResolveBy"
+      Expression="ResolveBy"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requesttype"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestType"
+      Expression="RequestType"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requeststatus"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestStatus"
+      Expression="RequestStatus"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requestseverity"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestSeverity"
+      Expression="RequestSeverity"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sevimportancelevel"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SEVIMPORTANCELEVEL"
+      Expression="SEVIMPORTANCELEVEL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requesturgency"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="90"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestUrgency"
+      Expression="RequestUrgency"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="90" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Srgroup"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SRGROUP"
+      Expression="SRGROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requestowner"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RequestOwner"
+      Expression="RequestOwner"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contacttype"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ContactType"
+      Expression="ContactType"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contactname"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ContactName"
+      Expression="ContactName"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Contactphonenumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="62"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTACTPHONENUMBER"
+      Expression="CONTACTPHONENUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="62" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customernumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CustomerNumber"
+      Expression="CustomerNumber"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Customername"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CustomerName"
+      Expression="CustomerName"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Accountnumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AccountNumber"
+      Expression="AccountNumber"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Inventoryitemid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="INVENTORYITEMID"
+      Expression="INVENTORYITEMID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Product"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Product"
+      Expression="Product"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Productdescription"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ProductDescription"
+      Expression="ProductDescription"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Serialnumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SerialNumber"
+      Expression="SerialNumber"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Organizationid"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATIONID"
+      Expression="ORGANIZATIONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Operatingunit"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OperatingUnit"
+      Expression="OperatingUnit"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillingType"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="CSTransactionVO"
+      ViewLink="oracle.apps.cs.cost.reports.server.CSCustomerTransactionVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

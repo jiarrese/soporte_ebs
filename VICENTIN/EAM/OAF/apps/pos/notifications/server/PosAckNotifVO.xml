@@ -1,0 +1,345 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PosAckNotifVO.xml 120.9 2006/08/16 13:42:26 jbalakri noship $ -->
+
+<ViewObject
+   Name="PosAckNotifVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.notifications.server.PosAckNotifVORowImpl"
+   ComponentClass="oracle.apps.pos.notifications.server.PosAckNotifVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    LINE_NUM, 
+    SHIPMENT_NUM, 
+    BUYER_PT_NUM, 
+    OLD_SUP_PT_NUM, 
+    NEW_SUP_PT_NUM, 
+    OLD_PROM_DATE, 
+    NEW_PROM_DATE, 
+    OLD_QTY, 
+    NEW_QTY, 
+    OLD_PRICE, 
+    NEW_PRICE, 
+    ACTION_TYPE, 
+    ITEM_DESCRIPTION, 
+    UOM, 
+    SHIP_TO_LOCATION, 
+    NOTE, 
+    NEED_BY_DATE
+FROM( 
+    -- SHIPMENT ACCEPTANCE/REJECTION for Standard PO 
+SELECT 
+    pla.line_num LINE_NUM, 
+    plla.shipment_num SHIPMENT_NUM, 
+    msi.concatenated_segments BUYER_PT_NUM, 
+    pla.VENDOR_PRODUCT_NUM OLD_SUP_PT_NUM, 
+    null NEW_SUP_PT_NUM, 
+    plla.promised_date OLD_PROM_DATE, 
+    to_date(null,'DD/MM/YYYY') NEW_PROM_DATE, 
+    plla.quantity OLD_QTY, 
+    to_number(null) NEW_QTY, 
+    DECODE(nvl(plla.matching_basis,pla.matching_basis),'AMOUNT',plla.amount,plla.price_override) OLD_PRICE, 
+    to_number(null) NEW_PRICE, 
+    decode(pa.accepted_flag,'Y',fnd_message.get_string('PO','PO_WF_NOTIF_ACCEPT'), 'N',fnd_message.get_string('PO','PO_WF_NOTIF_REJECT'),'NA') ACTION_TYPE, 
+    pla.item_description ITEM_DESCRIPTION, 
+    nvl(plla.unit_meas_lookup_code,pla.unit_meas_lookup_code) UOM, 
+    nvl(hla.location_code, substr(rtrim(hz.address1)||'-'||rtrim(hz.city),1,60)) SHIP_TO_LOCATION, 
+    pa.note NOTE, 
+    plla.need_by_date NEED_BY_DATE
+FROM po_acceptances pa, 
+    po_lines_archive_all pla, 
+    po_line_locations_archive_all plla, 
+    hr_locations_all hla, 
+    hz_locations hz, 
+    mtl_system_items_kfv msi, 
+    FINANCIALS_SYSTEM_PARAMS_ALL FSP 
+WHERE plla.po_header_id = :1 
+    AND plla.po_line_id = pla.po_line_id 
+    AND pa.po_line_location_id = plla.line_location_id 
+    AND hla.location_id(+) = plla.ship_to_location_id 
+    AND plla.SHIP_TO_LOCATION_ID = hz.LOCATION_ID(+) 
+    --and plla.latest_external_flag = 'Y' 
+    AND pla.latest_external_flag = 'Y' 
+    AND pa.revision_num = :3 
+    AND plla.revision_num = (SELECT max(plla2.revision_num) 
+                             FROM po_line_locations_archive_all plla2 
+                             WHERE plla2.line_location_id = plla.line_location_id 
+                             AND plla2.revision_num <= :4) 
+    AND msi.inventory_item_id(+) = pla.item_id 
+    --and msi.organization_id(+) = pla.org_id 
+    AND NVL(MSI.ORGANIZATION_ID, FSP.INVENTORY_ORGANIZATION_ID) = FSP.INVENTORY_ORGANIZATION_ID 
+    AND FSP.ORG_ID = PLA.ORG_ID
+   AND PLLA.po_release_id is null 
+UNION ALL 
+    -- SHIPMENT ACCEPTANCE/REJECTION for Releases 
+SELECT 
+    pla.line_num LINE_NUM, 
+    plla.shipment_num SHIPMENT_NUM, 
+    msi.concatenated_segments BUYER_PT_NUM, 
+    pla.VENDOR_PRODUCT_NUM OLD_SUP_PT_NUM, 
+    null NEW_SUP_PT_NUM, 
+    plla.promised_date OLD_PROM_DATE, 
+    to_date(null,'DD/MM/YYYY') NEW_PROM_DATE, 
+    plla.quantity OLD_QTY, 
+    to_number(null) NEW_QTY, 
+DECODE(nvl(plla.matching_basis,pla.matching_basis),'AMOUNT',plla.amount,plla.price_override) OLD_PRICE,  
+    to_number(null) NEW_PRICE, 
+    decode(pa.accepted_flag,'Y',fnd_message.get_string('PO','PO_WF_NOTIF_ACCEPT'),'N',fnd_message.get_string('PO','PO_WF_NOTIF_REJECT'),'NA') ACTION_TYPE, 
+    pla.item_description ITEM_DESCRIPTION, 
+    nvl(plla.unit_meas_lookup_code,pla.unit_meas_lookup_code) UOM, 
+    nvl(hla.location_code, substr(rtrim(hz.address1)||'-'||rtrim(hz.city),1,60)) SHIP_TO_LOCATION, 
+    pa.NOTE NOTE, 
+    plla.need_by_date NEED_BY_DATE
+FROM po_acceptances pa, 
+    po_lines_archive_all pla, 
+    po_line_locations_archive_all plla, 
+    hr_locations_all hla, 
+    hz_locations hz, 
+    mtl_system_items_kfv msi, 
+    FINANCIALS_SYSTEM_PARAMS_ALL FSP 
+WHERE plla.po_release_id = :2 
+    AND plla.po_line_id = pla.po_line_id 
+    AND pa.po_line_location_id = plla.line_location_id 
+    AND hla.location_id(+) = plla.ship_to_location_id 
+    AND plla.SHIP_TO_LOCATION_ID = hz.LOCATION_ID(+) 
+    --and plla.latest_external_flag = 'Y' 
+    AND pla.latest_external_flag = 'Y' 
+    AND pa.revision_num =:5 
+    AND plla.revision_num = (SELECT max(plla2.revision_num) 
+                             FROM po_line_locations_archive_all plla2 
+                             WHERE plla2.line_location_id = plla.line_location_id 
+                             AND plla2.revision_num <= :6) 
+    AND msi.inventory_item_id(+) = pla.item_id 
+    --and msi.organization_id(+) = pla.org_id 
+    AND NVL(MSI.ORGANIZATION_ID, FSP.INVENTORY_ORGANIZATION_ID) = FSP.INVENTORY_ORGANIZATION_ID 
+    AND FSP.ORG_ID = PLA.ORG_ID
+   AND PLLA.po_release_id is not null ) 
+ORDER BY LINE_NUM,SHIPMENT_NUM
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LineNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_NUM"
+      Expression="LINE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_NUM"
+      Expression="SHIPMENT_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BuyerPtNum"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BUYER_PT_NUM"
+      Expression="BUYER_PT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupPtNum"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_SUP_PT_NUM"
+      Expression="OLD_SUP_PT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupPtNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_SUP_PT_NUM"
+      Expression="NEW_SUP_PT_NUM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPromDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PROM_DATE"
+      Expression="OLD_PROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPromDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PROM_DATE"
+      Expression="NEW_PROM_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldQty"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_QTY"
+      Expression="OLD_QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewQty"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_QTY"
+      Expression="NEW_QTY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPrice"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PRICE"
+      Expression="OLD_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPrice"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PRICE"
+      Expression="NEW_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_TYPE"
+      Expression="ACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="180"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_TO_LOCATION"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="180" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Note"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR"
+      AliasName="NOTE"
+      Expression="NOTE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEED_BY_DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: OrderDeliveryLinesExpVO.xml 120.5 2006/04/07 15:48 vsave noship $-->
+
+<ViewObject
+   Name="OrderDeliveryLinesExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.repository.salesviews.server.OrderDeliveryLinesExpVORowImpl"
+   ComponentClass="oracle.apps.okc.repository.salesviews.server.OrderDeliveryLinesExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT Oel.Line_Id,
+       Oel.Org_Id,
+       Oel.Header_Id,
+       Decode(Oel.Item_Identifier_Type,
+              'CUST',
+              c.Customer_Item_Number,
+              'INT',
+              m.Concatenated_Segments,
+              NULL,
+              m.Concatenated_Segments,
+              Oel.Ordered_Item) Item_No,
+       Decode(Oel.Item_Identifier_Type,
+              'CUST',
+              Nvl(c.Customer_Item_Desc, Ml.Description),
+              'INT',
+              Ml.Description,
+              NULL,
+              Ml.Description,
+              Nvl(REF.Description, Ml.Description)) Item_Description,
+       Oeh.Order_Number,
+       --       OEL.LINE_CATEGORY_CODE,
+       --       MP.ORGANIZATION_CODE SHIP_FROM,
+       Decode(Shipto_Loc.City, NULL, NULL, Shipto_Loc.City || ', ') ||
+       Decode(Shipto_Loc.State, NULL, NULL, Shipto_Loc.State || ', ') ||
+       Decode(Shipto_Loc.Postal_Code,
+              NULL,
+              NULL,
+              Shipto_Loc.Postal_Code || ', ') ||
+       Decode(Shipto_Loc.Country, NULL, NULL, Shipto_Loc.Country) Ship_To_Location,
+       Dd.Shipped_Quantity,
+       Hp.Party_Name Freight_Carrier,
+       Ont_Oip_Common.Get_Released_Status_Name(Dd.Source_Code,
+                                               Dd.Released_Status,
+                                               Dd.Oe_Interfaced_Flag,
+                                               Dd.Inv_Interfaced_Flag,
+                                               Dd.Move_Order_Line_Id) Pick_Status,
+       Dd.Tracking_Number,
+       Oel.Line_Number,
+       --       OEL.SCHEDULE_SHIP_DATE,
+       --       OEL.SHIPPING_METHOD_CODE,
+       Hou.NAME        Ship_From_Location,
+--       Shipto.Location Ship_To,
+       --       SHIPTO_LOC.ADDRESS1 SHIP_TO_ADDRESS1,
+       --       SHIPTO_LOC.ADDRESS2 SHIP_TO_ADDRESS2,
+       --       SHIPTO_LOC.ADDRESS3 SHIP_TO_ADDRESS3,
+       --       DECODE(SHIPTO_LOC.COUNTRY, NULL, NULL, SHIPTO_LOC.COUNTRY) SHIP_TO_ADDRESS4,
+       --       DL.INITIAL_PICKUP_DATE,
+       --       DL.STATUS_CODE,
+       --       DD.DELIVERY_DETAIL_ID,
+       --       DL.DELIVERY_ID,
+       --       WL1.MEANING DELIVERY_STATUS,
+       --       OEL.SOLD_TO_ORG_ID,
+--       Dl.NAME,
+       m.Primary_Uom_Code Uom,
+       --       OEL.CUST_PO_NUMBER,
+--       Dd.Shipped_Quantity2 Quantity2,
+       Dl.NAME Delivery_Number,
+/*       Dd.Requested_Quantity,
+       Dd.Requested_Quantity_Uom,
+       Dd.Requested_Quantity2,
+       Dd.Requested_Quantity_Uom2,
+       Dd.Preferred_Grade,
+       Ont_Icp_Process_Package.Get_Itemid(Oel.Org_Id, Dd.Inventory_Item_Id) Itemid,*/
+       Dd.Lot_Number Lot_Number
+/*       Decode(Ont_Icp_Process_Package.Is_Process_Item(Oel.Inventory_Item_Id,
+                                                      Oel.Ship_From_Org_Id),
+              1,
+              'OntImageOn',
+              0,
+              'OntImageOff',
+              'OntImageOff') Process,
+       Decode(Dd.Released_Status,
+              'C',
+              'OntImageOn',
+              '',
+              'OntImageOff',
+              'OntImageOff') Shipped,
+       Tl.NAME Order_Type,
+      Decode(Oel.Invoice_Interface_Status_Code,
+              'YES',
+              'ONTImageOn',
+              'ONTImageOff') Invoice_Interface_Status_Code,*/
+--       Oeh.Sold_To_Org_Id Customer_Id,
+--       Oel.Inventory_Item_Id,
+--       Dd.Lot_Number
+--       Dl.Attribute_Category
+  FROM Oe_Order_Lines_All          Oel,
+       Oe_Order_Headers_All        Oeh,
+       Hr_All_Organization_Units_Tl   Hou,
+--       Mtl_Parameters              Mp,
+       Hr_Organization_Information Hoi1,
+       Hz_Cust_Site_Uses_All       Shipto,
+       Hz_Cust_Acct_Sites_All      Shiptoorg,
+       Hz_Party_Sites              Shipto_Site,
+       Hz_Locations                Shipto_Loc,
+       Hz_Parties                  Hp,
+       Wsh_Delivery_Details        Dd,
+       Wsh_Delivery_Assignments    Da,
+       Wsh_New_Deliveries          Dl,
+--       Wsh_Lookups                 Wl1,
+       Mtl_System_Items_Tl         Ml,
+       Mtl_System_Items_b_Kfv      m,
+       Mtl_Customer_Items          c,
+       Mtl_Cross_References        REF,
+       Oe_Transaction_Types_All    t,
+       Oe_Transaction_Types_Tl     Tl
+ WHERE Oel.Header_Id = Oeh.Header_Id
+   AND Oel.Header_Id = Dd.Source_Header_Id
+   AND Oeh.Header_Id = Dd.Source_Header_Id
+   AND Oel.Org_Id = Oeh.Org_Id
+   AND Oel.Ship_From_Org_Id = Hou.Organization_Id(+)
+--   AND Hou.Organization_Id = Mp.Organization_Id
+   AND Hou.Organization_Id = Hoi1.Organization_Id
+   AND Hou.language = Userenv('LANG')
+   AND Hoi1.Org_Information1 = 'INV'
+   AND Hoi1.Org_Information2 = 'Y'
+   AND Oel.Ship_To_Org_Id = Shipto.Site_Use_Id(+)
+   AND Shipto.Cust_Acct_Site_Id = Shiptoorg.Cust_Acct_Site_Id
+   AND Shiptoorg.Party_Site_Id = Shipto_Site.Party_Site_Id
+   AND Shipto_Site.Location_Id = Shipto_Loc.Location_Id
+   AND Oel.Line_Id = Dd.Source_Line_Id
+   AND Dd.Source_Code = 'OE'
+   AND Dd.Delivery_Detail_Id = Da.Delivery_Detail_Id
+   AND Da.Delivery_Id = Dl.Delivery_Id(+)
+--   AND Wl1.Lookup_Type = 'DELIVERY_STATUS'
+--   AND Wl1.Lookup_Code = Dl.Status_Code
+   AND m.Organization_Id = Oeh.Org_Id
+   AND m.Inventory_Item_Id = Ml.Inventory_Item_Id
+   AND m.Organization_Id = Ml.Organization_Id
+   AND Ml.LANGUAGE = Userenv('LANG')
+   AND m.Inventory_Item_Id = Oel.Inventory_Item_Id
+   AND Oel.Item_Identifier_Type = REF.Cross_Reference_Type(+)
+   AND Oel.Ordered_Item = REF.Cross_Reference(+)
+   AND Oel.Inventory_Item_Id = REF.Inventory_Item_Id(+)
+   AND Oel.Ordered_Item_Id = c.Customer_Item_Id(+)
+   AND Oeh.Order_Type_Id = t.Transaction_Type_Id
+   AND t.Transaction_Type_Code = 'ORDER'
+   AND t.Transaction_Type_Id = Tl.Transaction_Type_Id
+   AND Tl.LANGUAGE = Userenv('LANG')
+   AND Hp.Party_Id(+) = Dl.Carrier_Id
+   AND Dl.NAME = :1
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORG_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HeaderId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="HEADER_ID"
+      ColumnType="VARCHAR2"
+      Expression="HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNo"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      AliasName="ITEM_NO"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_NO"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORDER_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="246"
+      Type="java.lang.String"
+      AliasName="SHIP_TO_LOCATION"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="246" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShippedQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIPPED_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="SHIPPED_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FreightCarrier"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="FREIGHT_CARRIER"
+      ColumnType="VARCHAR2"
+      Expression="FREIGHT_CARRIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PickStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PICK_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="PICK_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrackingNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TRACKING_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="TRACKING_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="LINE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromLocation"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="SHIP_FROM_LOCATION"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_FROM_LOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      AliasName="UOM"
+      ColumnType="VARCHAR2"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="DELIVERY_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DELIVERY_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="LOT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="LOT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="DeliveryNumber" />
+   </AttrArray>
+</ViewObject>

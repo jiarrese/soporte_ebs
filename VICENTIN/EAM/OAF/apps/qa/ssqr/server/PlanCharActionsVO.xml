@@ -1,0 +1,386 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PlanCharActionsVO.xml 120.1.12010000.2 2010/02/26 12:46:00 ntungare ship $ -->
+
+<ViewObject
+   Name="PlanCharActionsVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.qa.ssqr.server.PlanCharActionsVORowImpl"
+   ComponentClass="oracle.apps.qa.ssqr.server.PlanCharActionsVOImpl"
+   UseGlueCode="false" >
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <Variable
+      Name="plan_id"
+      Kind="where"
+      Type="java.lang.Integer" >
+   </Variable>
+   <Variable
+      Name="spec_id"
+      Kind="where"
+      Type="java.lang.Integer" >
+   </Variable>
+   <SQLQuery><![CDATA[
+SELECT prompt_seq, prompt, plan_char_action_id, char_id, datatype,
+       pcat_trigger_id, action_id, operation, lowval,
+       highval, message, assigned_element, assigned_element_datatype,
+       assigned_element_chartype, assign_type, assign_rescolname
+       FROM (
+SELECT prompt_seq, prompt, action_trigger_seqeunce, plan_char_action_id,
+       char_id, datatype, pcat_trigger_id, action_id,
+       operation, lowval, highval, message,
+       assigned_element, assigned_element_datatype, 
+       assigned_element_chartype, assign_type, assign_rescolname,
+       -- This ranking is needed to eliminate all the 
+       -- actions that are defined for the same operator 
+       -- and the same trigger values but with different 
+       -- trigger sequences, in which case only the lowest
+       -- trigger sequence needs to be fired 
+       --
+       DENSE_RANK() OVER(PARTITION BY char_id, operation, lowval ORDER BY action_trigger_seqeunce) rnk
+FROM (
+-- The first part of the query computes the actions
+-- details for Display and Message and Reject an 
+-- Input actions
+--
+SELECT qpc.prompt_sequence prompt_seq, qc.prompt prompt,
+       pcat.trigger_sequence action_trigger_seqeunce,
+       pca.plan_char_action_id plan_char_action_id,
+       'CHARID' || pcat.char_id char_id,
+       qc.datatype datatype,
+       pcat.plan_char_action_trigger_id pcat_trigger_id,
+       pca.action_id action_id,
+       pcat.operator operation,
+       (
+       CASE
+         -- the low value defined directly on the plan
+         -- takes precedence
+         --
+         WHEN low_value_other IS NOT NULL THEN low_value_other
+         ELSE
+          -- if no low value defined on the plan, then
+          -- low value needs to be computed 
+          --
+          qltdactb.low_val(:plan_id, NVL(:spec_id, 0), qc.char_id, qc.datatype ,
+                     low_value_lookup, high_value_lookup, qc.UOM_CODE,
+                     qpc.uom_code, nvl(qpc.decimal_precision,qc.decimal_precision)
+                    )
+       END) lowval,
+       (
+       CASE
+         -- the high value defined directly on the plan
+         -- takes precedence. However high value if present would
+         -- be only if the low_value_other is defined.
+         --
+         WHEN low_value_other IS NOT NULL THEN high_value_other
+         ELSE
+          qltdactb.high_val(:plan_id, NVL(:spec_id, 0), qc.char_id, qc.datatype ,
+                      low_value_lookup, high_value_lookup, qc.UOM_CODE,
+                      qpc.uom_code,nvl(qpc.decimal_precision,qc.decimal_precision)
+                     )
+       END) highval,
+       pca.message  message,
+       NULL assigned_element, NULL assigned_element_datatype,
+       NULL assigned_element_chartype,
+       NULL assign_type,
+       NULL assign_resColName
+FROM qa_plan_char_actions pca,
+  qa_plan_char_action_triggers pcat,
+  qa_plans qp,
+  qa_chars qc,
+  qa_plan_chars qpc
+WHERE pca.plan_char_action_trigger_id = pcat.plan_char_action_trigger_id
+ AND pcat.plan_id = :plan_id
+ AND qp.plan_id = pcat.plan_id
+ AND qc.char_id = pcat.char_id
+ AND pca.assigned_char_id IS NULL
+ AND qpc.plan_id = qp.plan_id
+ AND qpc.char_id = qc.char_id
+ AND pca.action_id IN(1,2) --Display a message and Reject an input
+UNION ALL
+-- The second half of the query computes the actions
+-- details for Assign a value actions 
+--
+SELECT qpc.prompt_sequence prompt_seq, qc.prompt prompt, 
+       pcat.trigger_sequence action_trigger_seqeunce,
+       pca.plan_char_action_id plan_char_action_id,
+       'CHARID' || pcat.char_id char_id,
+       qc.datatype datatype,
+       pcat.plan_char_action_trigger_id pcat_trigger_id,
+       pca.action_id action_id,
+       pcat.operator operation,
+       (
+       CASE
+         WHEN low_value_other IS NOT NULL THEN low_value_other
+         ELSE
+          qltdactb.low_val(:plan_id, NVL(:spec_id, 0), qc.char_id, qc.datatype ,
+                     low_value_lookup, high_value_lookup, qc.UOM_CODE,
+                     qpc.uom_code,nvl(qpc.decimal_precision,qc.decimal_precision)
+                    )
+       END) lowval,
+       (
+       CASE
+         WHEN low_value_other IS NOT NULL THEN high_value_other
+         ELSE
+          qltdactb.high_val(:plan_id, NVL(:spec_id, 0), qc.char_id, qc.datatype ,
+                      low_value_lookup, high_value_lookup, qc.UOM_CODE,
+                      qpc.uom_code,nvl(qpc.decimal_precision,qc.decimal_precision)
+                     ) 
+       END) highval,
+       qltdactb.replace_tokens(pca.plan_char_action_id, pca.message, pca.assign_type, qca.dataType) message,
+       'CHARID' || qca.char_id assigned_element, 
+       --qa_plan_element_api.get_actual_datatype(qca.char_id) assigned_element_datatype,
+       -- If the element is HC and is of the char type then the assigned
+       -- datatype has to be set to character
+       (
+       CASE
+        WHEN (qa_chars_api.hardcoded_column(qca.char_id) IS NOT NULL AND
+                qca.dataType = 1) THEN 1
+        ELSE
+                qa_plan_element_api.get_actual_datatype(qca.char_id)
+       END) assigned_element_datatype,
+       qca.dataType assigned_element_chartype,
+       pca.assign_type,
+       qa_ak_mapping_api.get_vo_attribute_name(qca.char_id, qp.plan_id) assign_rescolname
+FROM qa_plan_char_actions pca,
+  qa_plan_char_action_triggers pcat,
+  qa_plans qp,
+  qa_chars qc,
+  qa_chars qca,
+  qa_plan_chars qpc
+WHERE pca.plan_char_action_trigger_id = pcat.plan_char_action_trigger_id
+ AND pcat.plan_id = :plan_id
+ AND qp.plan_id = pcat.plan_id
+ AND qc.char_id = pcat.char_id
+ AND qca.char_id = pca.assigned_char_id
+ AND qpc.plan_id = qp.plan_id
+ AND qpc.char_id = qc.char_id
+ AND pca.action_id = 24) A)
+ WHERE rnk =1 -- Eliminating the duplicate actions
+-- Ensuring that the actions on any element are fired 
+-- in the correct sequence
+--
+ORDER BY prompt_seq,
+  action_trigger_seqeunce,
+  pcat_trigger_id,
+  plan_char_action_id
+   ]]></SQLQuery>
+   <ViewAttribute
+      Name="PromptSeq"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROMPT_SEQ"
+      Expression="PROMPT_SEQ"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Prompt"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROMPT"
+      Expression="PROMPT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanCharActionId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PLAN_CHAR_ACTION_ID"
+      Expression="PLAN_CHAR_ACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CharId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="46"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHAR_ID"
+      Expression="CHAR_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="46" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Datatype"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DATATYPE"
+      Expression="DATATYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PcatTriggerId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PCAT_TRIGGER_ID"
+      Expression="PCAT_TRIGGER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ACTION_ID"
+      Expression="ACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Operation"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OPERATION"
+      Expression="OPERATION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Lowval"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOWVAL"
+      Expression="LOWVAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Highval"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HIGHVAL"
+      Expression="HIGHVAL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Message"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MESSAGE"
+      Expression="MESSAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedElement"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="46"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGNED_ELEMENT"
+      Expression="ASSIGNED_ELEMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="46" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedElementDatatype"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNED_ELEMENT_DATATYPE"
+      Expression="ASSIGNED_ELEMENT_DATATYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignedElementChartype"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ASSIGNED_ELEMENT_CHARTYPE"
+      Expression="ASSIGNED_ELEMENT_CHARTYPE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignType"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGN_TYPE"
+      Expression="ASSIGN_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignRescolname"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ASSIGN_RESCOLNAME"
+      Expression="ASSIGN_RESCOLNAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding='ISO-8859-1'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+<!-- $Header: ApprBdgtSummaryVO.xml 120.2 2005/06/11 13:59:15 appldev noship $ -->
+<ViewObject
+   Name="ApprBdgtSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.appr.server.ApprBdgtSummaryVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.appr.server.ApprBdgtSummaryVOImpl" >
+   <SQLQuery><![CDATA[
+
+select
+
+ 
+nvl(budget.iss_val,
+ 					--ws.iss_val
+					  
+					 decode
+					 (:1, 'A',
+               					  (select sum(nvl(wb_bdgt.iss_val,0))
+               from  ben_cwb_mgr_hrchy hrchy,
+               ben_enrt_rt  wb_bdgt,
+               ben_elig_per_elctbl_chc chc_wb
+               where  chc.elig_per_elctbl_chc_id  =  hrchy.mgr_elig_per_elctbl_chc_id
+               and chc_wb.elig_per_elctbl_chc_id =  hrchy.emp_elig_per_elctbl_chc_id
+               --and chc_wb.elig_flag='Y'
+               and   hrchy.lvl_num >= 0
+               and   wb_bdgt.elig_per_elctbl_chc_id = hrchy.emp_elig_per_elctbl_chc_id
+               and   wb_bdgt.acty_typ_cd ='CWBWB'
+		    		  ),
+					  
+					  
+														  (					  
+														  					  				(
+										   
+                                                                                            																						   
+		                                                                                       (
+                                                                                               select
+                                                                                                  nvl(sum(nvl(wb_rate.iss_val,0) * nvl(lower_rate.val,0) /100),0) amt
+                                                                                               from ben_enrt_rt             lower_rate ,
+                                                                                                     ben_elig_per_elctbl_chc lower_chc ,
+                                                                                               	  ben_cwb_mgr_hrchy       lower_hrchy ,
+                                                                                                     ben_cwb_mgr_hrchy       hrchy,
+                                                                                                     ben_elig_per_elctbl_chc chc_asal ,
+                                                                                                     ben_enrt_rt             wb_rate
+                                                                                               where  
+                                                                                                hrchy.mgr_elig_per_elctbl_chc_id = chc.elig_per_elctbl_chc_id
+                                                                                               and chc_asal.elig_per_elctbl_chc_id =  hrchy.emp_elig_per_elctbl_chc_id
+                                                                                               --and chc_asal.elig_flag='Y'
+                                                                                               and wb_rate.elig_per_elctbl_chc_id=chc_asal.elig_per_elctbl_chc_id
+                                                                                               and wb_rate.acty_typ_cd='CWBWB' 
+                                                                                               and hrchy.lvl_num   >=  0 
+                                                                                               and lower_hrchy.mgr_elig_per_elctbl_chc_id =  hrchy.emp_elig_per_elctbl_chc_id
+                                                                                               and lower_chc.elig_per_elctbl_chc_id =   lower_hrchy.emp_elig_per_elctbl_chc_id
+                                                                                               and lower_rate.elig_per_elctbl_chc_id=lower_chc.elig_per_elctbl_chc_id
+                                                                                               and lower_rate.acty_typ_cd = 'CWBES' 
+                                                                                               and lower_chc.elig_flag='Y'
+                                                                                               and lower_hrchy.lvl_num   = 1
+                                                                                               )                                                                                             
+			                                                                               -- end for sum
+																							 
+																							  )
+                                                                                            
+																							 /
+                                                                                               (select   decode(sum(nvl(elig_sal_drt.val,0)),0,null,sum(nvl(elig_sal_drt.val,0))) 																			
+                                                                                               				 	  from ben_enrt_rt elig_sal_drt,
+                                                                                               	                  ben_cwb_mgr_hrchy hrchy,
+                                                                                               					  ben_elig_per_elctbl_chc chc_asal
+                                                                                                    				  Where  
+                                                                                               					   hrchy.mgr_elig_per_elctbl_chc_id = chc.elig_per_elctbl_chc_id 
+                                                                                               					  and chc_asal.elig_per_elctbl_chc_id =  hrchy.emp_elig_per_elctbl_chc_id
+                                                                                               					  and chc_asal.elig_flag='Y'
+                                                                                               					  and elig_sal_drt.elig_per_elctbl_chc_id=hrchy.emp_elig_per_elctbl_chc_id
+                                                                                               					  and elig_sal_drt.acty_typ_cd='CWBES' 
+                                                                                               					  and hrchy.lvl_num > 0 
+																									)
+                                                                                               					  
+                                                                                             * 100
+																							 )
+                                  
+					  
+					  )
+					) Budget_In_Plan,
+
+
+
+ reserve.val Reserve_In_Plan,
+ reserve.enrt_rt_id Reserve_Enrt_Rt_Id,
+ (select sum(nvl(elig_sal.val,0)) from
+         ben_enrt_rt elig_sal,
+         ben_cwb_mgr_hrchy hrchy,
+         ben_elig_per_elctbl_chc chc_sal
+         where
+         hrchy.mgr_elig_per_elctbl_chc_id = chc.elig_per_elctbl_chc_id
+         and chc_sal.elig_per_elctbl_chc_id = hrchy.emp_elig_per_elctbl_chc_id 
+         and chc_sal.elig_flag='Y'
+         and elig_sal.elig_per_elctbl_chc_id = 
+		 	 hrchy.emp_elig_per_elctbl_chc_id
+         and hrchy.lvl_num > 0
+         and elig_sal.acty_typ_cd = 'CWBES') elig_sal ,
+ reserve.object_version_number Reserve_Obj_Ver_Num 
+ from ben_enrt_rt budget,
+-- ben_enrt_rt ws,
+ ben_enrt_rt reserve,
+ ben_elig_per_elctbl_chc chc
+ where
+ chc.elig_per_elctbl_chc_id =  :2
+ and budget.elig_per_elctbl_chc_id (+)=chc.elig_per_elctbl_chc_id
+ and budget.acty_typ_cd (+) = 'CWBDB'
+-- and ws.elig_per_elctbl_chc_id (+) =chc.elig_per_elctbl_chc_id
+-- and ws.acty_typ_cd (+) = 'CWBWB'
+ and reserve.elig_per_elctbl_chc_id(+)=chc.elig_per_elctbl_chc_id
+ and reserve.acty_typ_cd(+) = 'CWBR'
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_codeGenFlag" Value="20" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAPlsqlViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BudgetInPlanFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetInPlan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="BUDGET_IN_PLAN"
+      SQLType="NUMERIC"
+      AliasName="BUDGET_IN_PLAN" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveInPref"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveInPrefFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPrefFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPlanFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPref"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsedInPlan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPrefFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPlanFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPref"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableInPlan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctOfEligSal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctOfEligSalFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetInPref"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetInPrefFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveInPlanFormatted"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveInPlan"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="RESERVE_IN_PLAN"
+      SQLType="NUMERIC"
+      AliasName="RESERVE_IN_PLAN" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveEnrtRtId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="RESERVE_ENRT_RT_ID"
+      SQLType="NUMERIC"
+      Precision="15"
+      Scale="0"
+      AliasName="RESERVE_ENRT_RT_ID" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligSal"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="ELIG_SAL"
+      SQLType="NUMERIC"
+      AliasName="ELIG_SAL" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReserveObjVerNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      Expression="RESERVE_OBJ_VER_NUM"
+      SQLType="NUMERIC"
+      Precision="9"
+      Scale="0"
+      AliasName="RESERVE_OBJ_VER_NUM" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrefUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlanUom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="0" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

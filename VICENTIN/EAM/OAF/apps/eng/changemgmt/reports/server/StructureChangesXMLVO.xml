@@ -1,0 +1,398 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: StructureChangesXMLVO.xml 120.8 2006/09/15 08:24:34 sdarbha noship $ -->
+
+<ViewObject
+   Name="StructureChangesXMLVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="XML_ELEMENT" Value ="StructureChanges" />
+      <Property Name ="XML_ROW_ELEMENT" Value ="StructureChange" />
+   </Properties>
+   <SQLQuery><![CDATA[
+SELECT 
+	ERI.REVISED_ITEM_ID, 
+	ERI.REVISED_ITEM_SEQUENCE_ID, 
+	MIRV.REVISION_LABEL || '-' ||MIRV.REVISION ITEM_REVISION,
+	nvl2(MIRV1.REVISION,MIRV1.REVISION_LABEL || '-' ||MIRV1.REVISION,MIRV1.REVISION) NEW_ITEM_REVISION,
+	NULL AS STRUCTURE_REVISION, 
+	ERI.NEW_STRUCTURE_REVISION,
+	NVL(ERI.ALTERNATE_BOM_DESIGNATOR, BOM_GLOBALS.RETRIEVE_MESSAGE('BOM','BOM_PRIMARY')) STRUCTURE_NAME,
+	BSTL.DISPLAY_NAME STRUCTURE_TYPE,
+	ERI.BILL_SEQUENCE_ID, 
+	NVL(BBOM.EFFECTIVITY_CONTROL, 1) AS EFFECTIVITY_CONTROL_CODE,
+	FLV.MEANING EFFECTIVITY_CONTROL,
+	decode(BBOM.EFFECTIVITY_CONTROL, 2, PUNLV.END_ITEM_NUMBER, NULL) AS UNIT_ITEM_NUMBER,
+	decode(BBOM.EFFECTIVITY_CONTROL, 4, MSIK.CONCATENATED_SEGMENTS, NULL) AS END_ITEM_NUMBER, 
+	DECODE(BBOM.PENDING_FROM_ECN, ERI.CHANGE_NOTICE, FND_MESSAGE.GET_STRING('ENG', 'ENG_YES'), FND_MESSAGE.GET_STRING('ENG', 'ENG_NO')) AS NEW_STRUCTURE_FLAG
+	,decode(BBOM.EFFECTIVITY_CONTROL, 2, ERI.FROM_END_ITEM_UNIT_NUMBER, NULL) AS FROM_END_ITEM_UNIT_NUMBER
+                      ,ERI.PARENT_REVISED_ITEM_SEQ_ID
+	,decode(BBOM.EFFECTIVITY_CONTROL, 1, ERI.SCHEDULED_DATE, NULL) AS FROM_EFFECTIVITY_DATE
+	,decode(BBOM.EFFECTIVITY_CONTROL, 4, 
+		(SELECT REVISION FROM MTL_ITEM_REVISIONS_B WHERE REVISION_ID=ERI.FROM_END_ITEM_REV_ID), NULL) AS FROM_END_ITEM_REVISION,
+	ERI.ORGANIZATION_ID COMMON_ORG_ID,
+        DECODE(bbom.source_bill_sequence_id, bbom.bill_sequence_ID,'',ORGS.ORGANIZATION_CODE) COMMON_ORGANIZATION,
+	--        MSIK.CONCATENATED_SEGMENTS COMMON_ITEM
+			DECODE(bbom.source_bill_sequence_id, bbom.bill_sequence_ID,'',( SELECT  item.CONCATENATED_SEGMENTS item_number
+			FROM bom_structures_b struc, 
+					bom_structures_b struc_com, 
+					ENG_REVISED_ITEMS common_eri,
+			    mtl_system_items_kfv item 
+			WHERE struc.assembly_item_id =  common_eri.revised_ITEM_ID
+			AND common_eri.organization_id = struc.organization_id
+			AND  NVL(struc.alternate_bom_designator, 'PRIMARY') = NVL( common_eri.alternate_bom_designator, 'PRIMARY')
+			AND struc_com.bill_sequence_id = NVL(struc.source_bill_sequence_id, NVL(struc.common_bill_sequence_id, 0))
+			AND item.organization_id = struc_com.organization_id
+			AND item.INVENTORY_ITEM_ID   = struc_com.assembly_item_id
+			AND struc.ASSEMBLY_ITEM_ID = ERI.REVISED_ITEM_ID AND
+			  common_eri.ORGANIZATION_ID = ERI.organization_id AND
+			  common_eri.REVISED_ITEM_SEQUENCE_ID = ERI.REVISED_ITEM_SEQUENCE_ID )) COMMON_ITEM,
+			  DECODE(bbom.source_bill_sequence_id, bbom.bill_sequence_ID,'N','Y') common_b_o_m
+FROM ENG_REVISED_ITEMS ERI
+	, MTL_SYSTEM_ITEMS_KFV MSIK
+	, BOM_BILL_OF_MATERIALS BBOM
+	, FND_LOOKUP_VALUES FLV
+	, PJM_UNIT_NUMBERS_LOV_V PUNLV
+	,BOM_STRUCTURE_TYPES_TL BSTL
+	, MTL_ITEM_REVISIONS_VL MIRV
+	, MTL_ITEM_REVISIONS_VL MIRV1
+ 	, MTL_PARAMETERS ORGS
+WHERE 
+  MSIK.INVENTORY_ITEM_ID(+) = ERI.REVISED_ITEM_ID
+  AND MSIK.ORGANIZATION_ID(+) = ERI.ORGANIZATION_ID
+  AND BBOM.BILL_SEQUENCE_ID = ERI.BILL_SEQUENCE_ID
+  AND FLV.LOOKUP_TYPE = 'BOM_EFFECTIVITY_CONTROL'
+  AND FLV.LOOKUP_CODE = BBOM.EFFECTIVITY_CONTROL
+  AND FLV.LANGUAGE = USERENV('LANG')
+  AND BSTL.LANGUAGE = USERENV('LANG')
+  AND PUNLV.UNIT_NUMBER(+) = ERI.FROM_END_ITEM_UNIT_NUMBER	 
+  AND BBOM.STRUCTURE_TYPE_ID = BSTL.STRUCTURE_TYPE_ID
+  AND MIRV.REVISION_ID =  ERI.CURRENT_ITEM_REVISION_ID 
+  AND MIRV1.REVISION_ID(+)= ERI.NEW_ITEM_REVISION_ID
+  AND ORGS.ORGANIZATION_ID = ERI.ORGANIZATION_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.62" />
+      <Attr Name="_codeGenFlag2" Value="" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RevisedItemId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REVISED_ITEM_ID"
+      Expression="REVISED_ITEM_ID"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevisedItemSequenceId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REVISED_ITEM_SEQUENCE_ID"
+      Expression="REVISED_ITEM_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemRevision"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_REVISION"
+      Expression="ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <Properties>
+         <Property Name ="XML_EXPLICIT_NULL" Value ="Y" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewItemRevision"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_ITEM_REVISION"
+      Expression="NEW_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureRevision"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_REVISION"
+      Expression="STRUCTURE_REVISION"
+      SQLType="VARCHAR" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewStructureRevision"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_STRUCTURE_REVISION"
+      Expression="NEW_STRUCTURE_REVISION"
+      SQLType="VARCHAR" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_NAME"
+      Expression="STRUCTURE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StructureType"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STRUCTURE_TYPE"
+      Expression="STRUCTURE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillSequenceId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BILL_SEQUENCE_ID"
+      Expression="BILL_SEQUENCE_ID"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControlCode"
+      IsPersistent="false"
+      Precision="80"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="EFFECTIVITY_CONTROL_CODE"
+      Expression="EFFECTIVITY_CONTROL_CODE"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectivityControl"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVITY_CONTROL"
+      Expression="EFFECTIVITY_CONTROL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnitItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNIT_ITEM_NUMBER"
+      Expression="UNIT_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="EndItemNumber" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndItemNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="END_ITEM_NUMBER"
+      Expression="END_ITEM_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewStructureFlag"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_STRUCTURE_FLAG"
+      Expression="NEW_STRUCTURE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromEndItemUnitNumber"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FROM_END_ITEM_UNIT_NUMBER"
+      Expression="FROM_END_ITEM_UNIT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentRevisedItemSeqId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PARENT_REVISED_ITEM_SEQ_ID"
+      Expression="PARENT_REVISED_ITEM_SEQ_ID"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromEffectivityDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="FROM_EFFECTIVITY_DATE"
+      Expression="FROM_EFFECTIVITY_DATE"
+      SQLType="DATE" >
+      <Properties>
+         <Property Name ="XML_SCHEMA_DATATYPE" Value ="dateTime" />
+      </Properties>
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FromEndItemRevision"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FROM_END_ITEM_REVISION"
+      Expression="FROM_END_ITEM_REVISION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommonOrgId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="COMMONORGID"
+      Expression="CommonOrgId"
+      SQLType="NUMERIC" >
+      <Properties>
+         <Property Name ="XML_ELEMENT" Value ="#hide" />
+      </Properties>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommonOrganization"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMON_ORGANIZATION"
+      Expression="COMMON_ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommonItem"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMON_ITEM"
+      Expression="COMMON_ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CommonBOM"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="COMMON_BOM"
+      Expression="COMMON_BOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

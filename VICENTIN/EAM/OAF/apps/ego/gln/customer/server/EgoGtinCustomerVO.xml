@@ -1,0 +1,531 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EgoGtinCustomerVO.xml 120.8 2006/09/19 08:45:04 nshariff noship $ -->
+
+<ViewObject
+   Name="EgoGtinCustomerVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ego.gln.customer.server.EgoGtinCustomerVORowImpl"
+   ComponentClass="oracle.apps.ego.gln.customer.server.EgoGtinCustomerVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    gtin_gln.global_location_number,
+    to_char(gtin_gln.party_site_id) AS party_site_id,
+    latest_event.event_action,
+    to_char(latest_event.cln_id) AS cln_id,
+    to_char(latest_event.batch_id) AS batch_id,
+    gtin_gln.CUSTOMER_ITEM_NUMBER GTIN,
+    terr.TERRITORY_CODE TARGET_MARKET,
+    latest_event.disposition_code,
+    latest_event.disposition_date  AS DISPOSITION_DATE ,
+    latest_event.TOP_GTIN ,
+    gtin_gln.CUSTOMER_ITEM_ID ,
+    gtin_gln.CUSTOMER_ID ,
+    gtin_gln.CUSTOMER_CATEGORY_CODE ,
+    gtin_gln.ADDRESS_ID ,
+    gtin_gln.ITEM_DEFINITION_LEVEL ,
+    gtin_gln.CUSTOMER_ITEM_NUMBER ,
+    gtin_gln.CUSTOMER_NAME ,
+    gtin_gln.CUSTOMER_PARTY_ID,
+    hz_format_pub.format_address ( gtin_gln.location_id , '' , '' , ' , ' , '' , '' , '' , '' ) address,
+    gtin_gln.Customer_Item_Id1,
+    NVL2 ( latest_event.event_action, 'DeleteDisabled', 'DeleteEnabled' ) AS DELETE_SWITCHER ,
+    gtin_gln.INVENTORY_ITEM_ID ,
+    gtin_gln.MASTER_ORGANIZATION_ID ,
+    gtin_gln.PREFERENCE_NUMBER ,
+    gtin_gln.INACTIVE_FLAG ,
+    gtin_gln.inactive_flag1,
+    'Y' AS UPDATECUSTOMER ,
+    null AS UCCNETACTION, 
+    null AS UCCNETDISPOSITION , 
+    to_char(latest_event.CREATION_DATE) AS CREATION_DATE,
+    ego_gtin_pvt.GET_PUBLICATION_STATUS_CODE ( gtin_gln.inventory_item_id , gtin_gln.master_organization_id , gtin_gln.ADDRESS_ID ) AS PUBLICATION_STATUS ,
+    null FORWARD_ACTION,
+    ego_gtin_pvt.GET_PUBLICATION_STATUS ( gtin_gln.inventory_item_id , gtin_gln.master_organization_id , gtin_gln.ADDRESS_ID ) AS PUB_STATUS,
+   (SELECT 'DISP_YES' FROM DUAL
+	WHERE EXISTS (SELECT NULL FROM EGO_ITEM_CUST_ATTRS_B CUST
+				  WHERE INVENTORY_ITEM_ID = GTIN_GLN.INVENTORY_ITEM_ID
+					AND MASTER_ORGANIZATION_ID = GTIN_GLN.MASTER_ORGANIZATION_ID
+					AND PARTY_SITE_ID = GTIN_GLN.PARTY_SITE_ID
+				 )
+	   OR EXISTS (SELECT NULL FROM EGO_ITEM_TP_ATTRS_EXT_VL EXT
+				  WHERE INVENTORY_ITEM_ID = GTIN_GLN.INVENTORY_ITEM_ID
+					AND MASTER_ORGANIZATION_ID = GTIN_GLN.MASTER_ORGANIZATION_ID
+					AND PARTY_SITE_ID = GTIN_GLN.PARTY_SITE_ID
+				 ) 
+
+   ) AS CUST_ATTRS_EXIST
+FROM
+    (
+    SELECT
+        EgoPartySitesEO.GLOBAL_LOCATION_NUMBER ,
+        EgoPartySitesEO.PARTY_SITE_ID ,
+        EgoPartySitesEO.LOCATION_ID,
+        MtlCustomerItemsEO.CUSTOMER_ITEM_ID ,
+        MtlCustomerItemsEO.CUSTOMER_ID ,
+        MtlCustomerItemsEO.CUSTOMER_CATEGORY_CODE ,
+        MtlCustomerItemsEO.ADDRESS_ID ,
+        MtlCustomerItemsEO.ITEM_DEFINITION_LEVEL ,
+        MtlCustomerItemsEO.CUSTOMER_ITEM_NUMBER ,
+        hp.PARTY_NAME CUSTOMER_NAME ,
+        hp.PARTY_ID CUSTOMER_PARTY_ID ,
+        MtlCustomerItemXrefsEO.customer_item_id AS Customer_Item_Id1 ,
+        MtlCustomerItemXrefsEO.INVENTORY_ITEM_ID AS INVENTORY_ITEM_ID ,
+        MtlCustomerItemXrefsEO.MASTER_ORGANIZATION_ID ,
+        MtlCustomerItemXrefsEO.PREFERENCE_NUMBER ,
+        MtlCustomerItemsEO.INACTIVE_FLAG ,
+        MtlCustomerItemXrefsEO.INACTIVE_FLAG AS INACTIVE_FLAG1
+    FROM HZ_PARTY_SITES EgoPartySitesEO ,
+        MTL_CUSTOMER_ITEMS MtlCustomerItemsEO ,
+        MTL_CUSTOMER_ITEM_XREFS MtlCustomerItemXrefsEO ,
+        hz_parties hp ,
+        HZ_CUST_ACCT_SITES_ALL ACCT_SITE
+    WHERE MtlCustomerItemXrefsEO.INVENTORY_ITEM_ID = :1
+        AND MtlCustomerItemXrefsEO.MASTER_ORGANIZATION_ID = :2
+        AND MtlCustomerItemXrefsEO.CUSTOMER_ITEM_ID = MtlCustomerItemsEO.CUSTOMER_ITEM_ID
+        AND MtlCustomerItemXrefsEO.PREFERENCE_NUMBER = 1
+        AND MtlCustomerItemsEO.CUSTOMER_ID = ACCT_SITE.CUST_ACCOUNT_ID
+        AND MtlCustomerItemsEO.CUSTOMER_ITEM_NUMBER = :3
+        AND MtlCustomerItemsEO.ADDRESS_ID = ACCT_SITE.CUST_ACCT_SITE_ID
+        AND MtlCustomerItemsEO.CUSTOMER_CATEGORY_CODE = 'UCCNET'
+        AND MtlCustomerItemsEO.ITEM_DEFINITION_LEVEL = 3
+        AND ACCT_SITE.PARTY_SITE_ID = EgoPartySitesEO.PARTY_SITE_ID
+        AND EgoPartySitesEO.GLOBAL_LOCATION_NUMBER IS NOT NULL
+        AND EgoPartySitesEO.PARTY_ID = hp.PARTY_ID
+        AND hp.party_type = 'ORGANIZATION'
+    )
+    GTIN_GLN,
+    fnd_territories terr,
+    (
+    SELECT
+        inventory_item_id,
+        organization_id,
+        address_id ,
+        max( event_action ) keep ( dense_rank last
+    ORDER BY creation_date ) event_action ,
+        max( cln_id ) keep ( dense_rank last
+    ORDER BY creation_date ) cln_id ,
+        max( batch_id ) keep ( dense_rank last
+    ORDER BY creation_date ) batch_id ,
+        max( disposition_date ) keep ( dense_rank last
+    ORDER BY creation_date ) disposition_date ,
+        max( top_gtin ) keep ( dense_rank last
+    ORDER BY creation_date ) top_gtin ,
+        max( disposition_code ) keep ( dense_rank last
+    ORDER BY creation_date ) disposition_code ,
+        max( target_market ) keep ( dense_rank last
+    ORDER BY creation_date ) target_market,
+        max( creation_date ) keep ( dense_rank last
+    ORDER BY creation_date ) creation_date
+    FROM ego_uccnet_events event
+    WHERE event_type = 'PUBLICATION'
+    GROUP BY inventory_item_id,
+        organization_id,
+        address_id
+    )
+    latest_event
+WHERE gtin_gln.inventory_item_id = latest_event.inventory_item_id(+)
+    AND gtin_gln.master_organization_id = latest_event.organization_id(+)
+    AND gtin_gln.address_id = latest_event.address_id(+)
+    AND latest_event.target_market = terr.ISO_NUMERIC_CODE(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="MtlCustomerItemsEO"
+      Entity="oracle.apps.ego.gln.customer.server.MtlCustomerItemsEO" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="MtlCustomerItemXrefsEO"
+      Entity="oracle.apps.ego.gln.customer.server.MtlCustomerItemXrefsEO"
+      SourceUsage="oracle.apps.ego.gln.customer.server.EgoGtinCustomerVO.MtlCustomerItemsEO" >
+      <DesignTime>
+         <Attr Name="_EntireObjectTable" Value="false" />
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemsEO.CustomerItemId" />
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemsEO.LastUpdatedBy" />
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemsEO.LastUpdateDate" />
+         </AttrArray>
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemXrefsEO.CustomerItemId" />
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemXrefsEO.LastUpdatedBy" />
+            <Item Value="oracle.apps.ego.gln.customer.server.MtlCustomerItemXrefsEO.LastUpdateDate" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="GlobalLocationNumber"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="GLOBALLOCATIONNUMBER"
+      ColumnType="VARCHAR2"
+      Expression="GlobalLocationNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartySiteId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="PARTYSITEID"
+      ColumnType="VARCHAR2"
+      Expression="PartySiteId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventAction"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="EVENTACTION"
+      ColumnType="VARCHAR2"
+      Expression="EventAction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ClnId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CLNID"
+      ColumnType="VARCHAR2"
+      Expression="ClnId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BatchId"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="BATCHID"
+      ColumnType="VARCHAR2"
+      Expression="BatchId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Gtin"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="GTIN"
+      ColumnType="VARCHAR2"
+      Expression="Gtin"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetMarket"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      AliasName="TARGETMARKET"
+      ColumnType="VARCHAR2"
+      Expression="TargetMarket"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispositionCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="DISPOSITIONCODE"
+      ColumnType="VARCHAR2"
+      Expression="DispositionCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispositionDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DISPOSITIONDATE"
+      ColumnType="DATE"
+      Expression="DispositionDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopGtin"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="TOPGTIN"
+      ColumnType="VARCHAR2"
+      Expression="TopGtin"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerItemId"
+      IsNotNull="true"
+      EntityAttrName="CustomerItemId"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="CUSTOMER_ITEM_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerId"
+      IsNotNull="true"
+      EntityAttrName="CustomerId"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="CUSTOMER_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerCategoryCode"
+      IsNotNull="true"
+      EntityAttrName="CustomerCategoryCode"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="CUSTOMER_CATEGORY_CODE"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddressId"
+      IsNotNull="true"
+      EntityAttrName="AddressId"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="ADDRESS_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDefinitionLevel"
+      IsNotNull="true"
+      EntityAttrName="ItemDefinitionLevel"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="ITEM_DEFINITION_LEVEL"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerItemNumber"
+      IsNotNull="true"
+      EntityAttrName="CustomerItemNumber"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="CUSTOMER_ITEM_NUMBER"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="CUSTOMER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerPartyId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CUSTOMER_PARTY_ID"
+      ColumnType="NUMBER"
+      Expression="CUSTOMER_PARTY_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Address"
+      IsPersistent="false"
+      Precision="423"
+      Type="java.lang.String"
+      AliasName="ADDRESS"
+      ColumnType="VARCHAR2"
+      Expression="ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="423" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerItemId1"
+      IsNotNull="true"
+      EntityAttrName="CustomerItemId"
+      EntityUsage="MtlCustomerItemXrefsEO"
+      AliasName="CUSTOMER_ITEM_ID1"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteSwitcher"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      AliasName="DELETE_SWITCHER"
+      ColumnType="VARCHAR2"
+      Expression="DELETE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      IsNotNull="true"
+      EntityAttrName="InventoryItemId"
+      EntityUsage="MtlCustomerItemXrefsEO"
+      AliasName="INVENTORY_ITEM_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MasterOrganizationId"
+      IsNotNull="true"
+      EntityAttrName="MasterOrganizationId"
+      EntityUsage="MtlCustomerItemXrefsEO"
+      AliasName="MASTER_ORGANIZATION_ID"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PreferenceNumber"
+      IsNotNull="true"
+      EntityAttrName="PreferenceNumber"
+      EntityUsage="MtlCustomerItemXrefsEO"
+      AliasName="PREFERENCE_NUMBER"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InactiveFlag"
+      IsNotNull="true"
+      EntityAttrName="InactiveFlag"
+      EntityUsage="MtlCustomerItemsEO"
+      AliasName="INACTIVE_FLAG"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InactiveFlag1"
+      IsNotNull="true"
+      EntityAttrName="InactiveFlag"
+      EntityUsage="MtlCustomerItemXrefsEO"
+      AliasName="INACTIVE_FLAG1"
+      ColumnType="VARCHAR2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="isMultiSelect"
+      IsPersistent="false"
+      DefaultValue="N"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Updatecustomer"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="UPDATECUSTOMER"
+      ColumnType="VARCHAR2"
+      Expression="Updatecustomer"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uccnetaction"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="UCCNETACTION"
+      ColumnType="VARCHAR2"
+      Expression="Uccnetaction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uccnetdisposition"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="UCCNETDISPOSITION"
+      ColumnType="VARCHAR2"
+      Expression="Uccnetdisposition"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="CreationDate"
+      ColumnType="VARCHAR2"
+      Expression="CreationDate"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PublicationStatus"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PublicationStatus"
+      ColumnType="VARCHAR2"
+      Expression="PublicationStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ForwardAction"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ForwardAction"
+      ColumnType="VARCHAR2"
+      Expression="ForwardAction"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="isNewMultiSelect"
+      IsPersistent="false"
+      DefaultValue="N"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PubStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PubStatus"
+      ColumnType="VARCHAR2"
+      Expression="PubStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustAttrsExist"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="CUST_ATTRS_EXIST"
+      ColumnType="VARCHAR2"
+      Expression="CUST_ATTRS_EXIST"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShowDetails"
+      IsPersistent="false"
+      DefaultValue="true"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="EgoUccnetAddCicInfoVO"
+      ViewLink="oracle.apps.ego.gln.customer.server.EgoCustomerCicInfoVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

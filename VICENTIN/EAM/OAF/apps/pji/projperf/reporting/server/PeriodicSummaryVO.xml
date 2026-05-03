@@ -1,0 +1,1435 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PeriodicSummaryVO.xml 120.9 2008/06/17 09:41:42 rballamu ship $
+-->
+
+<ViewObject
+   Name="PeriodicSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pji.projperf.reporting.server.PeriodicSummaryVORowImpl"
+   ComponentClass="oracle.apps.pji.projperf.reporting.server.PeriodicSummaryVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+       period_name
+      ,SUM(brdn_cost*orig_cst_bgt_mask)					orig_bud_cost
+      ,SUM(brdn_cost*orig_cst_bgt2_mask)				orig_bud_cost2
+      ,SUM(brdn_cost*cst_bgt_mask)							curr_bud_cost
+      ,SUM(brdn_cost*cst_bgt2_mask)							curr_bud_cost2
+      ,SUM(labor_hrs*cst_bgt_mask)								curr_bud_ppl_eff
+      ,SUM(equipment_hours*cst_bgt_mask)				curr_bud_equip_eff
+      ,SUM(labor_hrs*cst_bgt2_mask)							curr_bud2_ppl_eff
+      ,SUM(equipment_hours*cst_bgt2_mask)			curr_bud2_equip_eff
+      ,SUM(labor_hrs*orig_cst_bgt_mask)					orig_bud_ppl_eff
+      ,SUM(equipment_hours*orig_cst_bgt_mask)	orig_bud_equip_eff
+      ,SUM(labor_hrs*orig_cst_bgt2_mask)					orig_bud2_ppl_eff
+      ,SUM(equipment_hours*orig_cst_bgt2_mask)			orig_bud2_equip_eff
+      ,SUM(brdn_cost*cst_bgt_mask)							bud_cost_of_work_schd
+      ,SUM(brdn_cost*cst_fct_mask)							fcst_cost
+      ,SUM(labor_hrs*cst_fct_mask)							fcst_ppl_eff
+      ,SUM(equipment_hours*cst_fct_mask)				fcst_equip_eff
+      ,SUM(bill_brdn_cost*contract_mask*actual_mask)							billable_cost
+      ,SUM(capitalizable_brdn_cost*capital_mask*actual_mask)			capitalizable_cost
+     -- ,SUM(unbilled_cost)												unbilled_cost
+      ,SUM(raw_cost*actual_mask)								raw_cost
+      ,SUM(brdn_cost*actual_mask)								total_burdened_cost
+      ,SUM(brdn_cost*actual_mask)								act_cost_work_perf
+      ,SUM(labor_raw_cost*actual_mask)				    ppl_raw_cost
+      ,SUM(labor_brdn_cost*actual_mask)					ppl_total_burd_cost
+      ,SUM(sup_inv_committed_cost*actual_mask)	sup_inv_committed_cost
+      ,SUM(po_committed_cost*actual_mask)			po_committed_cost
+      ,SUM(pr_committed_cost*actual_mask)				pr_committed_cost
+      ,SUM(oth_committed_cost*actual_mask)			oth_committed_cost
+      ,SUM(bill_labor_hrs*contract_mask*actual_mask)							billable_ppl_eff
+      ,SUM(labor_hrs*actual_mask)								ppl_eff
+      ,SUM(equipment_hours*actual_mask)				equip_eff
+      ,SUM(revenue*contract_mask*orig_rev_bgt_mask)						orig_bud_revenue
+      ,SUM(revenue*contract_mask*orig_rev_bgt2_mask)						orig_bud2_revenue
+      ,SUM(revenue*contract_mask*rev_bgt_mask)		curr_bud_revenue
+      ,SUM(revenue*contract_mask*rev_bgt_mask)		curr_bud2_revenue
+      ,SUM(revenue*contract_mask*rev_fct_mask)					fcst_revenue
+      ,SUM(revenue*contract_mask*actual_mask)			revenue
+      ,SUM(revenue*contract_mask*actual_mask)			total_revenue
+     ,SUM(billable_equipment_hours*contract_mask*actual_mask)			billable_equip_eff	  
+     , period_id                                                                   
+    ,SUM(raw_cost*cst_bgt_mask)									curr_bud_raw_cost	  
+	,SUM(equipment_brdn_cost*actual_mask)		equip_burdened_cost	
+      ,(SUM(raw_cost*cst_fct_mask) - NVL(SUM(raw_cost*actual_mask),0) )			etc_raw_cost	  
+	 ,(SUM(revenue*contract_mask*cst_fct_mask)  - NVL(SUM(revenue*contract_mask*actual_mask),0) )			etc_revenue	
+	 ,SUM(raw_cost*cst_bgt2_mask)								curr_bud_raw_cost2
+	,start_date Startdate
+,end_date Enddate	  
+	   FROM (
+       SELECT /*+ NO_MERGE */
+        fct.project_id
+      , fct.project_element_id
+      , TIME.period_name
+	  ,TO_CHAR(TIME.time_id) period_id
+	  ,contract_mask contract_mask 
+	  ,capital_mask capital_mask 
+	  ,TO_NUMBER(DECODE(fct.plan_version_id,plnver.actual_ver_id,1,null))           actual_mask		  
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,cst_bud_type_id,DECODE(fct.plan_version_id,plnver.orig_cst_bud_ver_id,1,-4,DECODE(fct.plan_type_code, 'C', 1, 'A', 1, null),null),null))  orig_cst_bgt_mask 	
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,cst_bud_type_id2,DECODE(fct.plan_version_id,plnver.orig_cst_bud_ver_id2,1,-4,DECODE(fct.plan_type_code, 'C', 1, 'A', 1, null),null),null)) orig_cst_bgt2_mask		
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,cst_bud_type_id,DECODE(fct.plan_version_id,plnver.cst_bud_ver_id,1,-3,DECODE(fct.plan_type_code, 'C', 1, 'A', 1, null),null),null))       cst_bgt_mask 
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,cst_bud_type_id2,DECODE(fct.plan_version_id,plnver.cst_bud_ver_id2,1,-3,DECODE(fct.plan_type_code, 'C', 1, 'A', 1, null),null),null))      cst_bgt2_mask	 
+	   ,TO_NUMBER(DECODE(fct.plan_type_id,cst_fcst_type_id,DECODE(fct.plan_version_id,plnver.cst_fcst_ver_id,1,-3,DECODE(fct.plan_type_code, 'C', 1, 'A', 1, null),null),null))      cst_fct_mask 
+	   ,TO_NUMBER(DECODE(fct.plan_type_id,rev_bud_type_id,DECODE(fct.plan_version_id,plnver.orig_rev_bud_ver_id,1,-4,DECODE(fct.plan_type_code, 'R', 1, 'A', 1, null),null),null))  orig_rev_bgt_mask	  
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,rev_bud_type_id2,DECODE(fct.plan_version_id,plnver.orig_rev_bud_ver_id2,1,-4,DECODE(fct.plan_type_code, 'R', 1, 'A', 1, null),null),null)) orig_rev_bgt2_mask	  
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,rev_bud_type_id,DECODE(fct.plan_version_id,plnver.rev_bud_ver_id,1,-3,DECODE(fct.plan_type_code, 'R', 1, 'A', 1, null),null),null))       rev_bgt_mask	 
+	   ,TO_NUMBER(DECODE(fct.plan_type_id,rev_bud_type_id2,DECODE(fct.plan_version_id,plnver.rev_bud_ver_id2,1,-3,DECODE(fct.plan_type_code, 'R', 1, 'A', 1, null),null),null) )     rev_bgt2_mask	  
+	  ,TO_NUMBER(DECODE(fct.plan_type_id,rev_fcst_type_id,DECODE(fct.plan_version_id,plnver.rev_fcst_ver_id,1,-3,DECODE(fct.plan_type_code, 'R', 1, 'A', 1, null),null),null))      rev_fct_mask  	 
+	,fct.brdn_cost
+	,fct.labor_hrs
+	,fct.equipment_hours
+	,fct.bill_brdn_cost
+	,fct.capitalizable_brdn_cost
+	,fct.raw_cost
+	, fct.labor_raw_cost
+	, fct.labor_brdn_cost
+	, fct.sup_inv_committed_cost
+	, fct.po_committed_cost
+	, fct.pr_committed_cost
+	, fct.oth_committed_cost
+	,fct.bill_labor_hrs
+	, fct.revenue
+	,fct.billable_equipment_hours
+	, fct.equipment_brdn_cost
+	,TIME.start_date	
+	,TIME.end_date
+     FROM PJI_FP_XBS_ACCUM_F  fct,
+	 (	
+			    SELECT name  period_name,ent_period_id time_id, 32
+period_type_id,start_date,end_date
+                FROM pji_time_ent_period_v	
+				WHERE end_date >=
+NVL(TO_DATE(:1,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:2,'j'),end_date)	  
+                AND :3 LIKE 'PJI_TIME_ENT%'	
+				AND :4 = 'PERIOD'
+			UNION ALL
+			    SELECT name  period_name,ent_qtr_id time_id, 64
+period_type_id,start_date,end_date
+                FROM pji_time_ent_qtr_v				 
+                WHERE end_date >= NVL(TO_DATE(:5,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:6,'j'),end_date)	  			
+                  AND :7 LIKE 'PJI_TIME_ENT%'	
+				AND :8 = 'QTR'
+			UNION ALL
+			    SELECT name  period_name,ent_year_id time_id, 128
+period_type_id,start_date,end_date
+                FROM pji_time_ent_year_v				 
+                WHERE end_date >= NVL(TO_DATE(:9,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:10,'j'),end_date)	  	  
+                AND :11 LIKE 'PJI_TIME_ENT%'	
+				AND :12 = 'YEAR'	  
+            UNION ALL
+                SELECT name  period_name, cal_period_id time_id,32
+period_type_id,start_date,end_date
+                FROM pji_time_cal_period_v 
+			    WHERE end_date >= NVL(TO_DATE(:13,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:14,'j'),end_date)
+				AND calendar_id=:15
+                AND :16 LIKE 'PJI_TIME_CAL%' 
+				AND :17 = 'PERIOD'				  			
+  			UNION ALL
+			    SELECT name  period_name, cal_qtr_id time_id,64
+period_type_id,start_date,end_date
+                FROM pji_time_cal_qtr_v 
+				WHERE end_date >=
+NVL(TO_DATE(:18,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:19,'j'),end_date)
+				AND calendar_id=:20
+                AND :21 LIKE 'PJI_TIME_CAL%' 
+				AND :22 = 'QTR'
+		    UNION ALL
+			    SELECT name  period_name, cal_year_id time_id, 128
+period_type_id,start_date,end_date
+                FROM pji_time_cal_year_v
+				WHERE end_date >=
+NVL(TO_DATE(:23,'j'),start_date)
+				AND start_date <= NVL(TO_DATE(:24,'j'),end_date)
+				AND calendar_id=:25
+                AND :26 LIKE 'PJI_TIME_CAL%' 
+				AND :27 = 'YEAR'
+        ) TIME
+	    , ( SELECT  :28 actual_ver_id
+		           ,:29 orig_cst_bud_ver_id
+            	   ,:30 orig_cst_bud_ver_id2
+		           ,:31 cst_bud_ver_id
+		           ,:32 cst_bud_ver_id2
+		           ,:33 cst_fcst_ver_id
+		           ,:34 orig_rev_bud_ver_id
+		           ,:35 orig_rev_bud_ver_id2
+		           ,:36 rev_bud_ver_id
+		           ,:37 rev_bud_ver_id2
+		           ,:38 rev_fcst_ver_id
+		           ,'N' wbs_rollup_N_para
+				   ,:39 contract_mask
+				   ,:40 indirect_mask
+				   ,:41 capital_mask
+					,-1 actual_type_id
+					,:42 cst_bud_type_id
+					,:43 cst_bud_type_id2
+					,:44 cst_fcst_type_id
+					,:45 rev_bud_type_id   
+					,:46 rev_bud_type_id2
+					,:47 rev_fcst_type_id 
+        FROM dual) plnver
+		WHERE 1=1
+        AND fct.project_id = :48
+        AND fct.rbs_version_id = :49
+        AND fct.rbs_element_id = :50
+		AND fct.project_element_id = :51
+        AND fct.rbs_aggr_level IN(:52,:53)
+      	AND fct.wbs_rollup_flag IN(:54,plnver.wbs_rollup_N_para)
+        AND fct.prg_rollup_flag IN( :55,'N')
+        AND fct.currency_code = :56
+        AND bitand(fct.curr_record_type_id,:57) = :58
+        AND fct.time_id = TIME.time_id
+        AND fct.period_type_id = TIME.period_type_id
+        AND fct.calendar_type = :59
+        AND fct.plan_version_id IN (plnver.actual_ver_id
+					,plnver.orig_cst_bud_ver_id
+					,plnver.orig_cst_bud_ver_id2
+					,plnver.cst_bud_ver_id
+					,plnver.cst_bud_ver_id2
+					,plnver.cst_fcst_ver_id
+					,plnver.orig_rev_bud_ver_id
+					,plnver.orig_rev_bud_ver_id2
+					,plnver.rev_bud_ver_id
+					,plnver.rev_bud_ver_id2
+					,plnver.rev_fcst_ver_id
+					,DECODE(fct.prg_rollup_flag, 'Y', -3,-99)
+					,DECODE(fct.prg_rollup_flag, 'Y', -4,-99) )
+and plan_type_id in(
+					plnver.actual_type_id						
+					,plnver.cst_bud_type_id             
+					,plnver.cst_bud_type_id2           
+					,plnver.cst_fcst_type_id              
+					,plnver.rev_bud_type_id             
+					,plnver.rev_bud_type_id2           
+					,plnver.rev_fcst_type_id              
+		)		
+		UNION ALL
+SELECT
+	   TIME.project_id
+     , projelm.project_element_id		
+     , TIME.period_name
+	 ,TO_CHAR(TIME.time_id) period_id
+	 ,NULL contract_mask 
+	, NULL capital_mask 
+	  ,TO_NUMBER(NULL)           actual_mask		  
+	  ,TO_NUMBER(NULL)  orig_cst_bgt_mask 	
+	  ,TO_NUMBER(NULL) orig_cst_bgt2_mask		
+	  ,TO_NUMBER(NULL)       cst_bgt_mask 
+	  ,TO_NUMBER(NULL)      cst_bgt2_mask	 
+	   ,TO_NUMBER(NULL)      cst_fct_mask 
+	   ,TO_NUMBER(NULL)  orig_rev_bgt_mask	  
+	  ,TO_NUMBER(NULL) orig_rev_bgt2_mask	  
+	  ,TO_NUMBER(NULL)       rev_bgt_mask	 
+	   ,TO_NUMBER(NULL)      rev_bgt2_mask	  
+	  ,TO_NUMBER(NULL)      rev_fct_mask  	 
+	,TO_NUMBER(NULL) brdn_cost
+	,TO_NUMBER(NULL) labor_hrs
+	,TO_NUMBER(NULL) equipment_hours
+	,TO_NUMBER(NULL) bill_brdn_cost
+	,TO_NUMBER(NULL) capitalizable_brdn_cost
+	,TO_NUMBER(NULL) raw_cost
+	,TO_NUMBER(NULL) labor_raw_cost
+	,TO_NUMBER(NULL) labor_brdn_cost
+	,TO_NUMBER(NULL) sup_inv_committed_cost
+	,TO_NUMBER(NULL) po_committed_cost
+	,TO_NUMBER(NULL) pr_committed_cost
+	,TO_NUMBER(NULL) oth_committed_cost
+	,TO_NUMBER(NULL) bill_labor_hrs
+	,TO_NUMBER(NULL) revenue
+	,TO_NUMBER(NULL) billable_equipment_hours
+	,TO_NUMBER(NULL) equipment_brdn_cost
+	,start_date	
+	,end_date
+	  FROM  
+	  (	
+	             SELECT pji.name  period_name, proj.project_id,
+pji.ent_period_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_ent_period_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:60
+				 AND pji.end_date >=
+NVL(TO_DATE(:61,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:62,'j'),pji.end_date)
+                 AND :63 LIKE 'PJI_TIME_ENT%'
+				 AND :64 = 'PERIOD'
+			UNION ALL
+			    SELECT pji.name  period_name, proj.project_id,
+pji.ent_qtr_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_ent_qtr_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:65
+				 AND pji.end_date >=
+NVL(TO_DATE(:66,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:67,'j'),pji.end_date)
+                 AND :68 LIKE 'PJI_TIME_ENT%'
+				 AND :69 = 'QTR'
+			UNION ALL
+			     SELECT pji.name  period_name, proj.project_id,
+pji.ent_year_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_ent_year_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:70
+				 AND pji.end_date >=
+NVL(TO_DATE(:71,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:72,'j'),pji.end_date)
+                 AND :73 LIKE 'PJI_TIME_ENT%'
+				 AND :74 = 'YEAR'			  				    
+             UNION ALL				  
+			 SELECT pji.name  period_name, proj.project_id,
+pji.cal_period_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_cal_period_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:75
+				 AND pji.end_date >=
+NVL(TO_DATE(:76,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:77,'j'),pji.end_date)
+				 AND pji.calendar_id=:78
+                 AND :79 LIKE 'PJI_TIME_CAL%'  
+				 AND :80 = 'PERIOD'
+			UNION ALL
+			     SELECT pji.name  period_name, proj.project_id,
+pji.cal_qtr_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_cal_qtr_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:81
+				 AND pji.end_date >=
+NVL(TO_DATE(:82,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:83,'j'),pji.end_date)
+				 AND pji.calendar_id=:84
+                 AND :85 LIKE 'PJI_TIME_CAL%' 
+				 AND :86 = 'QTR'
+			UNION ALL
+			    SELECT pji.name  period_name, proj.project_id,
+pji.cal_year_id time_id,pji.start_date,pji.end_date
+                 FROM
+                 pji_time_cal_year_v pji,
+				 pa_projects_all proj
+				 WHERE proj.project_id=:87
+				 AND pji.end_date >=
+NVL(TO_DATE(:88,'j'),pji.start_date)
+				 AND pji.start_date <=
+NVL(TO_DATE(:89,'j'),pji.end_date)
+				 AND pji.calendar_id=:90
+                 AND :91 LIKE 'PJI_TIME_CAL%'  
+				 AND :92 = 'YEAR'
+			) TIME, (SELECT TO_NUMBER(:93) project_element_id FROM
+dual) projelm				
+				) innersql
+       GROUP BY innersql.start_date,innersql.end_date,innersql.period_id, innersql.period_name
+ORDER BY innersql.start_date
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.97" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PeriodName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PERIOD_NAME"
+      Expression="PERIOD_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBudCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_COST"
+      Expression="ORIG_BUD_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBudCost2"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_COST2"
+      Expression="ORIG_BUD_COST2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_COST"
+      Expression="CURR_BUD_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudCost2"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_COST2"
+      Expression="CURR_BUD_COST2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudPplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_PPL_EFF"
+      Expression="CURR_BUD_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudEquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_EQUIP_EFF"
+      Expression="CURR_BUD_EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBud2PplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD2_PPL_EFF"
+      Expression="CURR_BUD2_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBud2EquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD2_EQUIP_EFF"
+      Expression="CURR_BUD2_EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBudPplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_PPL_EFF"
+      Expression="ORIG_BUD_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBudEquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_EQUIP_EFF"
+      Expression="ORIG_BUD_EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBud2PplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD2_PPL_EFF"
+      Expression="ORIG_BUD2_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBud2EquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD2_EQUIP_EFF"
+      Expression="ORIG_BUD2_EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudCostOfWorkSchd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BUD_COST_OF_WORK_SCHD"
+      Expression="BUD_COST_OF_WORK_SCHD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FcstCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_COST"
+      Expression="FCST_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FcstPplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_PPL_EFF"
+      Expression="FCST_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FcstEquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_EQUIP_EFF"
+      Expression="FCST_EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillableCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BILLABLE_COST"
+      Expression="BILLABLE_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CapitalizableCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CAPITALIZABLE_COST"
+      Expression="CAPITALIZABLE_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RAW_COST"
+      Expression="RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalBurdenedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_BURDENED_COST"
+      Expression="TOTAL_BURDENED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActCostWorkPerf"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ACT_COST_WORK_PERF"
+      Expression="ACT_COST_WORK_PERF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PplRawCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPL_RAW_COST"
+      Expression="PPL_RAW_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PplTotalBurdCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPL_TOTAL_BURD_COST"
+      Expression="PPL_TOTAL_BURD_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupInvCommittedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUP_INV_COMMITTED_COST"
+      Expression="SUP_INV_COMMITTED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoCommittedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_COMMITTED_COST"
+      Expression="PO_COMMITTED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrCommittedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PR_COMMITTED_COST"
+      Expression="PR_COMMITTED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OthCommittedCost"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OTH_COMMITTED_COST"
+      Expression="OTH_COMMITTED_COST"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillablePplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BILLABLE_PPL_EFF"
+      Expression="BILLABLE_PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PplEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPL_EFF"
+      Expression="PPL_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EquipEff"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EQUIP_EFF"
+      Expression="EQUIP_EFF"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBudRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_REVENUE"
+      Expression="ORIG_BUD_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigBud2Revenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD2_REVENUE"
+      Expression="ORIG_BUD2_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_REVENUE"
+      Expression="CURR_BUD_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBud2Revenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD2_REVENUE"
+      Expression="CURR_BUD2_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FcstRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_REVENUE"
+      Expression="FCST_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Revenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REVENUE"
+      Expression="REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalRevenue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_REVENUE"
+      Expression="TOTAL_REVENUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ETC"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ETC"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ETC_PPL_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ETC_PPL_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NON_BILLABLE_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NON_BILLABLE_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ETC_EQUIP_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ETC_EQUIP_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NON_CAPITALIZABLE_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NON_CAPITALIZABLE_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BURDEN_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BURDEN_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PPL_BURDEN_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPL_BURDEN_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TOTAL_COMMITTED_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_COMMITTED_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TOT_BUD_CST_COMM_CST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOT_BUD_CST_COMM_CST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NON_BILLABLE_PPL_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NON_BILLABLE_PPL_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NON_BILLABLE_EQUIP_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NON_BILLABLE_EQUIP_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EFFECTIVE_LABOR_MULTIPLIER"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVE_LABOR_MULTIPLIER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PCT_SPENT_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PCT_SPENT_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PCT_COMPLETE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PCT_COMPLETE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PCT_SPENT_PPL_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PCT_SPENT_PPL_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PCT_SPENT_EQUIP_EFF"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PCT_SPENT_EQUIP_EFF"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CAPT_CST_PCT_TOT_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CAPT_CST_PCT_TOT_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_COST_VARI_ORIG_BUDG"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_COST_VARI_ORIG_BUDG"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_COST_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_COST_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_COST_VAR_ORIG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_COST_VAR_ORIG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="COST_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="COST_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_PPL_EFF_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_PPL_EFF_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ORIG_BUD_MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ORIG_BUD2_MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD2_MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD2_MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD2_MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ORIG_BUD_MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD_MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ORIG_BUD2_MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORIG_BUD2_MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD2_MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD2_MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MARGIN"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MARGIN_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MARGIN_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_REV_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_REV_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="REV_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REV_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MARGIN_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MARGIN_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MARGIN_PCT_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MARGIN_PCT_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CUR_REV_BUD_VAR_ORIG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CUR_REV_BUD_VAR_ORIG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MARGIN_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_MARGIN_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MAR_VAR_ORIG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTRFCST_MAR_VAR_ORIG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_MAR_PCT_VAR_ORIG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_MAR_PCT_VAR_ORIG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MARGIN_PCT_VARIANCE"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_MARGIN_PCT_VARIANCE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_MARGIN_PCT_VAR_ORIG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_MARGIN_PCT_VAR_ORIG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_EQUIP_EFF_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_EQUIP_EFF_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BillableEquipEff"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BillableEquipEff"
+      Expression="BillableEquipEff"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodId"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PeriodId"
+      Expression="PeriodId"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PPF_MSR_CV"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPF_MSR_CV"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_COST_VAR_PCT_FRM_ORG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_COST_VAR_PCT_FRM_ORG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_MAR_VAR_FRM_ORG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_MAR_VAR_FRM_ORG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CURR_BUD_REV_VAR_PCT_FRM_ORG_BUD"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_BUD_REV_VAR_PCT_FRM_ORG_BUD"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EQUIP_EFF_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EQUIP_EFF_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FCST_COST_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FCST_COST_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MAR_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAR_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NON_BILLABLE_COST_PCT_OF_TOT_COST"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NON_BILLABLE_COST_PCT_OF_TOT_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ORG_BUD_BURD_COST_VAR"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_BUD_BURD_COST_VAR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PPL_EFF_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PPL_EFF_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="REV_VAR_PCT"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REV_VAR_PCT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudRawCost"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CurrBudRawCost"
+      Expression="CurrBudRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EquipBurdenedCost"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EquipBurdenedCost"
+      Expression="EquipBurdenedCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EtcRawCost"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EtcRawCost"
+      Expression="EtcRawCost"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EtcRevenue"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EtcRevenue"
+      Expression="EtcRevenue"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrBudRawCost2"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CurrBudRawCost2"
+      Expression="CurrBudRawCost2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Startdate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="Startdate"
+      Expression="Startdate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Enddate"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="ENDDATE"
+      Expression="ENDDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PctSpentEffort"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VIEW_ATTR"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

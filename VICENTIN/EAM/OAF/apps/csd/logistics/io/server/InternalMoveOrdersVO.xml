@@ -1,0 +1,703 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: InternalMoveOrdersVO.xml 120.0.12010000.3 2010/05/13 14:44:01 subhat noship $ -->
+
+<ViewObject
+   Name="InternalMoveOrdersVO"
+   OrderBy="order_number"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.csd.logistics.io.server.InternalMoveOrdersVORowImpl"
+   ComponentClass="oracle.apps.csd.logistics.io.server.InternalMoveOrdersVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT InternalMoveOrdersEO.PRODUCT_TRANSACTION_ID, 
+       InternalMoveOrdersEO.REPAIR_LINE_ID, 
+       InternalMoveOrdersEO.ACTION_TYPE, 
+       InternalMoveOrdersEO.ACTION_CODE, 
+       InternalMoveOrdersEO.INTERFACE_TO_OM_FLAG, 
+       InternalMoveOrdersEO.BOOK_SALES_ORDER_FLAG, 
+       InternalMoveOrdersEO.RELEASE_SALES_ORDER_FLAG, 
+       InternalMoveOrdersEO.SHIP_SALES_ORDER_FLAG, 
+       InternalMoveOrdersEO.SUB_INVENTORY, 
+       InternalMoveOrdersEO.LOT_NUMBER, 
+       InternalMoveOrdersEO.CREATED_BY, 
+       InternalMoveOrdersEO.CREATION_DATE, 
+       InternalMoveOrdersEO.LAST_UPDATED_BY, 
+       InternalMoveOrdersEO.LAST_UPDATE_DATE, 
+       InternalMoveOrdersEO.LAST_UPDATE_LOGIN, 
+       InternalMoveOrdersEO.CONTEXT, 
+       InternalMoveOrdersEO.ATTRIBUTE1, 
+       InternalMoveOrdersEO.ATTRIBUTE2, 
+       InternalMoveOrdersEO.ATTRIBUTE3, 
+       InternalMoveOrdersEO.ATTRIBUTE4, 
+       InternalMoveOrdersEO.ATTRIBUTE5, 
+       InternalMoveOrdersEO.ATTRIBUTE6, 
+       InternalMoveOrdersEO.ATTRIBUTE7, 
+       InternalMoveOrdersEO.ATTRIBUTE8, 
+       InternalMoveOrdersEO.ATTRIBUTE9, 
+       InternalMoveOrdersEO.ATTRIBUTE10, 
+       InternalMoveOrdersEO.ATTRIBUTE11, 
+       InternalMoveOrdersEO.ATTRIBUTE12, 
+       InternalMoveOrdersEO.ATTRIBUTE13, 
+       InternalMoveOrdersEO.ATTRIBUTE14, 
+       InternalMoveOrdersEO.ATTRIBUTE15, 
+       InternalMoveOrdersEO.OBJECT_VERSION_NUMBER, 
+       InternalMoveOrdersEO.PROD_TXN_STATUS, 
+       InternalMoveOrdersEO.PROD_TXN_CODE, 
+       InternalMoveOrdersEO.REQ_HEADER_ID, 
+       InternalMoveOrdersEO.REQ_LINE_ID, 
+       InternalMoveOrdersEO.ORDER_HEADER_ID, 
+       InternalMoveOrdersEO.ORDER_LINE_ID, 
+       nvl(InternalMoveOrdersEO.QUANTITY_RECEIVED,0) QUANTITY_RECEIVED, 
+       nvl(InternalMoveOrdersEO.QUANTITY_SHIPPED,0) QUANTITY_SHIPPED, 
+       InternalMoveOrdersEO.LOCATOR_ID, 
+       InternalMoveOrdersEO.SUB_INVENTORY_RCVD, 
+       InternalMoveOrdersEO.EXP_QUANTITY, 
+       InternalMoveOrdersEO.INVENTORY_ITEM_ID, 
+       InternalMoveOrdersEO.RCV_INTO_ORG, 
+       InternalMoveOrdersEO.RCV_INTO_OU, 
+       InternalMoveOrdersEO.SHIP_FROM_ORG, 
+       InternalMoveOrdersEO.SHIP_FROM_OU,
+       --fl.meaning LineType,
+       ooh.order_number,
+       pr.segment1 requisition,
+       'N' SelectFlag,
+       msi.concatenated_Segments item,
+       msi.description,
+       msi.primary_unit_of_measure uom,
+       msi.primary_uom_code,
+       org1.name ship_from_ou_name,
+       org2.name ship_from_org_name,
+       org3.name rcv_into_ou_name,
+       org4.name rcv_into_org_name,
+       decode(InternalMoveOrdersEO.REQ_HEADER_ID, null,'false','true')    
+       itemGroupReadOnly,
+       po_lookup.displayed_field ReqStatus,
+       (CASE WHEN nvl(ooh.cancelled_flag,'N') = 'Y'
+		THEN 'Cancelled'
+	    WHEN ooh.open_flag = 'N'
+	        THEN 'Closed'
+	    WHEN ooh.booked_flag = 'Y'
+                THEN 'Booked'
+	    ELSE 'Entered'
+	END) OrderStatus,
+       prl.need_by_date,
+       prl.deliver_to_location_id rcvIntoDestinationId,
+       (select hl.location_code from hr_locations hl
+	where location_id = prl.deliver_to_location_id
+	AND inventory_organization_id = InternalMoveOrdersEO.RCV_INTO_ORG 
+       )locationCode,
+       decode(nvl(InternalMoveOrdersEO.order_header_id,-1),-1,
+'false','true') shipFromReadOnly,
+msi.serial_number_control_code,
+decode(nvl(InternalMoveOrdersEO.req_header_id,-1),-1,'false','true') RcvIntoReadOnly
+FROM   CSD_PRODUCT_TRANSACTIONS InternalMoveOrdersEO,
+       --FND_lookups fl,
+       OE_ORDER_HEADERS_ALL ooh,
+       PO_REQUISITION_HEADERS_ALL pr,
+       PO_REQUISITION_LINES_ALL prl,
+       OE_ORDER_LINES_ALl ool,
+       mtl_system_items_kfv msi,
+       hr_all_organization_units org1,
+       hr_all_organization_units org2,
+       hr_all_organization_units org3,
+       hr_all_organization_units org4,
+       po_lookup_codes po_lookup
+WHERE InternalMoveOrdersEO.repair_line_id = :1
+/*AND   InternalMoveOrdersEO.action_type = fl.lookup_code
+AND   fl.lookup_type = 'CSD_PROD_ACTION_TYPE'*/
+AND   InternalMoveOrdersEO.order_header_id = ooh.header_id(+)
+AND   InternalMoveOrdersEO.req_header_id = pr.requisition_header_id(+)
+AND   InternalMoveOrdersEO.order_line_id = ool.line_id(+)
+AND   InternalMoveOrdersEO.inventory_item_id = msi.inventory_item_id(+)
+AND   msi.organization_id = fnd_profile.value('CSD_DEF_REP_INV_ORG')
+AND   InternalMoveOrdersEO.ship_from_ou = org1.organization_id(+)
+AND   InternalMoveOrdersEO.ship_from_org = org2.organization_id(+)
+AND   InternalMoveOrdersEO.rcv_into_ou = org3.organization_id(+)
+AND   InternalMoveOrdersEO.rcv_into_org = org4.organization_id(+)
+AND   po_lookup.lookup_type = 'AUTHORIZATION STATUS'
+AND   po_lookup.lookup_code = nvl(pr.authorization_status,'INCOMPLETE')
+AND   InternalMoveOrdersEO.req_header_id = prl.requisition_header_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <EntityUsage
+      Name="InternalMoveOrdersEO"
+      Entity="oracle.apps.csd.schema.server.InternalMoveOrdersEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="ProductTransactionId"
+      IsNotNull="true"
+      EntityAttrName="ProductTransactionId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="PRODUCT_TRANSACTION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RepairLineId"
+      IsNotNull="true"
+      EntityAttrName="RepairLineId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="REPAIR_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionType"
+      EntityAttrName="ActionType"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ACTION_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionCode"
+      EntityAttrName="ActionCode"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ACTION_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterfaceToOmFlag"
+      EntityAttrName="InterfaceToOmFlag"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="INTERFACE_TO_OM_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BookSalesOrderFlag"
+      EntityAttrName="BookSalesOrderFlag"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="BOOK_SALES_ORDER_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReleaseSalesOrderFlag"
+      EntityAttrName="ReleaseSalesOrderFlag"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="RELEASE_SALES_ORDER_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipSalesOrderFlag"
+      EntityAttrName="ShipSalesOrderFlag"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="SHIP_SALES_ORDER_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubInventory"
+      EntityAttrName="SubInventory"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="SUB_INVENTORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LotNumber"
+      EntityAttrName="LotNumber"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="LOT_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsNotNull="true"
+      EntityAttrName="CreatedBy"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsNotNull="true"
+      EntityAttrName="CreationDate"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Context"
+      EntityAttrName="Context"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="CONTEXT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      EntityAttrName="Attribute1"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      EntityAttrName="Attribute2"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      EntityAttrName="Attribute3"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE3" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      EntityAttrName="Attribute4"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE4" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      EntityAttrName="Attribute5"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE5" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      EntityAttrName="Attribute6"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE6" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      EntityAttrName="Attribute7"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE7" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      EntityAttrName="Attribute8"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE8" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      EntityAttrName="Attribute9"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE9" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      EntityAttrName="Attribute10"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE10" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      EntityAttrName="Attribute11"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE11" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      EntityAttrName="Attribute12"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE12" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      EntityAttrName="Attribute13"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE13" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      EntityAttrName="Attribute14"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE14" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      EntityAttrName="Attribute15"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ATTRIBUTE15" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsNotNull="true"
+      EntityAttrName="ObjectVersionNumber"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="OBJECT_VERSION_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProdTxnStatus"
+      EntityAttrName="ProdTxnStatus"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="PROD_TXN_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProdTxnCode"
+      EntityAttrName="ProdTxnCode"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="PROD_TXN_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReqHeaderId"
+      EntityAttrName="ReqHeaderId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="REQ_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReqLineId"
+      EntityAttrName="ReqLineId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="REQ_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderHeaderId"
+      EntityAttrName="OrderHeaderId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ORDER_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderLineId"
+      EntityAttrName="OrderLineId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="ORDER_LINE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityReceived"
+      EntityAttrName="QuantityReceived"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="QUANTITY_RECEIVED" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityShipped"
+      EntityAttrName="QuantityShipped"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="QUANTITY_SHIPPED" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocatorId"
+      EntityAttrName="LocatorId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="LOCATOR_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubInventoryRcvd"
+      EntityAttrName="SubInventoryRcvd"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="SUB_INVENTORY_RCVD" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpQuantity"
+      EntityAttrName="ExpQuantity"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="EXP_QUANTITY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InventoryItemId"
+      EntityAttrName="InventoryItemId"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="INVENTORY_ITEM_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RcvIntoOrg"
+      EntityAttrName="RcvIntoOrg"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="RCV_INTO_ORG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RcvIntoOu"
+      EntityAttrName="RcvIntoOu"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="RCV_INTO_OU" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromOrg"
+      EntityAttrName="ShipFromOrg"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="SHIP_FROM_ORG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromOu"
+      EntityAttrName="ShipFromOu"
+      EntityUsage="InternalMoveOrdersEO"
+      AliasName="SHIP_FROM_OU" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrderNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORDER_NUMBER"
+      Expression="ORDER_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Requisition"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUISITION"
+      Expression="REQUISITION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Selectflag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SELECTFLAG"
+      Expression="SELECTFLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM"
+      Expression="ITEM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryUomCode"
+      IsPersistent="false"
+      Precision="3"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRIMARY_UOM_CODE"
+      Expression="PRIMARY_UOM_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromOuName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_FROM_OU_NAME"
+      Expression="SHIP_FROM_OU_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipFromOrgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIP_FROM_ORG_NAME"
+      Expression="SHIP_FROM_ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RcvIntoOuName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RCV_INTO_OU_NAME"
+      Expression="RCV_INTO_OU_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RcvIntoOrgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RCV_INTO_ORG_NAME"
+      Expression="RCV_INTO_ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Itemgroupreadonly"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="ITEMGROUPREADONLY"
+      Expression="ITEMGROUPREADONLY"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reqstatus"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQSTATUS"
+      Expression="REQSTATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Orderstatus"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORDERSTATUS"
+      Expression="ORDERSTATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="NEED_BY_DATE"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rcvintodestinationid"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RCVINTODESTINATIONID"
+      Expression="RCVINTODESTINATIONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Locationcode"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATIONCODE"
+      Expression="LOCATIONCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Shipfromreadonly"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPFROMREADONLY"
+      Expression="SHIPFROMREADONLY"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SerialNumberControlCode"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SERIAL_NUMBER_CONTROL_CODE"
+      Expression="SERIAL_NUMBER_CONTROL_CODE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rcvintoreadonly"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="RCVINTOREADONLY"
+      Expression="RCVINTOREADONLY"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Linetype"
+      IsSelected="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINETYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

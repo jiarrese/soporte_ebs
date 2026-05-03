@@ -1,0 +1,436 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<project name="soaDeployAll" default="init">
+<!--
+$Header: EbsCentralBuild.xml 120.0.12010000.8 2010/03/26 05:39:51 mmanku noship $
+Module Name:    EbsCentralBuild.xml
+Description:    EbsCentralBuild.xml  deploys BPEL artifacts.
+
+-->
+
+
+
+<!-- What this build script does :
+     Loops through every sar ( sca_<processname>.jar file in the directory under $MW_HOME/appsutil/<product_name>, extracts the DeplymentConfig plan, replaces properties from EbsGlobal11g.properties (Exceptions noted below), then uses ant-sca-deply to deploy the processes to soa-infra.
+If the flag -Dadapters=multiple is passed in then it replaces the Adapter values in the COnfig plan with preconfigured Adapters with a preset Naming Convention for the Connectino factories.
+The Adapter values in EbsBpelGlobal11g.properties file is ignored.
+The Adapters that this applies to are DbAdapter, AppsAdapter, AqAdapter.
+The Connection Factory for the desired connection ( for the particular product being installed)
+needs to have the following naming format :
+
+DbAdapter would be created as eis/DB/product-short-name_EbsDbAdapter,
+AppsAdapter would be created as eis/Apps/product-short-name_EbsAppsAdapter,
+AQAdapter would be created as eis/AQ/product-short-name_EbsAqAdapter,
+Example : eix/DB/msc_EbsDbAdapter
+
+-->
+
+  
+    
+    <property environment="env"/> 
+    <property name="src.dir" value="${basedir}"/>
+    <property name="stage.dir" value="${env.BEA_HOME}/appsutil"/>
+
+    
+    <echo> MASTER stage.dir = ${stage.dir}</echo>
+   <property name="classpath" value="${env.BEA_HOME}/modules/net.sf.antcontrib_1.0.0.0_1-0b2/lib" />
+   <property name="build.dir" value="${env.BEA_HOME}/modules/net.sf.antcontrib_1.0.0.0_1-0b2/lib" />
+
+   <property name="verbose" value="true"/>
+   <property name="debug" value="true"/>
+
+  <taskdef resource="net/sf/antcontrib/antcontrib.properties">
+     <classpath>
+      <pathelement path="${classpath}"/>
+       <pathelement location="${env.BEA_HOME}/modules/net.sf.antcontrib_1.0.0.0_1-0b2/lib/ant-contrib.jar"/>
+      <dirset dir="${build.dir}">
+        <include name="*.jar"/>
+      </dirset>
+     </classpath>
+   </taskdef>
+  
+  <taskdef name="wldeploy" classname="weblogic.ant.taskdefs.management.WLDeploy" >
+    <classpath>
+      <pathelement location="${wl.home}/server/lib/weblogic.jar"/>
+    </classpath>
+  </taskdef>
+ 
+  <target name="init"> 
+
+  <echo>IN Central Build teamsars is : ${teamsars} </echo>
+  <echo>IN Central Build filelist is : ${filelist} </echo>
+  <if>
+	<equals arg1="${fileorder}" arg2="NOTEMPTY" />
+ 	<then>
+   		<echo message="Deploying files directly from directory (without any order) " />
+                  <antcall target="projectwithlist">
+                    <param name="param1" value="value1"/>
+                  </antcall>
+ 	</then>
+ 	<else>
+   	        <echo message="Using file order list for this deployment from EbsBpelLocal.properties" />
+		<antcall target="projwithnolist">
+                   <param name="param1" value="value1"/>
+                </antcall>
+ 	</else>
+  </if>
+  </target>
+
+
+
+ <target name="projwithnolist"> 
+    <path id="library.Project">
+  	<fileset dir="${basedir}">
+    		<include name="*.jar"/>
+  	</fileset>
+	</path>
+        <echo> library.Project:${library.project}</echo>
+	<pathconvert property="javafiles"
+             pathsep=",">
+  		<path refid="library.Project"/>
+  	<flattenmapper/>
+	</pathconvert>
+	<echo> JAVAFILES IS : ${javafiles}</echo>
+	
+	<foreach list="${javafiles}" param="javafiles" target="processProjects" inheritall="true" inheritrefs="false"/>
+	
+</target>
+
+<target name="projectwithlist"> 
+
+<if>
+	     <equals arg1="${teamname}" arg2="msc" />
+	     <then>
+	       <echo message="Deploying ear files " />
+	       <antcall target="initTaskForm">
+	         <param name="teamname" value="${teamname}"/>
+	       </antcall>
+	     </then>
+	  </if>
+  <foreach list="${teamsars}" param="javafiles" target="processProjects" inheritall="true" inheritrefs="false"/>
+ 
+  <if>
+     <equals arg1="${teamname}" arg2="dpp" />
+     <then>
+       <echo message="Deploying Task Forms " />
+       <antcall target="initTaskForm">
+         <param name="teamname" value="${teamname}"/>
+       </antcall>
+     </then>
+  </if>
+</target>	
+	
+
+<target name="processProjects">
+      <echo>javafiles : ${javafiles}</echo>
+      <antcall target="deployComposite">
+         <param name="param1" value="value"/>
+      </antcall>
+
+</target>
+
+
+   <target name="extractFile">
+      <echo>javafiles : ${javafiles}</echo>
+      <mkdir dir="${src.dir}/newtemp"/>
+      <unzip src="${javafiles}"
+             dest="${src.dir}/newtemp">
+                <patternset>
+                <exclude name="EbsBpelGlobal11g.properties"/>
+                </patternset>
+      </unzip>
+      <!-- Extract the composite name and revision number from composite.xml -->
+      <xmlproperty file="${basedir}/newtemp/composite.xml" collapseAttributes="true"/>
+      <echo> javafiles :: ${javafiles} </echo>
+      <echo> composite.name :: ${composite.name} </echo>
+      <echo> composite.revision :: ${composite.revision} </echo>
+
+
+ <!-- get the qualified sar name -->
+
+   <!--  <echo>@@@@@@@@ composite.name : ${composite.name}</echo>
+
+      <fileset dir="${src.dir}" id="srchold.files">
+        <include name="**/sca_${composite.name}*.jar"/>
+      </fileset>
+      <pathconvert pathsep="" property="newSarName" refid="srchold.files"/>
+
+    -->
+ <property name="sarName" value="${src.dir}/${javafiles}"/>
+     <echo>sarName : ${newSarName}</echo>
+
+     <echo>sarName : ${newSarName}</echo>
+
+
+   </target>
+
+   <target name="processConfigplan" depends="extractFile">
+     <copy todir="${src.dir}">
+    <fileset dir="${src.dir}/newtemp">
+        <include name="**/${composite.name}*cfgplan*.xml"/>
+    </fileset>
+  </copy>
+      <property name="configplans" value="${src.dir}/${composite.name}_cfgplan.xml"/>
+      <echo>javafiles : ${javafiles}</echo>
+
+      <echo> src.dir : ${src.dir} </echo>
+      <echo> configplans : ${configplans} </echo>
+      
+      <echo> Adapter use flag is set to  ${adapters} </echo>
+
+        <if>
+	<equals arg1="${adapters}" arg2="multiple" />
+ 	<then>
+   		<echo message="*******Adapter flag set to multiple" />
+   		<echo message="+++File being changed : ${configplans}" />
+		<property name="teamdbadapter" value="eis/DB/${teamname}_EbsDbAdapter" />
+		<property name="teamappsadapter" value="eis/Apps/${teamname}_EbsAppsAdapter" />
+		<property name="teamaqadapter" value="eis/AQ/${teamname}_EbsAqAdapter" />
+      		<echo> teamdbadapter name : ${teamdbadapter} </echo>
+      		<echo> teamaqadapter name : ${teamaqadapter} </echo>
+      		<echo> teamappsadapter name : ${teamappsadapter} </echo>
+      		<replace
+                	file="${configplans}"
+                	value="defaultvalue"
+                	propertyFile="${stage.dir}/EbsBpelGlobal11g.properties">
+        	<replacefilter
+                	token="EbsDbAdapter"
+                	value="${teamdbadapter}"/>
+        	<replacefilter
+                	token="EbsAqAdapter"
+                	value="${teamaqadapter}"/>
+        	<replacefilter
+                	token="EbsAppsAdapter"
+                	value="${teamappsadapter}"/>
+        	<replacefilter
+                	token="wl.soaServerURL"
+                	property="wl.soaServerURL"/>
+        	<replacefilter
+                	token="otm.server.url"
+                	property="otm.server.url"/>
+        	<replacefilter
+                	token="ahl.EnigmaFtpAdapter"
+                	property="ahl.EnigmaFtpAdapter"/>
+        	<replacefilter
+                	token="ahl.WritePDFFtpAdapter"
+                	property="ahl.WritePDFFtpAdapter"/>
+        	<replacefilter
+                	token="ahl.enigmaFTPDir"
+                	property="ahl.enigmaFTPDir"/>
+        	<replacefilter
+                	token="ahl.enigmaFTPArchDir"
+                	property="ahl.enigmaFTPArchDir"/>
+        	<replacefilter
+                	token="ahl.enigmaPDFWriteDir"
+                	property="ahl.enigmaPDFWriteDir"/>
+        	<replacefilter
+                	token="ahl.enigmaXMLWriteDir"
+                	property="ahl.enigmaXMLWriteDir"/>
+        	<replacefilter
+                	token="ahl.readFileDir"
+                	property="ahl.readFileDir"/>
+        	<replacefilter
+                	token="ap.BPEL_DEMANTRA_WORKFLOW_URL"
+                	property="ap.BPEL_DEMANTRA_WORKFLOW_URL"/>
+        	</replace>
+ 	</then>
+ 	<else>
+   		<echo message="Using Adapter values from EbsBpelGlobal11g.properties" />
+   		<echo message="+++File being changed : ${configplans}" />
+ 		<replace
+                	file="${configplans}"
+                  	value="defaultvalue"
+                	propertyFile="${stage.dir}/EbsBpelGlobal11g.properties">
+        	<replacefilter
+                	token="EbsDbAdapter"
+                	property="EbsDbAdapter"/>
+        	<replacefilter
+                	token="EbsAqAdapter"
+                	property="EbsAqAdapter"/>
+        	<replacefilter
+                	token="EbsAppsAdapter"
+                	property="EbsAppsAdapter"/>
+        	<replacefilter
+                	token="wl.soaServerURL"
+                	property="wl.soaServerURL"/>
+        	<replacefilter
+                	token="otm.server.url"
+                	property="otm.server.url"/>
+        	<replacefilter
+                	token="ahl.EnigmaFtpAdapter"
+                	property="ahl.EnigmaFtpAdapter"/>
+        	<replacefilter
+                	token="ahl.WritePDFFtpAdapter"
+                	property="ahl.WritePDFFtpAdapter"/>
+        	<replacefilter
+                	token="ahl.enigmaFTPDir"
+                	property="ahl.enigmaFTPDir"/>
+        	<replacefilter
+                	token="ahl.enigmaFTPArchDir"
+                	property="ahl.enigmaFTPArchDir"/>
+        	<replacefilter
+                	token="ahl.enigmaPDFWriteDir"
+                	property="ahl.enigmaPDFWriteDir"/>
+        	<replacefilter
+                	token="ahl.enigmaXMLWriteDir"
+                	property="ahl.enigmaXMLWriteDir"/>
+        	<replacefilter
+                	token="ahl.readFileDir"
+                	property="ahl.readFileDir"/>
+        	<replacefilter
+                	token="ap.BPEL_DEMANTRA_WORKFLOW_URL"
+                	property="ap.BPEL_DEMANTRA_WORKFLOW_URL"/>
+        	</replace>
+ 	</else>
+	</if>
+
+   </target>
+
+
+   <target name="deployComposite" depends="processConfigplan">
+      <echo>javafiles : ${javafiles}</echo>
+
+      <!-- get the qualified sar name -->
+      <fileset dir="${src.dir}" id="srctemp.files">
+         <include name="**/sca_${composite.name}*.jar"/>
+      </fileset>
+      <pathconvert pathsep="" property="sarName" refid="srctemp.files"/>
+      <echo>sarName : ${sarName}</echo>
+
+      <!-- This section calls the WebLogic soa ant-sca-deploy.xml -->
+      <!-- and deploys the sar -->
+<!--
+      <condition property="configplans" value="null">
+       <not>
+          <isset property="${configplans}"/>
+       </not>
+    </condition>
+-->    
+<echo>Before Deployment - checking the values</echo>
+    <echo>configplans:${configplans}</echo>
+    <echo>sarName:${sarName}</echo>
+
+
+    <ant antfile="${oracle.home}/bin/ant-sca-deploy.xml" target="deploy" inheritall="true">
+        <property name="user" value="${wl.user}"/>
+        <property name="password" value="${wl.password}"/>
+        <property name="serverURL" value="${wl.soaServerURL}"/>
+        <property name="sarLocation" value="${sarName}"/>
+        <property name="overwrite" value="true"/>
+        <property name="configplan" value="${configplans}"/>
+    </ant>
+
+     <delete dir="newtemp"/>
+    
+  <delete>
+    <fileset dir="${src.dir}" includes="*_cfgplan.xml"/>
+  </delete>
+
+   </target>
+
+      <target name="ProcessProjectTemp">
+
+  <!-- compile the new unjarred files into sar using ant-sca-package -->
+
+        <echo>compile project ${project} for  environment ${deployment.plan.environment}</echo>
+        <property name="proj.compositeName" value="${sarName}"/>
+        <property name="proj.compositeDir" value="${src.dir}"/>
+
+
+
+        <propertycopy name="proj.revision" from="${composite.revision}"/>
+        <property name="proj.revision" value="1.0"/>
+
+        <echo>deploy compositeDir ${proj.compositeDir}</echo>
+<!--
+    <property name="sca-inf.classes.dir" value="{basedir}/newtemp/SCA-INF/classes"/>
+    <mkdir dir="${sca-inf.classes.dir}"/>
+-->
+    <ant antfile="${oracle.home}/bin/ant-sca-package.xml" target="package" inheritall="false">
+        <property name="oracle.home" value="${oracle.home}"/>
+        <property name="compositeDir" value="${sca.dir}/newtemp"/>
+        <property name="compositeName" value="${composite.name}"/>
+        <property name="revision" value="${composite.revision}"/>
+        <!-- java.passed.home passed to scac, this property will be
+             overwritten to the env.JAVA_HOME if such env variable is defined in OS level-->
+        <property name="java.passed.home" value="${env.JAVA_HOME}"/>
+    </ant>
+
+
+
+    </target>
+
+    <target name="deployProject">
+        <echo>deploy project ${project} for  environment ${deployment.plan.environment}</echo>
+
+
+    <property name="deploymentplan.name" value="${configplans}"/>
+    <condition property="deploymentplan.name" value="null">
+       <not>
+          <isset property="${deploymentplan.name}"/>
+       </not>
+    </condition>
+    <ant antfile="${oracle.home}/bin/ant-sca-deploy.xml" target="deploy" inheritall="false">
+        <!-- reformat of prop names -->
+        <property name="user" value="${wl.user}"/>
+        <property name="password" value="${wl.password}"/>
+        <!-- create the url for deployment -->
+        <property name="serverURL" value="${ws.serverURL}"/>
+        <!-- location of the sar -->
+        <property name="sarLocation" value=" ${sca_composite}"/>
+        <!-- force overwrite if already there -->
+        <property name="overwrite" value="true"/>
+        <!-- configplan-->
+        <property name="configplan" value="${deploymentplan.name}"/>
+    </ant>
+
+
+
+
+
+    </target>
+
+  <target name="initTaskForm">
+    <path id="application.ear">
+      <fileset dir="${stage.dir}/${teamname}">
+         <include name="*.ear"/>
+      </fileset>
+    </path>
+
+    <pathconvert property="ear.files"
+                 pathsep=",">
+      <path refid="application.ear"/>
+      <flattenmapper/>
+    </pathconvert>
+
+    <echo> teamname: ${teamname}</echo>
+    <echo> EAR files : ${ear.files}</echo>
+
+    <foreach list="${ear.files}" param="ear.file" target="deployApplication" inheritall="true" inheritrefs="false"/>
+
+  </target>
+
+  <target name="deployApplication">
+
+    <echo> EAR file : ${ear.file}</echo>
+
+    <exec executable="cut" inputstring="${ear.file}" outputproperty="ear.file.woext">
+      <arg line="-f1 -d'.'"/>
+    </exec>
+
+    <echo> EAR file without extension : ${ear.file.woext}</echo>
+
+ <!--
+    <echo message="Start undeploying application..." />
+
+    <wldeploy action="undeploy" verbose="${verbose}" debug="${debug}" name="${ear.file.woext}" adminurl="${serverURL}"
+              user="${user}" password="${password}" targets="${target.server}" failonerror="false" />
+ -->
+    <echo message="Start deploying application..." />
+
+    <wldeploy action="deploy" verbose="${verbose}" debug="${debug}" name="${ear.file.woext}" adminurl="${wl.soaAdminServerURL}"
+              user="${wl.user}" password="${wl.password}" targets="${wl.target.server}" failonerror="false"
+              source="${stage.dir}/${teamname}/${ear.file}" remote="true" upload="true" />
+
+  </target>
+
+</project>

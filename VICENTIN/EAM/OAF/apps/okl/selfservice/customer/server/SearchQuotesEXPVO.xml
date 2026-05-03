@@ -1,0 +1,366 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SearchQuotesEXPVO.xml 120.12 2008/03/07 06:23:59 udhenuko noship $ -->
+
+<ViewObject
+   Name="SearchQuotesEXPVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.selfservice.customer.server.SearchQuotesEXPVORowImpl"
+   ComponentClass="oracle.apps.okl.selfservice.customer.server.SearchQuotesEXPVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT QUOTE_NUMBER,
+	    CONTRACT_NUMBER,
+	    INNER.STATUS,
+	    START_DATE,
+	    END_DATE,
+	    EXPIRATION_DATE,
+	    QUOTE_ID,
+	    ACCEPT_CODE,
+	    KHR_ID,
+	    POLICY_TYPE,
+	    BOOKMARK_PROMPT,
+	    CA.ACCOUNT_NUMBER,
+	    QUOTE_TYPE,
+        CREATE_DATE,
+        Accept_Date
+	FROM (
+	SELECT QUOTE.POLICY_NUMBER QUOTE_NUMBER,
+	    KH.CONTRACT_NUMBER ,
+	    Sts.Meaning STATUS,
+	    QUOTE.DATE_FROM START_DATE,
+	    QUOTE.DATE_TO END_DATE,
+	    QUOTE.DATE_QUOTE_EXPIRY  EXPIRATION_DATE,
+	    QUOTE.ID           QUOTE_ID,
+	    SUBSTR(QUOTE.POLICY_NUMBER||'-'||PROD.NAME, 1, 80) BOOKMARK_PROMPT,
+	    decode(kh.sts_code,'TERMINATED','DisableAcceptQuote',decode(decode(QUOTE.ipy_id, null, 'Y','N')       ||decode(greatest(QUOTE.date_quote_expiry,sysdate), sysdate, 'N', 'Y'),
+	         'YY', 'EnableAcceptQuote', 'DisableAcceptQuote' )) accept_code,
+	    QUOTE.KHR_ID,
+	    FLPT.MEANING POLICY_TYPE,
+	    KH.CUST_ACCT_ID CUST_ACCT_ID,
+	    'INSQUOTE' QUOTE_TYPE,
+      QUOTE.Creation_Date Create_Date,
+      Quote.date_Quoted Accept_Date  
+	FROM OKL_INS_POLICIES_ALL_B QUOTE,
+	    OKL_INS_PRODUCTS_V  PROD,
+	    OKC_K_HEADERS_ALL_B KH,
+	    FND_LOOKUPS FLPT,
+            fnd_lookups Sts
+	WHERE QUOTE.KHR_ID = KH.ID 
+	    AND QUOTE.QUOTE_YN = 'Y'
+	    AND PROD.ID = QUOTE.IPT_ID
+	    AND FLPT.LOOKUP_TYPE = 'OKL_INSURANCE_TYPE'
+	    AND FLPT.LOOKUP_CODE = QUOTE.IPY_TYPE
+	    AND KH.STS_CODE IN ('BOOKED', 'TERMINATED', 'EVERGREEN')
+	    AND KH.SCS_CODE = 'LEASE'
+            AND Sts.lookup_code = DECODE(NVL(QUOTE.IPY_ID,NULL),NULL,DECODE(NVL(QUOTE.DATE_QUOTE_EXPIRY,NULL),NULL,'ACTIVE',DECODE(SIGN(MONTHS_BETWEEN(QUOTE.DATE_QUOTE_EXPIRY,SYSDATE)),1,'ACTIVE',DECODE(SIGN(MONTHS_BETWEEN(QUOTE.DATE_QUOTE_EXPIRY,SYSDATE)),-1,'EXPIRED','CONVERTED'))),'CONVERTED')
+            AND Sts.lookup_type = 'OKL_INS_QUOTE_STATUS'
+	UNION
+	SELECT TO_CHAR(QUOTE.REQUEST_NUMBER) QUOTE_NUMBER,
+	    CHR.CONTRACT_NUMBER CONTRACT_NUMBER,
+	    FL.MEANING STATUS,
+	    QUOTE.START_DATE START_DATE,
+	    QUOTE.END_DATE END_DATE,
+	    TO_DATE('','MM/DD/SYYYY')EXPIRATION_DATE,
+	    QUOTE.ID QUOTE_ID,
+	    QUOTE.REQUEST_NUMBER BOOKMARK_PROMPT,
+	    decode(chr.sts_code,'BOOKED',decode(decode(quote.request_status_code, 'ACCEPTED', 'N', 'Y')||
+	        decode(greatest(quote.end_date, sysdate), sysdate, 'N', 'Y'),
+	        'YY', 'EnableAcceptQuote', 'DisableAcceptQuote'),'DisableAcceptQuote') accept_code,        
+	    CHR.ID KHR_ID,     
+	    '' POLICY_TYPE,
+	    CHR.CUST_ACCT_ID CUST_ACCT_ID,
+	    'RENEWQUOTE' QUOTE_TYPE,
+         QUOTE.Creation_Date Create_Date,
+         Quote.payment_date Accept_Date    
+	FROM OKL_TRX_REQUESTS QUOTE,
+	    OKC_K_HEADERS_ALL_B CHR,
+	    FND_LOOKUPS FL
+	WHERE QUOTE.PARENT_KHR_ID = CHR.ID
+	    AND QUOTE.REQUEST_TYPE_CODE = 'LEASE_RENEWAL'
+	    AND FL.LOOKUP_CODE = QUOTE.REQUEST_STATUS_CODE
+	    AND FL.LOOKUP_TYPE = 'OKL_REQUEST_STATUS'
+	    AND QUOTE.REQUEST_STATUS_CODE IN ('COMPLETE', 'ACCEPTED')
+	    AND CHR.STS_CODE IN ('BOOKED','EVERGREEN','TERMINATED')
+	    AND CHR.SCS_CODE = 'LEASE'
+	UNION
+	SELECT TO_CHAR(QUOTE.QUOTE_NUMBER) QUOTE_NUMBER,
+	    CHR.CONTRACT_NUMBER CONTRACT_NUMBER,
+	    FL.MEANING STATUS,
+	    QUOTE.DATE_EFFECTIVE_FROM START_DATE,
+	    QUOTE.DATE_EFFECTIVE_TO END_DATE,
+	    QUOTE.DATE_EFFECTIVE_TO EXPIRATION_DATE,
+	    QUOTE.ID QUOTE_ID,
+	    SUBSTR(QUOTE.QUOTE_NUMBER || '-' || FL1.MEANING, 1, 80) BOOKMARK_PROMPT,
+	 decode(quote.qtp_code, 'TER_ROLL_PURCHASE','DisableAcceptQuote','TER_ROLL_WO_PURCHASE','DisableAcceptQuote', ( --add
+	 decode(CHR.sts_code,'TERMINATED','DisableAcceptQuote',
+	        decode(decode(quote.qst_code,'APPROVED','Y','N')||
+	        decode(greatest(quote.date_effective_to, sysdate), sysdate, 'N', 'Y'),'YY',
+	        'EnableAcceptQuote', 'DisableAcceptQuote')) 
+	        ))accept_code,     
+	        
+	    CHR.ID KHR_ID,     
+	    '' POLICY_TYPE,
+	    CHR.CUST_ACCT_ID CUST_ACCT_ID,
+	    'TERMQUOTE' QUOTE_TYPE,
+         QUOTE.Creation_Date Create_Date,
+         Quote.date_accepted Accept_Date  
+	FROM OKL_TRX_QUOTES_ALL_B QUOTE,
+	    OKC_K_HEADERS_ALL_B CHR,        
+	    OKL_K_HEADERS KHR,
+	    FND_LOOKUPS FL,
+	    FND_LOOKUPS FL1
+	WHERE QUOTE.KHR_ID = CHR.ID
+	  AND CHR.STS_CODE IN ('BOOKED','EVERGREEN','TERMINATED')
+	  AND CHR.SCS_CODE = 'LEASE'
+	  AND FL.LOOKUP_TYPE = 'OKL_QUOTE_STATUS'
+	  AND FL.LOOKUP_CODE = QUOTE.QST_CODE
+	  AND FL1.LOOKUP_TYPE = 'OKL_QUOTE_TYPE'
+	  AND FL1.LOOKUP_CODE = QUOTE.QTP_CODE
+	  AND CHR.ID = KHR.ID
+	)INNER,
+	HZ_CUST_ACCOUNTS CA
+	WHERE  CA.CUST_ACCOUNT_ID = CUST_ACCT_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="QuoteNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUOTE_NUMBER"
+      Expression="QUOTE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="120"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="120" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="END_DATE"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpirationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EXPIRATION_DATE"
+      Expression="EXPIRATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuoteId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUOTE_ID"
+      Expression="QUOTE_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcceptCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCEPT_CODE"
+      Expression="ACCEPT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KhrId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="KHR_ID"
+      Expression="KHR_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PolicyType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="POLICY_TYPE"
+      Expression="POLICY_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BookmarkPrompt"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BOOKMARKPROMPT"
+      Expression="BookmarkPrompt"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCOUNT_NUMBER"
+      Expression="ACCOUNT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuoteType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUOTE_TYPE"
+      Expression="QUOTE_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuoteSwitcher"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QuoteSwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionType"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FunctionType"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BookMarkSwitcher"
+      IsSelected="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="$none$"
+      AliasName="BOOKMARKSWITCHER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CreateDate"
+      Expression="CreateDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcceptDate"
+      IsPersistent="false"
+      DiscrColumn="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="AcceptDate"
+      Expression="AcceptDate"
+      SQLType="DATE" >
+   </ViewAttribute>
+</ViewObject>

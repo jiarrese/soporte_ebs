@@ -1,0 +1,436 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: RecentContractsExpVO.xml 120.16 2007/02/23 19:43:27 andixit ship $-->
+
+<ViewObject
+   Name="RecentContractsExpVO"
+   OrderBy="LAST_VISITED_DATE DESC, CONTRACT_NUMBER ASC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okc.repository.home.server.RecentContractsExpVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT x.contract_id
+      ,x.contract_number
+      ,x.contract_name
+      ,(SELECT name
+        FROM   hr_all_organization_units_tl
+        WHERE  x.org_id = organization_id
+        AND    LANGUAGE = USERENV('LANG'))AS org_name
+      ,x.contract_status
+      ,(SELECT NVL(p.full_name, u.user_name)
+        FROM   per_all_people_f p
+              ,fnd_user u
+        WHERE  u.user_id = x.last_updated_by
+        AND   u.employee_id = p.person_id (+)
+        AND   (u.employee_id IS NULL OR p.effective_start_date = (SELECT MAX(effective_start_date)
+                                                                  FROM   per_all_people_f
+                                                                  WHERE  person_id = u.employee_id))) AS last_updated_by
+      ,x.last_visited_date
+      ,x.last_update_date
+      ,x.version
+      ,x.contract_type_code
+      ,x.contract_type
+      ,x.contract_type_switcher
+      ,x.update_switcher
+      ,x.org_id
+FROM (SELECT
+          r.business_document_id AS contract_id
+          ,h.segment1 AS contract_number
+          ,NULL AS contract_name
+          ,l2.meaning AS contract_status
+          ,r.last_visited_date
+          ,h.last_update_date
+          ,h.revision_num AS version
+          ,r.business_document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewExternal' AS contract_type_switcher
+          ,'UpdateIconDisabled' AS update_switcher
+          ,h.org_id org_id
+          ,'B' intent
+          ,h.last_updated_by
+      FROM
+          po_headers h
+          ,fnd_lookup_values l2
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  h.po_header_id = r.business_document_id
+      AND  r.business_document_type IN ('PA_BLANKET','PA_CONTRACT','PO_STANDARD')
+      AND  r.business_document_type = db.document_type
+      AND  db.document_type = dtl.document_type
+      AND  dtl.language = USERENV('LANG')
+      AND  NVL(h.authorization_status, 'INCOMPLETE') = l2.lookup_code
+      AND  l2.lookup_type = 'AUTHORIZATION STATUS'
+      AND  l2.language = USERENV('LANG')
+      AND  :1 <> 'OKC_REP_SALES_WORKBENCH_USER'
+      AND  (INSTR( :2, db.intent) <> 0 OR :3 IS NULL)
+      AND  r.business_document_id = h.po_header_id
+      AND  r.user_id = :4
+          UNION ALL
+      SELECT
+           r.business_document_id AS contract_id
+          ,h.document_number AS contract_number
+          ,h.auction_title AS contract_name
+          ,(SELECT meaning
+            FROM   fnd_lookups
+            WHERE  h.negotiation_status = lookup_code
+            AND    lookup_type = 'PON_AUCTION_STATUS') AS contract_status
+          ,r.last_visited_date
+          ,h.last_update_date
+          ,h.contract_version_num AS version
+          ,r.business_document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewExternal' AS contract_type_switcher
+          ,'UpdateIconDisabled' AS update_switcher
+          ,h.org_id org_id
+          ,'B' intent
+          ,h.last_updated_by
+      FROM
+          pon_auction_headers_v h
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  h.auction_header_id = r.business_document_id
+      AND  r.business_document_type IN ('AUCTION','RFI','RFQ')
+      AND  r.business_document_type = db.document_type
+      AND  dtl.document_type = db.document_type
+      AND  dtl.language = USERENV('LANG')
+      AND  :5 <> 'OKC_REP_SALES_WORKBENCH_USER'
+      AND  (INSTR( :6, db.intent) <> 0 OR :7 IS NULL)
+      AND  r.business_document_id = h.auction_header_id
+      AND  r.user_id = :8
+          UNION ALL
+      SELECT
+           r.business_document_id AS contract_id
+          ,TO_CHAR(h.order_number) AS contract_number
+          ,h.sales_document_name AS contract_name
+          ,l.meaning AS contract_status
+          ,r.last_visited_date
+          ,h.last_update_date
+          ,h.version_number AS version
+          ,r.business_document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewInternal' AS contract_type_switcher
+          ,'UpdateIconDisabled' AS update_switcher
+          ,h.org_id org_id
+          ,'S' intent
+          ,h.last_updated_by
+      FROM
+          oe_blanket_headers h
+          ,oe_lookups l
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  r.business_document_type = 'B'
+      AND  h.flow_status_code = l.lookup_code
+      AND  l.lookup_type = 'FLOW_STATUS'
+      AND  r.business_document_type = db.document_type
+      AND  dtl.document_type = db.document_type
+      AND  dtl.language = USERENV('LANG')
+      AND  h.header_id = r.business_document_id
+      AND  ( (:9 = 'OKC_REP_SALES_WORKBENCH_USER')
+              OR
+              (INSTR( :10, db.intent) <> 0
+                 OR :11 IS NULL)
+           )
+      AND  r.business_document_id = h.header_id
+      AND  r.user_id = :12
+          UNION ALL
+      SELECT
+           r.business_document_id AS contract_id
+          ,TO_CHAR(h.order_number) AS contract_number
+          ,NULL AS contract_name
+          ,l.meaning AS contract_status
+          ,r.last_visited_date
+          ,h.last_update_date
+          ,h.version_number AS version
+          ,r.business_document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewInternal' AS contract_type_switcher
+          ,'UpdateIconDisabled' AS update_switcher
+          ,h.org_id org_id
+          ,'S' intent
+          ,h.last_updated_by
+       FROM
+          oe_order_headers h
+          ,oe_lookups l
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  r.business_document_type = 'O'
+      AND  h.flow_status_code = l.lookup_code
+      AND  l.lookup_type = 'FLOW_STATUS'
+      AND  r.business_document_type = db.document_type
+      AND  dtl.document_type = db.document_type
+      AND  dtl.language = USERENV('LANG')
+      AND  h.header_id = r.business_document_id
+      AND  ( (:13 = 'OKC_REP_SALES_WORKBENCH_USER')
+              OR
+              (INSTR( :14, db.intent) <> 0
+                 OR :15 IS NULL)
+           )
+      AND  r.business_document_id = h.header_id
+      AND  r.user_id = :16
+          UNION ALL
+      SELECT
+           r.business_document_id AS contract_id
+          ,TO_CHAR(h.quote_number) AS contract_number
+          ,h.quote_name AS contract_name
+          ,q.meaning AS contract_status
+          ,r.last_visited_date
+          ,h.last_update_date
+          ,h.quote_version AS version
+          ,r.business_document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewInternal' AS contract_type_switcher
+          ,'UpdateIconDisabled' AS update_switcher
+          ,h.org_id org_id
+          ,'S' intent
+          ,h.last_updated_by
+      FROM
+          aso_quote_headers h
+          ,aso_quote_statuses_tl q
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  r.business_document_type = 'QUOTE'
+      AND  h.quote_header_id = r.business_document_id
+      AND  h.quote_status_id = q.quote_status_id
+      AND  q.language = USERENV('LANG')
+      AND  r.business_document_type = db.document_type
+      AND  dtl.document_type = db.document_type
+      AND  dtl.language = USERENV('LANG')
+      AND  okc_rep_util_pvt.get_quote_access(
+        (SELECT resource_id
+        FROM jtf_rs_resource_extns
+        WHERE user_id = :17),
+        h.quote_number) <> 'NONE'
+      AND  ( (:18 = 'OKC_REP_SALES_WORKBENCH_USER')
+              OR
+              (INSTR( :19, db.intent) <> 0
+                 OR :20 IS NULL)
+           )
+      AND  r.business_document_id = h.quote_header_id
+      AND  r.user_id = :21
+          UNION ALL
+      SELECT
+          c.contract_id
+          ,c.contract_number
+          ,c.contract_name
+          ,l2.meaning AS contract_status
+          ,r.last_visited_date
+          ,c.contract_last_update_date AS last_update_date
+          ,c.contract_version_num AS version
+          ,db.document_type AS contract_type_code
+          ,dtl.name contract_type
+          ,'ViewInternal' AS contract_type_switcher
+          ,DECODE(OKC_REP_UTIL_PVT.has_contract_access( c.contract_id, 'OKC_REP_AU_UPDATE'),
+             'T', 'UpdateIconEnabled',
+                   'UpdateIconDisabled')
+               AS  update_switcher
+           ,c.org_id org_id
+           ,db.intent
+           ,c.contract_last_updated_by last_updated_by
+      FROM
+           okc_rep_contracts c
+          ,okc_lookups_v l2
+          ,okc_bus_doc_types_b db
+          ,okc_bus_doc_types_tl dtl
+          ,okc_rep_recent_contracts r
+      WHERE  c.contract_type = db.document_type
+      AND    dtl.document_type = db.document_type
+      AND    dtl.language = USERENV('LANG')
+      AND    c.contract_status_code = l2.lookup_code
+      AND    l2.lookup_type = 'OKC_REP_CONTRACT_STATUSES'
+      AND    OKC_REP_UTIL_PVT.has_contract_access(c.contract_id, 'OKC_REP_AU_SELECT') = 'T'
+      AND    r.business_document_id = c.contract_id
+      AND    r.business_document_type = db.document_type
+      AND    r.user_id = :22)x
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ContractId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_ID"
+      Expression="CONTRACT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractNumber"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NUMBER"
+      Expression="CONTRACT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractName"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_NAME"
+      Expression="CONTRACT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractStatus"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_STATUS"
+      Expression="CONTRACT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATED_BY"
+      Expression="LAST_UPDATED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastVisitedDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_VISITED_DATE"
+      Expression="LAST_VISITED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Version"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VERSION"
+      Expression="VERSION"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractTypeCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_TYPE_CODE"
+      Expression="CONTRACT_TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractType"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_TYPE"
+      Expression="CONTRACT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ContractTypeSwitcher"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONTRACT_TYPE_SWITCHER"
+      Expression="CONTRACT_TYPE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UpdateSwitcher"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UPDATE_SWITCHER"
+      Expression="UPDATE_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_ID"
+      Expression="ORG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

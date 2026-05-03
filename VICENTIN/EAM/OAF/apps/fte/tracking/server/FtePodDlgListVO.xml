@@ -1,0 +1,526 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FtePodDlgListVO.xml 120.5.12000000.3 2007/01/20 10:48:21 htnguyen ship $-->
+
+<ViewObject
+   Name="FtePodDlgListVO"
+   OrderBy="DELIVERY ASC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fte.tracking.server.FtePodDlgListVORowImpl"
+   ComponentClass="oracle.apps.fte.tracking.server.FtePodDlgListVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+        WND.NAME Delivery,
+        WL_PKUP.UI_LOCATION_CODE PickUpLocation,
+        WL_DRPOFF.UI_LOCATION_CODE DropOffLocation,
+        WPS.PLANNED_ARRIVAL_DATE PlannedArrivalDate,
+        WDS.PLANNED_DEPARTURE_DATE PlannedDepartureDate,
+        WLUST.MEANING ServiceLevel,
+        HZ.PARTY_NAME Carrier,
+        WLUMT.MEANING ModeofTransport,
+      (select  WLUDS.MEANING FROM WSH_LOOKUPS WLUDS 
+       WHERE WLUDS.LOOKUP_TYPE='DELIVERY_STATUS' AND
+       WND.STATUS_CODE =WLUDS.LOOKUP_CODE) Status,
+        FSSH.TRACKING_ID TRACKING_ID,
+        WND.WAYBILL WAYBILL,
+        HP_CUST.PARTY_NAME CUSTOMER_NAME,
+        (NVL(WPS.DEPARTURE_GROSS_WEIGHT,0)||' '||WT.UNIT_OF_MEASURE) GROSS_WEIGHT,
+        (NVL(WPS.DEPARTURE_VOLUME,0)||' '||VOL.UNIT_OF_MEASURE) VOLUME,
+        WDL.DELIVERY_LEG_ID DELIVERY_LEG_ID,
+	(SELECT PARTY_NAME 
+          FROM HZ_PARTIES HP_CONSG,
+                HZ_RELATIONSHIPS HPR_CONSG,
+                WSH_LOCATION_OWNERS WLO,
+                HZ_CUST_ACCOUNT_ROLES HACC_RL
+          WHERE
+            WLO.OWNER_PARTY_ID = HPR_CONSG.PARTY_ID
+            AND HPR_CONSG.SUBJECT_ID = HP_CONSG.PARTY_ID
+            AND HACC_RL.PARTY_ID = HPR_CONSG.PARTY_ID
+            AND HACC_RL.STATUS = 'A'
+            AND HPR_CONSG.STATUS = 'A'
+            AND HP_CONSG.STATUS = 'A'
+            AND WLO.WSH_LOCATION_ID = WDS.STOP_LOCATION_ID
+			AND SUBJECT_TABLE_NAME ='HZ_PARTIES' 
+			AND SUBJECT_TABLE_NAME='HZ_PARTIES' 
+			AND DIRECTIONAL_FLAG ='F'
+            AND ROWNUM = 1) CONSIGNEE_NAME,        
+        WDI.SEQUENCE_NUMBER BOL,
+        FSSH.TRANSACTION_ID TRANSACTION_ID,			
+        ( SELECT COUNT(DELIVERY_DETAIL_ID)
+             FROM
+             WSH_DELIVERY_ASSIGNMENTS WDA
+             WHERE
+                     WDA.PARENT_DELIVERY_DETAIL_ID IS NULL AND
+                     WDA.PARENT_DELIVERY_ID IS NULL AND
+         WDA.DELIVERY_ID = WND.DELIVERY_ID) NUM_OF_CONTAINERS,
+	NVL(WPS.DEPARTURE_GROSS_WEIGHT,0) SHIPMENT_WEIGHT,
+	NVL(WPS.DEPARTURE_VOLUME,0) SHIPMENT_VOLUME,
+	WPS.STOP_LOCATION_ID PickUpStopLocID,
+	WDS.STOP_LOCATION_ID DropOffStopLocID,
+	WDS.PHYSICAL_LOCATION_ID DropOffPhyLocID,
+	WND.DELIVERY_ID DELIVERYID,
+	FU.USER_ID USER_ID,
+    WDL.PARENT_DELIVERY_LEG_ID PARENT_DELIVERY_LEG_ID, WT.CARRIER_ID CARRIER_ID
+FROM 
+        WSH_NEW_DELIVERIES WND,
+        WSH_DELIVERY_LEGS WDL, 
+        WSH_TRIP_STOPS WPS, 
+        WSH_TRIP_STOPS WDS,
+        MTL_UNITS_OF_MEASURE WT, 
+        MTL_UNITS_OF_MEASURE VOL,
+        WSH_TRIPS WT,
+        HZ_PARTIES HZ,
+      	WSH_LOOKUPS WLUST,
+		WSH_LOOKUPS WLUMT,
+        HZ_PARTIES HP_CUST,
+        WSH_DOCUMENT_INSTANCES WDI,
+        FTE_SHIPMENT_STATUS_HEADERS FSSH,
+        FND_USER FU,
+        HZ_RELATIONSHIPS HPR,
+		WSH_LOCATIONS WL_PKUP,
+		WSH_LOCATIONS WL_DRPOFF		
+WHERE
+        WND.DELIVERY_ID = WDL.DELIVERY_ID
+        AND WDL.PICK_UP_STOP_ID = WPS.STOP_ID 
+        AND WDL.DROP_OFF_STOP_ID = WDS.STOP_ID
+	AND WL_PKUP.WSH_LOCATION_ID = WPS.STOP_LOCATION_ID
+	AND WL_DRPOFF.WSH_LOCATION_ID = WDS.STOP_LOCATION_ID
+        AND WPS.TRIP_ID = WT.TRIP_ID
+        AND HZ.PARTY_ID = WT.CARRIER_ID
+        AND WT.UOM_CODE = WPS.WEIGHT_UOM_CODE
+        AND VOL.UOM_CODE = WPS.VOLUME_UOM_CODE 
+      	AND WLUST.LOOKUP_TYPE(+) = 'WSH_SERVICE_LEVELS'
+	AND WLUST.LOOKUP_CODE(+) = WT.SERVICE_LEVEL
+	AND WLUMT.LOOKUP_TYPE(+) = 'WSH_MODE_OF_TRANSPORT'
+	AND WLUMT.LOOKUP_CODE(+) = WT.MODE_OF_TRANSPORT
+        AND WND.CUSTOMER_ID = HP_CUST.PARTY_ID(+)
+        AND WDI.ENTITY_NAME(+) = 'WSH_DELIVERY_LEGS'
+        AND WDI.ENTITY_ID(+) = WDL.DELIVERY_LEG_ID
+        AND WDI.DOCUMENT_TYPE(+) = 'BOL'
+        AND WDL.DELIVERY_LEG_ID = FSSH.DELIVERY_LEG_ID(+)
+        AND NVL(FSSH.TRANSACTION_ID, -99) = 
+            NVL ((SELECT  
+         max(FH.TRANSACTION_ID) 
+         FROM  
+         FTE_SHIPMENT_STATUS_HEADERS FH, 
+         FTE_SHIPMENT_STATUS_DETAILS FD,
+         FTE_DELIVERY_PROOF pod
+         where 
+         FD.TRANSACTION_ID = FH.TRANSACTION_ID AND
+         POD.TRANSACTION_ID = FH.TRANSACTION_ID  AND
+         FH.DELIVERY_LEG_ID = WDL.DELIVERY_LEG_ID
+     ), -99)
+        AND FU.PERSON_PARTY_ID = HPR.SUBJECT_ID
+        AND HPR.OBJECT_ID = WT.CARRIER_ID
+		AND HZ.PARTY_ID = HPR.OBJECT_ID
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.38" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Delivery"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY"
+      Expression="DELIVERY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pickuplocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PICKUPLOCATION"
+      Expression="PICKUPLOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dropofflocation"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DROPOFFLOCATION"
+      Expression="DROPOFFLOCATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Plannedarrivaldate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="PLANNEDARRIVALDATE"
+      Expression="PLANNEDARRIVALDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Planneddeparturedate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="PLANNEDDEPARTUREDATE"
+      Expression="PLANNEDDEPARTUREDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Servicelevel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SERVICELEVEL"
+      Expression="SERVICELEVEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Carrier"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CARRIER"
+      Expression="CARRIER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Modeoftransport"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MODEOFTRANSPORT"
+      Expression="MODEOFTRANSPORT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrackingId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRACKING_ID"
+      Expression="TRACKING_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Waybill"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WAYBILL"
+      Expression="WAYBILL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomerName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOMER_NAME"
+      Expression="CUSTOMER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrossWeight"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="44"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GROSS_WEIGHT"
+      Expression="GROSS_WEIGHT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="44" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Volume"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="44"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VOLUME"
+      Expression="VOLUME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="44" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryLegId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="44"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERY_LEG_ID"
+      Expression="DELIVERY_LEG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConsigneeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONSIGNEE_NAME"
+      Expression="CONSIGNEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BOL"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BOL"
+      Expression="BOL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumOfContainers"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NUM_OF_CONTAINERS"
+      Expression="NUM_OF_CONTAINERS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentWeight"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_WEIGHT"
+      Expression="SHIPMENT_WEIGHT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentVolume"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_VOLUME"
+      Expression="SHIPMENT_VOLUME"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Pickupstoplocid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PICKUPSTOPLOCID"
+      Expression="PICKUPSTOPLOCID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dropoffstoplocid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DROPOFFSTOPLOCID"
+      Expression="DROPOFFSTOPLOCID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Dropoffphylocid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DROPOFFPHYLOCID"
+      Expression="DROPOFFPHYLOCID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeliveryId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DELIVERYID"
+      Expression="DELIVERYID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UserId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="USER_ID"
+      Expression="USER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentDeliveryLegId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_DELIVERY_LEG_ID"
+      Expression="PARENT_DELIVERY_LEG_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IsConsolLeg"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CarrierId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CARRIER_ID"
+      Expression="CarrierId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

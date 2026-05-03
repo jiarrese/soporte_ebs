@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: WebReportMainVO.xml 120.4 2008/02/08 06:18:50 amlal ship $-->
+
+<ViewObject
+   Name="WebReportMainVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl"
+   ComponentClass="oracle.apps.ams.oa.reports.emerch.server.WebReportMainVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select plc.placement_name
+    ,nvl(imp1.imp_total,0) imp_total
+    ,nvl(imp2.imp_ident,0) imp_ident 
+    ,nvl(imp1.imp_total,0) - nvl(imp2.imp_ident,0) imp_anon
+    ,nvl(ctd1.ctd_total,0) ctd_total
+    ,nvl(ctd2.ctd_ident,0) ctd_ident
+    ,nvl(ctd1.ctd_total,0) - nvl(ctd2.ctd_ident,0) ctd_anon
+    ,nvl(ctd4.ctd_unique,0) ctd_unique
+    ,nvl(ctd3.ctd_response,0) ctd_response
+    , round(decode( (nvl(ctd1.ctd_total,0) - nvl(ctd2.ctd_ident,0)), 0 , 0, (nvl(ctd1.ctd_total,0) - nvl(ctd2.ctd_ident,0))/(nvl(imp1.imp_total,0) - nvl(imp2.imp_ident,0))),2) anon_ratio
+    , round(decode( nvl(ctd2.ctd_ident,0), 0 , 0, ctd2.ctd_ident/imp2.imp_ident),2) ident_ratio
+    ,imp1.schedule_id
+from 
+    (
+        select distinct(pl_vl.placement_name), wt.schedule_id, wt.PLACEMENT_ID
+        from AMS_WEB_PLACEMENTS_vL pl_vl, ams_web_tracking wt
+        WHERE pl_vl.PLACEMENT_ID = wt.PLACEMENT_ID
+    )plc,
+    (
+        select count(wt.web_tracking_id)imp_total, wt.schedule_id, wt.PLACEMENT_ID
+        from ams_web_tracking wt
+        group by wt.schedule_id, wt.PLACEMENT_ID
+    ) imp1,
+    (
+        select count(wt.web_tracking_id)imp_ident, wt.schedule_id, wt.PLACEMENT_ID
+        from ams_web_tracking wt
+        where wt.party_id not in (select customer_id
+                                from fnd_user
+                                where user_name = (select  substr(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,1,INSTR(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,'/')-1)
+                                from dual) )
+        group by wt.schedule_id, wt.PLACEMENT_ID
+    ) imp2,
+    (
+        select count(wt.web_tracking_id) ctd_total,wt.schedule_id, wt.PLACEMENT_ID
+        from ams_web_tracking wt,
+            jtf_ih_activities acti
+        where wt.web_tracking_id = acti.doc_id
+        and acti.doc_ref = 'IMPRESSION_TRACK'
+        group by wt.schedule_id, wt.PLACEMENT_ID
+    )ctd1,
+    (
+        select count(wt.web_tracking_id) ctd_ident,wt.schedule_id, wt.PLACEMENT_ID
+        from ams_web_tracking wt,
+            jtf_ih_activities acti
+        where wt.web_tracking_id = acti.doc_id
+        and acti.doc_ref = 'IMPRESSION_TRACK'
+        AND wt.party_id not IN (select customer_id
+                                from fnd_user
+                                where user_name = (select  substr(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,1,INSTR(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,'/')-1)
+                                from dual) )
+        group by wt.schedule_id, wt.PLACEMENT_ID
+    )ctd2,
+    (
+        select count(distinct (wt.party_id)) ctd_response, wt.schedule_id, wt.PLACEMENT_ID
+        from ams_web_tracking wt,
+            jtf_ih_activities acti
+        where wt.web_tracking_id = acti.doc_id
+        and acti.doc_ref = 'IMPRESSION_TRACK'
+        AND wt.party_id not in (select customer_id
+                                from fnd_user
+                                where user_name = (select  substr(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,1,INSTR(FND_WEB_SEC.GET_GUEST_USERNAME_PWD,'/')-1)
+                                from dual) )
+        group by wt.schedule_id, wt.PLACEMENT_ID
+    )ctd3,
+    (
+      select count (distinct(mdia.SOURCE_ID))ctd_unique,wt.schedule_id, wt.PLACEMENT_ID
+      from ams_web_tracking wt,
+            ams_ctds ctd,
+            --ozf_act_offers oaf,
+            jtf_ih_activities acti,
+            jtf_ih_media_items mdia
+        where wt.web_tracking_id = acti.doc_id
+        and  acti.doc_ref = 'IMPRESSION_TRACK'
+        and mdia.MEDIA_ID = acti.MEDIA_ID
+        group by wt.schedule_id, wt.PLACEMENT_ID    
+     )ctd4
+where imp1.schedule_id = :1
+and imp1.schedule_id = plc.schedule_id(+)
+and imp1.PLACEMENT_ID = plc.PLACEMENT_ID (+)
+and imp1.schedule_id = imp2.schedule_id(+)
+and imp1.PLACEMENT_ID = imp2.PLACEMENT_ID (+)
+and imp1.schedule_id = ctd1.schedule_id (+)
+and imp1.PLACEMENT_ID = ctd1.PLACEMENT_ID (+)
+and imp1.schedule_id = ctd2.schedule_id (+)
+and imp1.PLACEMENT_ID = ctd2.PLACEMENT_ID (+)
+and imp1.schedule_id = ctd3.schedule_id (+)
+and imp1.PLACEMENT_ID = ctd3.PLACEMENT_ID (+)
+and imp1.schedule_id = ctd4.schedule_id (+)
+and imp1.PLACEMENT_ID = ctd4.PLACEMENT_ID (+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.7" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.ams.fwk.server.CMEViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PlacementName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PLACEMENT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="PLACEMENT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImpTotal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IMP_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="IMP_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImpIdent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IMP_IDENT"
+      ColumnType="VARCHAR2"
+      Expression="IMP_IDENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImpAnon"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IMP_ANON"
+      ColumnType="VARCHAR2"
+      Expression="IMP_ANON"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtdTotal"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTD_TOTAL"
+      ColumnType="VARCHAR2"
+      Expression="CTD_TOTAL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtdIdent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTD_IDENT"
+      ColumnType="VARCHAR2"
+      Expression="CTD_IDENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtdAnon"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTD_ANON"
+      ColumnType="VARCHAR2"
+      Expression="CTD_ANON"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtdUnique"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTD_UNIQUE"
+      ColumnType="VARCHAR2"
+      Expression="CTD_UNIQUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CtdResponse"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CTD_RESPONSE"
+      ColumnType="VARCHAR2"
+      Expression="CTD_RESPONSE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AnonRatio"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ANON_RATIO"
+      ColumnType="VARCHAR2"
+      Expression="ANON_RATIO"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IdentRatio"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="IDENT_RATIO"
+      ColumnType="VARCHAR2"
+      Expression="IDENT_RATIO"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ScheduleId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SCHEDULE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SCHEDULE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

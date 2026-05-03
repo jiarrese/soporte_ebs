@@ -1,0 +1,232 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PaFpCiRevSubmitTableVO.xml 120.5 2007/07/03 05:34:56 rthumma ship $ -->
+
+<ViewObject
+   Name="PaFpCiRevSubmitTableVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pa.finplan.server.PaFpCiRevSubmitTableVORowImpl"
+   ComponentClass="oracle.apps.pa.finplan.server.PaFpCiRevSubmitTableVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+inr.amt_type as amt_type, 
+inr.labor_hours as labor_hours, 
+inr.raw_cost as raw_cost, 
+inr.burdened_cost as burdened_cost,
+inr.revenue as revenue,
+inr.margin as margin,
+inr.margin_percent as margin_percent,
+inr.equipment_hours as equipment_hours
+FROM (
+select
+0 as sequence_id,
+'Current Working' as amt_type,  
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CURRENT_WORKING_VERSION','PLANNED',NULL ),0)) as labor_hours,
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CURRENT_WORKING_VERSION','EQUIPMENT',NULL ),0)) as equipment_hours,
+NVL(sum(NVL(bv.total_project_raw_cost,0)),0) as raw_cost, 
+NVL(sum(NVL(bv.total_project_burdened_cost,0)),0) as burdened_cost,
+NVL(sum(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)),0) as revenue,
+SUM(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+SUM(DECODE(pfp.margin_derived_from_code,
+              'R', NVL(bv.total_project_raw_cost,0),
+              NVL(bv.total_project_burdened_cost,0))) as margin,
+DECODE(sum(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0)),
+              0, 0,
+              null, null,
+              (sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+			  sum(DECODE(pfp.margin_derived_from_code,
+                     'R', NVL(bv.total_project_raw_cost,0),
+                     NVL(bv.total_project_burdened_cost,0)))) /
+					 sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)) * 100) as margin_percent
+from pa_budget_versions bv, pa_proj_fp_options pfp
+where bv.project_id = :0
+and bv.project_id = pfp.project_id
+and pfp.fin_plan_option_level_code = 'PLAN_TYPE'
+and pfp.fin_plan_type_id = :1
+and bv.ci_id is null
+and bv.current_working_flag = 'Y'
+and (NVL(bv.approved_rev_plan_type_flag,'N') = 'Y' OR NVL(bv.approved_cost_plan_type_flag,'N') = 'Y')
+union all
+select 
+1 as sequence_id, 
+'Change Order' as amt_type,
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CTRL_ITEM_VERSION','PLANNED',bv.ci_id ),0)) as labor_hours,
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CTRL_ITEM_VERSION','EQUIPMENT',bv.ci_id ),0)) as equipment_hours,
+NVL(sum(NVL(bv.total_project_raw_cost,0)),0) as raw_cost, 
+NVL(sum(NVL(bv.total_project_burdened_cost,0)),0) as burdened_cost,
+NVL(sum(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)),0) as revenue,
+SUM(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+SUM(DECODE(pfp.margin_derived_from_code,
+              'R', NVL(bv.total_project_raw_cost,0),
+              NVL(bv.total_project_burdened_cost,0))) as margin,
+DECODE(sum(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0)),
+              0, 0,
+              null, null,
+              (sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+			  sum(DECODE(pfp.margin_derived_from_code,
+                     'R', NVL(bv.total_project_raw_cost,0),
+                     NVL(bv.total_project_burdened_cost,0)))) /
+					 sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)) * 100) as margin_percent 
+from pa_budget_versions bv, pa_proj_fp_options pfp
+where bv.project_id = :2
+and bv.project_id  = pfp.project_id
+and pfp.fin_plan_option_level_code = 'PLAN_TYPE'
+and pfp.fin_plan_type_id = :3
+and bv.ci_id = :4
+and (NVL(bv.approved_rev_plan_type_flag,'N') = 'Y' OR NVL(bv.approved_cost_plan_type_flag,'N') = 'Y')
+union all
+select 
+2 as sequence_id,
+'Proposed Total' as amt_type, 
+max(decode(bv.ci_id,null,0,nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CTRL_ITEM_VERSION','PLANNED',bv.ci_id ),0)))+ 
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CURRENT_WORKING_VERSION','PLANNED',NULL ),0)) as labor_hours,
+max(decode(bv.ci_id,null,0,nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CTRL_ITEM_VERSION','EQUIPMENT',bv.ci_id ),0)))+ 
+max(nvl(pa_fin_plan_utils.Get_Approved_Budget_Ver_Qty(bv.project_id,'CURRENT_WORKING_VERSION','EQUIPMENT',NULL ),0)) as equipment_hours,
+NVL(sum(NVL(bv.total_project_raw_cost,0)),0) as raw_cost, 
+NVL(sum(NVL(bv.total_project_burdened_cost,0)),0) as burdened_cost,
+NVL(sum(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)),0) as revenue,
+SUM(NVL(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+SUM(DECODE(pfp.margin_derived_from_code,
+              'R', NVL(bv.total_project_raw_cost,0),
+              NVL(bv.total_project_burdened_cost,0))) as margin,
+DECODE(sum(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0)),
+              0, 0,
+              null, null,
+              (sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0))-
+			  sum(DECODE(pfp.margin_derived_from_code,
+                     'R', NVL(bv.total_project_raw_cost,0),
+                     NVL(bv.total_project_burdened_cost,0)))) /
+					 sum(nvl(DECODE(bv.approved_rev_plan_type_flag,'Y',bv.total_project_revenue,0),0)) * 100) as margin_percent
+from pa_budget_versions bv, pa_proj_fp_options pfp
+where 
+(bv.project_id = :5
+and bv.project_id = pfp.project_id
+and pfp.fin_plan_option_level_code = 'PLAN_TYPE'
+and pfp.fin_plan_type_id = :6
+and bv.ci_id is null
+and bv.current_working_flag = 'Y'
+and (NVL(bv.approved_rev_plan_type_flag,'N') = 'Y' OR NVL(bv.approved_cost_plan_type_flag,'N') = 'Y'))
+OR
+(bv.project_id = :7
+and bv.project_id = pfp.project_id
+and pfp.fin_plan_option_level_code = 'PLAN_TYPE'
+and pfp.fin_plan_type_id = :8
+and bv.ci_id = :9
+and (NVL(bv.approved_rev_plan_type_flag,'N') = 'Y' OR NVL(bv.approved_cost_plan_type_flag,'N') = 'Y'))
+) inr
+order by inr.sequence_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access" />
+   </DesignTime>
+   <ViewAttribute
+      Name="amttype"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMT_TYPE"
+      Expression="AMT_TYPE"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="laborhours"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LABOR_HOURS"
+      Expression="LABOR_HOURS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="rawcost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RAW_COST"
+      Expression="RAW_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="burdenedcost"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BURDENED_COST"
+      Expression="BURDENED_COST"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="revenue"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REVENUE"
+      Expression="REVENUE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="margin"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MARGIN"
+      Expression="MARGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="marginpercent"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="MARGIN_PERCENT"
+      Expression="MARGIN_PERCENT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EquipmentHours"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EQUIPMENT_HOURS"
+      Expression="EQUIPMENT_HOURS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="fMarginPercent"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

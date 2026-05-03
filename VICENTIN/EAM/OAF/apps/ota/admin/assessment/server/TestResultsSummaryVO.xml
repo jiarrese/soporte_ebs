@@ -1,0 +1,397 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: TestResultsSummaryVO.xml 120.4 2008/01/31 10:06:22 aabalakr noship $ -->
+
+<ViewObject
+   Name="TestResultsSummaryVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select	
+      decode(b.mastery_score, null, 0, b.mastery_score) || decode(b.grade_flag, 'P','%') mastery_score ,
+      b.total_attempts  total_attempts,
+      round(b.attempt_total_score/total_attempts, 2) || decode(b.grade_flag, 'P','%') attempt_avg_score,
+	  decode(b.attempt_max_score, null, 0, b.attempt_max_score) || decode(b.grade_flag, 'P','%') attempt_max_score,
+	  decode(b.attempt_min_score, null, 0, b.attempt_min_score) || decode(b.grade_flag, 'P','%') attempt_min_score,
+	  decode(b.attempt_std_dev, null, 0, b.attempt_std_dev) attempt_std_dev,
+	  round(decode(b.attempt_total_time, null, 0, b.attempt_total_time), 2) attempt_total_time,
+	  round(b.attempt_total_time/b.total_attempts,2) attempt_average_time,
+      b.first_attempt, 
+	  b.last_attempt,
+	  c.total_users,
+	  decode(c.users_passed, null, 0, c.users_passed) users_passed,
+	  decode(c.users_failed, null, 0, c.users_failed) users_failed,
+	  decode(c.users_completed,null, 0, c.users_completed) users_completed,
+      c.total_users - ( decode(c.users_passed, null, 0, c.users_passed)+ 
+ 	                     decode(c.users_failed, null, 0, c.users_failed)+
+						 decode(c.users_completed, null, 0, c.users_completed)) users_incomplete,
+	  round(total_users_time/(total_users*60),2) users_avg_time,
+	  round(total_users_score/total_users,2) || decode(b.grade_flag, 'P','%') users_avg_score,
+	  d.num_ques,
+	  d.num_correct,
+	  d.num_incorrect,
+          d.num_skipped
+	  from (
+   	  select 
+          max(lo.mastery_score)mastery_score ,
+		  max(t.grade_flag) grade_flag,
+          count(a.attempt_id)  total_attempts,
+          sum(decode(a.score,-1000,null,a.score)) attempt_total_score, 
+          max(decode(a.score, -1000, 0, a.score)) attempt_max_score,
+          min(decode(a.score, -1000, 0, a.score)) attempt_min_score,
+	      round(stddev(decode(a.score, -1000, 0, a.score)), 2) attempt_std_dev,
+	      sum(a.time/60) attempt_total_time,
+   	      min(a.creation_date) first_attempt,
+	      max(a.last_update_date) last_attempt
+          from ota_attempts a, ota_learning_objects lo, ota_tests t
+	      where 
+		  t.test_id = lo.test_id 
+	      and a.learning_object_id =  lo.learning_object_id  
+          and a.time > 0
+          and (a.score >= 0 or a.score = -1000) 
+          and lo.test_id = :1
+	)b,
+	(select count(user_id) total_users, 
+	  sum(decode(p.lesson_status,'P',1,0)) users_passed,
+      sum(decode(p.lesson_status,'F',1,0)) users_failed,
+      sum(decode(p.lesson_status,'C',1,0)) users_completed,
+	  sum(time) total_users_time,  
+      sum(decode(p.score, -1000, 0, p.score)) total_users_score 
+    from ota_performances p, ota_learning_objects lo
+    where 
+       p.attempt_id is not null 
+	   and p.learning_object_id  = lo.learning_object_id 
+       and p.time > 0
+       and (p.score >= 0 or p.score = -1000) 
+	   and lo.test_id is not null
+       and lo.test_id = :2
+	)c,
+(select question_stat.num_ques,
+       correct_stat.num_correct,
+       question_stat.num_skipped,
+       question_stat.num_ques-(question_stat.num_skipped+ correct_stat.num_correct+free_text_stat.num_correct)  num_incorrect	    
+from
+(select  count(utq.object_id) num_ques,
+decode(sum(decode(utq.skipped_flag, 'Y', 1, 0)), null, 0,sum(decode(utq.skipped_flag, 'Y', 1, 0))) num_skipped
+from
+ota_attempts a, ota_utest_questions utq
+where
+a.attempt_id=utq.attempt_id and
+utq.object_type_flag='Q' and
+a.test_id = :3 and 
+a.time > 0 and
+(a.score >= 0 OR a.score=-1000) 
+) question_stat,
+(
+ select count(utq.object_id) num_correct
+ from ota_attempts a, ota_utest_questions utq 
+ where 
+ a.attempt_id=utq.attempt_id and
+ utq.object_type_flag='Q' and
+ a.test_id = :4 and 
+ a.time > 0 and
+ (a.score >= 0 OR a.score=-1000) and
+ utq.points_awarded is not null and 
+ exists 
+ (select 'x' from ota_utest_responses utr,ota_response_types resp
+      where utr.user_test_question_id = utq.user_test_question_id
+      and utr.response_type_id = resp.response_type_id
+      and resp.type_flag != 'X')
+)correct_stat,
+(
+ select count(utq.object_id) num_correct
+ from ota_attempts a, ota_utest_questions utq
+ where
+ a.attempt_id=utq.attempt_id and
+ utq.object_type_flag='Q' and
+ a.test_id = :5 and
+ a.time > 0 and
+ (a.score >= 0 OR a.score=-1000) and
+ utq.points_awarded is not null and
+ exists
+ (select 'x' from ota_utest_responses utr,ota_response_types resp
+      where utr.user_test_question_id = utq.user_test_question_id
+      and utr.response_type_id = resp.response_type_id
+      and resp.type_flag = 'X')
+)free_text_stat
+)d
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="MasteryScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="MASTERY_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="MASTERY_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalAttempts"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_ATTEMPTS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_ATTEMPTS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptAvgScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="ATTEMPT_AVG_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_AVG_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptMaxScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="ATTEMPT_MAX_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_MAX_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptMinScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="ATTEMPT_MIN_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_MIN_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptStdDev"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ATTEMPT_STD_DEV"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_STD_DEV"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptTotalTime"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ATTEMPT_TOTAL_TIME"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_TOTAL_TIME"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttemptAverageTime"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ATTEMPT_AVERAGE_TIME"
+      ColumnType="VARCHAR2"
+      Expression="ATTEMPT_AVERAGE_TIME"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FirstAttempt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="FIRST_ATTEMPT"
+      ColumnType="VARCHAR2"
+      Expression="FIRST_ATTEMPT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastAttempt"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="LAST_ATTEMPT"
+      ColumnType="VARCHAR2"
+      Expression="LAST_ATTEMPT"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalUsers"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOTAL_USERS"
+      ColumnType="VARCHAR2"
+      Expression="TOTAL_USERS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersPassed"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USERS_PASSED"
+      ColumnType="VARCHAR2"
+      Expression="USERS_PASSED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersFailed"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USERS_FAILED"
+      ColumnType="VARCHAR2"
+      Expression="USERS_FAILED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersCompleted"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USERS_COMPLETED"
+      ColumnType="VARCHAR2"
+      Expression="USERS_COMPLETED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersIncomplete"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USERS_INCOMPLETE"
+      ColumnType="VARCHAR2"
+      Expression="USERS_INCOMPLETE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersAvgTime"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="USERS_AVG_TIME"
+      ColumnType="VARCHAR2"
+      Expression="USERS_AVG_TIME"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UsersAvgScore"
+      IsPersistent="false"
+      Precision="41"
+      Type="java.lang.String"
+      AliasName="USERS_AVG_SCORE"
+      ColumnType="VARCHAR2"
+      Expression="USERS_AVG_SCORE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumQues"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUM_QUES"
+      ColumnType="VARCHAR2"
+      Expression="NUM_QUES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumCorrect"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUM_CORRECT"
+      ColumnType="VARCHAR2"
+      Expression="NUM_CORRECT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumIncorrect"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUM_INCORRECT"
+      ColumnType="VARCHAR2"
+      Expression="NUM_INCORRECT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumSkipped"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NUM_SKIPPED"
+      ColumnType="VARCHAR2"
+      Expression="NUM_SKIPPED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

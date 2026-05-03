@@ -1,0 +1,266 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AsgSynchSumWeeklyVO.xml 120.2.12010000.3 2009/05/21 06:52:40 ravir ship $ -->
+
+<ViewObject
+   Name="AsgSynchSumWeeklyVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.csm.adminUI.sync.server.AsgSynchSumWeeklyVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select nvl(total_count, 0) total_count, 
+       nvl(failure_count, 0) failure_count, 
+       nvl(success_count, 0) success_count, 
+       decode(total_count, 0,0,round((nvl(failure_count,0)/total_count)*100)) failure_percent,
+       nvl(elapsed_avg, 0) elapsed_avg, 
+       nvl(elapsed_max, 0) elapsed_max, 
+       nvl(upload_avg, 0) upload_avg, 
+       nvl(upload_max, 0) upload_max,
+       nvl(download_avg, 0) download_avg, 
+       nvl(download_max, 0) download_max, 
+       decode(time_range,0,'Sunday',
+                         1,'Monday',
+                         2,'Tusday',
+                         3,'Wednesday',
+                         4,'Thursday',
+                         5,'Friday',
+                         6,'Saturday') time_display,
+        time_range        
+from (
+select total_count, 
+       failure_count, 
+       success_count, 
+       elapsed_avg, 
+       elapsed_max, 
+       upload_avg, 
+       upload_max, 
+       download_avg, 
+       download_max, 
+       e.time_range-f.time_range time_range
+  from (
+  select sum(a.result_count) total_count, 
+       sum(b.result_count) failure_count,
+       sum(c.result_count) success_count,
+       avg(elapsed_avg) elapsed_avg, 
+       sum(elapsed_max) elapsed_max, 
+       sum(upload_avg) upload_avg, 
+       sum(upload_max) upload_max,
+       sum(download_avg) download_avg, 
+       sum(download_max) download_max, 
+       d.time_range time_range
+  from (
+        select count(*) result_count, 
+               round(avg(sync_his.finish_time-sync_his.start_time)*86400) elapsed_avg, 
+               round(max(sync_his.finish_time-sync_his.start_time)*86400) elapsed_max, 
+               round(avg(sync_his.upload_byte_count)) upload_avg,  
+               round(max(sync_his.upload_byte_count)) upload_max,  
+               round(avg(sync_his.download_byte_count)) download_avg, 
+               round(max(sync_his.download_byte_count)) download_max,  
+               trunc(sync_his.start_time) time_range,
+               sync_his.device_platform
+          from mobileadmin.c$sync_history sync_his, asg_user au
+          where trunc(sync_his.start_time)>=:1
+          and trunc(sync_his.start_time)<=:2
+          and sync_his.device_platform like :3
+          and sync_his.client_id = au.user_name
+          and au.enabled='Y'
+      group by trunc(sync_his.start_time), sync_his.device_platform
+      order by time_range
+      ) a,
+     (select count(*) result_count, 
+             trunc(sync_his.start_time) time_range, sync_his.device_platform
+        from mobileadmin.c$sync_history sync_his, asg_user au
+         where trunc(sync_his.start_time)>=:4
+           and trunc(sync_his.start_time)<=:5
+           and sync_his.result='FAILURE'
+           and sync_his.device_platform like :6
+           and sync_his.client_id = au.user_name
+           and au.enabled='Y'
+    group by trunc(sync_his.start_time), sync_his.device_platform
+   order by time_range
+    ) b,
+     (select count(*) result_count, 
+             trunc(sync_his.start_time) time_range, sync_his.device_platform
+        from mobileadmin.c$sync_history sync_his, asg_user au
+         where trunc(sync_his.start_time)>=:7
+           and trunc(sync_his.start_time)<=:8
+           and sync_his.result='SUCCESS'
+           and sync_his.device_platform like :9
+           and sync_his.client_id = au.user_name
+           and au.enabled='Y'
+       group by trunc(sync_his.start_time), sync_his.device_platform
+      order by time_range    
+    ) c,
+    (select 0,time_range, ''
+         from ( select to_date(:10,:11) time_range from dual          
+          union          select to_date(:12,:13)+1 time_range from dual          
+          union          select to_date(:14,:15)+2 time_range from dual
+          union          select to_date(:16,:17)+3 time_range from dual          
+          union          select to_date(:18,:19)+4 time_range from dual          
+          union          select to_date(:20,:21)+5 time_range from dual          
+          union          select to_date(:22,:23)+6 time_range from dual          
+      )) d
+where a.time_range=b.time_range(+)
+  and a.time_range=c.time_range(+)
+  and a.device_platform like b.device_platform(+)
+  and a.device_platform like c.device_platform(+)
+  and d.time_range=a.time_range(+)
+group by d.time_range
+order by d.time_range) e,
+(select to_date(:24,:25) time_range from dual) f
+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TotalCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_COUNT"
+      Expression="TOTAL_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FailureCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FAILURE_COUNT"
+      Expression="FAILURE_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SuccessCount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUCCESS_COUNT"
+      Expression="SUCCESS_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FailurePercent"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="FAILURE_PERCENT"
+      Expression="FAILURE_PERCENT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ElapsedAvg"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ELAPSED_AVG"
+      Expression="ELAPSED_AVG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ElapsedMax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ELAPSED_MAX"
+      Expression="ELAPSED_MAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UploadAvg"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UPLOAD_AVG"
+      Expression="UPLOAD_AVG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UploadMax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UPLOAD_MAX"
+      Expression="UPLOAD_MAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DownloadAvg"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOWNLOAD_AVG"
+      Expression="DOWNLOAD_AVG"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DownloadMax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOWNLOAD_MAX"
+      Expression="DOWNLOAD_MAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimeDisplay"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TIME_DISPLAY"
+      Expression="TIME_DISPLAY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TimeRange"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TIME_RANGE"
+      Expression="TIME_RANGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

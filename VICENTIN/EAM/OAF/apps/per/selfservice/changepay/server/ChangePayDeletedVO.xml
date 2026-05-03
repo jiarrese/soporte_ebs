@@ -1,0 +1,302 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChangePayDeletedVO.xml 120.3.12010000.2 2010/04/12 11:34:24 vkodedal ship $ -->
+
+<ViewObject
+   Name="ChangePayDeletedVO"
+   OrderBy="change_date desc"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.changepay.server.ChangePayDeletedVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.changepay.server.ChangePayDeletedVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select   
+    ppt.CHANGE_DATE, 
+    decode(to_char(ppt.DATE_TO, 'dd/mm/rrrr'), '31/12/4712', to_date(null), ppt.DATE_TO)
+    date_to,
+    to_char(ppt.PROPOSED_SALARY_N) PROPOSED_SALARY_N,
+    ppt.PROPOSED_SALARY_N PROPOSED_SALARY_NUM,
+    to_char(ppt.CHANGE_AMOUNT_N) CHANGE_AMOUNT_N, 
+    ppt.CHANGE_AMOUNT_N CHANGE_AMOUNT_NUM,
+    round(ppt.CHANGE_PERCENTAGE, 6) CHANGE_PERCENTAGE,  
+    ppb.PAY_BASIS, 
+    ppb.PAY_ANNUALIZATION_FACTOR,
+    pet.INPUT_CURRENCY_CODE,
+    'AA11' status,
+    'AWAITING_APPROVAL' TRANSACTION_STATUS,
+    'AWAITING_APPROVAL' status_name,
+    ppt.PROPOSED_SALARY_N * CASE WHEN (ppb.PAY_ANNUALIZATION_FACTOR = null AND ppb.PAY_BASIS = 'PERIOD') THEN   per_saladmin_utility.get_pay_annualization_factor(ppt.assignment_id,ppt.CHANGE_DATE, ppb.PAY_ANNUALIZATION_FACTOR,ppb.PAY_BASIS) 
+    ELSE ppb.PAY_ANNUALIZATION_FACTOR END AS annual_equiv,
+ ppt.transaction_id transaction_id,
+CASE WHEN (ppb.pay_basis = 'HOURLY') THEN  PER_SSHR_CHANGE_PAY.get_fte_factor(ppt.assignment_id, ppt.change_date,ppt.transaction_id)                     ELSE 1 END AS fte_factor,
+    to_char(null) annual_equiv_num
+from per_pay_transactions ppt,
+     per_pay_bases ppb,
+     pay_input_values_f piv,
+     pay_element_types_f pet,
+     hr_api_transactions hrtxn
+where ppt.assignment_id = :1
+  -- Query Delete actions which comes from different transactions.
+  AND (ppt.item_key <> :2 AND ppt.status = 'DELETE')
+  AND ppt.parent_pay_transaction_id is null
+  AND ppb.pay_basis_id = ppt.pay_basis_id
+  AND ppb.input_value_id = piv.input_value_id
+  AND change_date BETWEEN piv.effective_start_date AND piv.effective_end_date
+  AND piv.element_type_id = pet.element_type_id 
+  AND change_date  BETWEEN pet.effective_start_date AND pet.effective_end_date  
+  and ppt.transaction_id=hrtxn.transaction_id
+  and hrtxn.status<>'AC'
+Union
+  Select 
+    pay.CHANGE_DATE, 
+    decode(to_char(pay.DATE_TO, 'dd/mm/rrrr'), '31/12/4712', to_date(null), pay.DATE_TO)        date_to, 
+    to_char(pay.PROPOSED_SALARY_N) PROPOSED_SALARY_N, 
+    pay.PROPOSED_SALARY_N PROPOSED_SALARY_NUM,
+    to_char(null) CHANGE_AMOUNT_N,
+    null CHANGE_AMOUNT_NUM, 	
+    null change_percentage,
+    ppb.PAY_BASIS,
+    ppb.PAY_ANNUALIZATION_FACTOR,
+    pet.INPUT_CURRENCY_CODE,
+    decode(APPROVED,'Y','A11','AA11') STATUS, 
+    decode(APPROVED,'Y','APPROVED','AWAITING_APPROVAL') TRANSACTION_STATUS, 
+    decode(APPROVED,'Y','APPROVED','AWAITING_APPROVAL') status_name,
+    pay.PROPOSED_SALARY_N * CASE WHEN (ppb.PAY_ANNUALIZATION_FACTOR = null AND ppb.PAY_BASIS = 'PERIOD') THEN per_saladmin_utility.get_pay_annualization_factor(pay.assignment_id,CHANGE_DATE,ppb.PAY_ANNUALIZATION_FACTOR,ppb.PAY_BASIS) 
+                                 ELSE ppb.PAY_ANNUALIZATION_FACTOR END AS annual_equiv,
+    null transaction_id,
+CASE WHEN (ppb.pay_basis = 'HOURLY') THEN  PER_SALADMIN_UTILITY.get_fte_factor(pay.assignment_id, pay.change_date)                     
+			ELSE 1 END AS fte_factor,
+    to_char(null) annual_equiv_num                         
+from per_pay_proposals pay, 
+     per_all_assignments_f paaf,
+     per_pay_bases ppb,
+     pay_input_values_f piv,
+     pay_element_types_f pet 
+where pay.assignment_id = :3
+  AND pay.assignment_id =  paaf.assignment_id
+  AND change_date  BETWEEN paaf.effective_start_date AND paaf.effective_end_date
+  AND ppb.pay_basis_id = paaf.pay_basis_id AND ppb.input_value_id = piv.input_value_id
+  AND change_date  BETWEEN piv.effective_start_date AND piv.effective_end_date
+  AND piv.element_type_id = pet.element_type_id
+  AND change_date BETWEEN pet.effective_start_date AND pet.effective_end_date
+  AND pay.pay_proposal_id not in (select nvl(pay_proposal_id, -1) from per_pay_transactions
+                                    where assignment_id = pay.assignment_id)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChangeDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="CHANGE_DATE"
+      Expression="CHANGE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateTo"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DATE_TO"
+      Expression="DATE_TO"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProposedSalaryN"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROPOSED_SALARY_N"
+      Expression="PROPOSED_SALARY_N"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProposedSalaryNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROPOSED_SALARY_NUM"
+      Expression="PROPOSED_SALARY_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeAmountN"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CHANGE_AMOUNT_N"
+      Expression="CHANGE_AMOUNT_N"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeAmountNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CHANGE_AMOUNT_NUM"
+      Expression="CHANGE_AMOUNT_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangePercentage"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CHANGE_PERCENTAGE"
+      Expression="CHANGE_PERCENTAGE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayBasis"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_BASIS"
+      Expression="PAY_BASIS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayAnnualizationFactor"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAY_ANNUALIZATION_FACTOR"
+      Expression="PAY_ANNUALIZATION_FACTOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InputCurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INPUT_CURRENCY_CODE"
+      Expression="INPUT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionStatus"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRANSACTION_STATUS"
+      Expression="TRANSACTION_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusName"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_NAME"
+      Expression="STATUS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AnnualEquiv"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ANNUAL_EQUIV"
+      Expression="ANNUAL_EQUIV"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_ID"
+      Expression="TRANSACTION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FteFactor"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FTE_FACTOR"
+      Expression="FTE_FACTOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AnnualEquivNum"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ANNUAL_EQUIV_NUM"
+      Expression="ANNUAL_EQUIV_NUM"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

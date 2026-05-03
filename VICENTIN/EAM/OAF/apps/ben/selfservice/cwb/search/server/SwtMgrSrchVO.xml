@@ -1,0 +1,328 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SwtMgrSrchVO.xml 120.8 2007/12/26 13:07:01 sgnanama noship $ -->
+
+<ViewObject
+   Name="SwtMgrSrchVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.search.server.SwtMgrSrchVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.search.server.SwtMgrSrchVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct
+       pinf.employee_number                        emp_number,
+       pinf.full_name                              emp_full_name,
+       decode( :1,'BN', pinf.brief_name ,
+                   'CN', pinf.custom_name,
+                   pinf.full_name  )      emp_display_name,
+       pinf.person_id                     emp_person_id,
+       1                   emp_elig_count_all,
+       decode((select count(s1.elig_count_all)
+               from ben_cwb_summary s1
+               where s1.group_per_in_ler_id = pinf.group_per_in_ler_id
+               and   s1.group_oipl_id = -1),
+           null,'MNL',0,'MNL','ML')  emp_link_flag,
+       job.name                      emp_job,
+       pinf.email_address            emp_email,
+       decode( :2, 'BN', pinf.supervisor_brief_name ,
+                   'CN', pinf.supervisor_custom_name,
+                   pinf.supervisor_full_name) supervisor_display_name,
+       pinf.supervisor_full_name              supervisor_full_name,
+       pinf.supervisor_id                    supervisor_id,
+       decode((select count(sup_smry.elig_count_all)
+               from ben_cwb_person_info sup_pinf,
+                    ben_cwb_summary     sup_smry,
+                    per_people_f        sup_ppf
+               where sup_ppf.person_id                = pinf.supervisor_id
+               and sup_pinf.person_id               = sup_ppf.person_id
+               and sup_pinf.group_per_in_ler_id     = sup_smry.group_per_in_ler_id
+               and :3 between sup_ppf.effective_start_date and sup_ppf.effective_end_date),
+                 null,'MSNL', 0, 'MSNL', 'MSL' )                 sup_link_flag,
+      	decode(:4,null,null,
+		 (select 
+		 	decode(:5,'FN',info_mgr.full_name,'CN',info_mgr.custom_name,info_mgr.brief_name)
+		 		   from ben_cwb_person_info info_mgr,
+		 		    	    ben_cwb_group_hrchy hrchy
+		 		   where    hrchy.emp_per_in_ler_id  =pinf.group_per_in_ler_id
+		 			  and    hrchy.LVL_NUM =1
+		 			  and   hrchy.mgr_per_in_ler_id=info_mgr.group_per_in_ler_id
+		 		 ))ws_manager_display_name ,   
+   		decode(:6,null,null,
+		  (select   info_mgr.person_id
+                    from        ben_cwb_person_info  info_mgr,
+                                ben_cwb_group_hrchy  mgr_hrchy
+                    where   mgr_hrchy.emp_per_in_ler_id  = pinf.group_per_in_ler_id 
+	                        and mgr_hrchy.LVL_NUM = 1
+	                        and mgr_hrchy.mgr_per_in_ler_id = info_mgr.group_per_in_ler_id )
+	                        )ws_manager_id,
+      	decode(:7,null,null,
+		  decode ( (select count(mgr_smry.elig_count_all)  
+		 		   from     ben_cwb_person_info  info_mgr,
+                            ben_cwb_group_hrchy  mgr_hrchy,
+                            per_people_f        mgr_ppf,
+                            ben_cwb_summary     mgr_smry
+		 		   where  mgr_hrchy.emp_per_in_ler_id  = pinf.group_per_in_ler_id
+                      and mgr_hrchy.LVL_NUM = 1
+	                  and mgr_hrchy.mgr_per_in_ler_id = info_mgr.group_per_in_ler_id
+                      and mgr_smry.person_id      = info_mgr.person_id 
+                      and mgr_smry.group_pl_id = pinf.group_pl_id
+                      and mgr_smry.lf_evt_ocrd_dt = pinf.lf_evt_ocrd_dt
+                      and mgr_smry.group_oipl_id = -1
+                      and mgr_smry.person_id   = mgr_ppf.person_id),
+                      null, 'MMNL',0, 'MMNL', 'MML' )    )     ws_manager_link_flag,  
+       hr_org.name business_group
+from   per_people_f         emp_ppf,
+       ben_cwb_person_info  pinf,
+       per_jobs_tl          job,
+       per_person_type_usages_f ptu,
+       per_person_types     ppt,
+       ben_cwb_pl_dsgn      pld,
+       hr_all_organization_units_tl hr_org
+where  emp_ppf.person_id        = pinf.person_id
+       and pinf.job_id          = job.job_id(+)
+       and trunc(:8) between emp_ppf.effective_start_date and emp_ppf.effective_end_date
+       and job.language(+)	    = userenv('LANG')
+       and emp_ppf.person_id = ptu.person_id
+       and trunc(sysdate) between ptu.effective_start_date and ptu.effective_end_date
+       and ptu.person_type_id = ppt.person_type_id
+       and ppt.system_person_type        IN ('EMP','CWK','EMP_APL')
+       and pinf.group_pl_id = pld.pl_id
+       and pld.oipl_id = -1
+       and pld.lf_evt_ocrd_dt = pinf.lf_evt_ocrd_dt
+       and trunc(:9) between pld.ENRT_PERD_START_DT and pld.ENRT_PERD_END_DT
+       and pld.pl_stat_cd in ('A',:10)
+       and pinf.business_group_id = hr_org.organization_id (+)
+       and hr_org.language(+) = userenv('LANG')
+       and (:11 is null or pinf.lf_evt_ocrd_dt   =  :12)
+       and (:13 is null or pinf.group_pl_id      =  :14)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="EmpNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_NUMBER"
+      Expression="EMP_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpFullName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_FULL_NAME"
+      Expression="EMP_FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpDisplayName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_DISPLAY_NAME"
+      Expression="EMP_DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpPersonId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_PERSON_ID"
+      Expression="EMP_PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpEligCountAll"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_ELIG_COUNT_ALL"
+      Expression="EMP_ELIG_COUNT_ALL"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpLinkFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_LINK_FLAG"
+      Expression="EMP_LINK_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpJob"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_JOB"
+      Expression="EMP_JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmpEmail"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMP_EMAIL"
+      Expression="EMP_EMAIL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorDisplayName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPERVISOR_DISPLAY_NAME"
+      Expression="SUPERVISOR_DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorFullName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPERVISOR_FULL_NAME"
+      Expression="SUPERVISOR_FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUPERVISOR_ID"
+      Expression="SUPERVISOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupLinkFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUP_LINK_FLAG"
+      Expression="SUP_LINK_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="3" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WsManagerDisplayName"
+      IsPersistent="false"
+      Precision="480"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WS_MANAGER_DISPLAY_NAME"
+      Expression="WS_MANAGER_DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="480" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WsManagerId"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WS_MANAGER_ID"
+      Expression="WS_MANAGER_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WsManagerLinkFlag"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WS_MANAGER_LINK_FLAG"
+      Expression="WS_MANAGER_LINK_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroup"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BUSINESS_GROUP"
+      Expression="BUSINESS_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

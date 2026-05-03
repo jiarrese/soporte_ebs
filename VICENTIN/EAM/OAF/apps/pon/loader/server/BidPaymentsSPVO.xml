@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BidPaymentsSPVO.xml 120.9 2006/03/28 01:37:51 sjohari noship $ -->
+
+<ViewObject
+   Name="BidPaymentsSPVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pon.loader.server.BidPaymentsSPVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT 
+    pbp.BID_PAYMENT_ID, 
+    pai.AUCTION_HEADER_ID, 
+    pai.DOCUMENT_DISP_LINE_NUMBER, 
+    pai.ITEM_DESCRIPTION LINE_DESCRIPTION, 
+    pbp.PAYMENT_DISPLAY_NUMBER PAYMENT_NUMBER, 
+    fl.meaning payitem_type, 
+    pbp.PAYMENT_DESCRIPTION payitem_description, 
+    decode(pai.PURCHASE_BASIS, 'GOODS', uom.unit_of_measure_tl, uom1.unit_of_measure_tl) uom, 
+    decode(pai.PURCHASE_BASIS, 'GOODS', pai.QUANTITY, pap.QUANTITY) quantity, 
+    pbp.QUANTITY bid_quantity, 
+    DECODE(nvl(pai.display_target_price_flag,'N'), 'Y',pap.TARGET_PRICE,'') TARGET_PRICE, 
+    pbp.bid_currency_price bid_price, 
+    pap.NEED_BY_DATE , 
+    pbp.promised_date, 
+    pap.NOTE_TO_BIDDERS,
+    pai.disp_line_number 
+FROM PON_AUCTION_ITEM_PRICES_ALL pai, 
+    PON_AUC_PAYMENTS_SHIPMENTS pap, 
+    PON_BID_ITEM_PRICES pbi, 
+    PON_BID_PAYMENTS_SHIPMENTS pbp, 
+    PON_BID_HEADERS pbh, 
+    FND_LOOKUP_VALUES fl, 
+    MTL_UNITS_OF_MEASURE_TL uom, 
+    MTL_UNITS_OF_MEASURE_TL uom1 
+WHERE pap.auction_header_id = pai.auction_header_id 
+    AND pap.line_number = pai.line_number 
+    AND pap.auction_header_id = :1 
+    AND pbp.auction_header_id = pap.auction_header_id 
+    AND pbp.auction_line_number = pap.line_number 
+    AND pbp.auction_payment_id = pap.payment_id 
+    AND pbi.bid_number = pbp.bid_number 
+    AND pbi.line_number = pbp.bid_line_number 
+    AND pbh.bid_number = pbi.bid_number 
+    AND pbp.bid_number = :2 
+    AND pbi.bid_currency_trans_price IS NOT NULL 
+    AND pai.group_type NOT IN ('GROUP','LOT_LINE') 
+    AND pbp.PAYMENT_TYPE_CODE = fl.lookup_code 
+    AND fl.lookup_type = 'PAYMENT TYPE' 
+    AND fl.language = userenv('LANG') 
+    AND fl.view_application_id = 201     
+    AND pai.uom_code = uom.uom_code(+) 
+    AND uom.language (+) = userenv('LANG') 
+    AND pbp.uom_code = uom1.uom_code(+) 
+    AND uom1.language (+) = userenv('LANG') 
+    AND 'N' = :3 --Supplier cannot modify payitems 
+    AND fl.security_group_id = 0
+UNION ALL 
+SELECT 
+    pbp.BID_PAYMENT_ID PAYMENT_ID, 
+    pai.AUCTION_HEADER_ID, 
+    pai.DOCUMENT_DISP_LINE_NUMBER, 
+    pai.ITEM_DESCRIPTION LINE_DESCRIPTION, 
+    pbp.PAYMENT_DISPLAY_NUMBER PAYMENT_NUMBER, 
+    NVL2(pbp.bid_payment_id, fl.meaning, decode(pai.purchase_basis,'GOODS', fl.meaning, null)) payitem_type, 
+    pbp.PAYMENT_DESCRIPTION payitem_description, 
+    decode(pai.PURCHASE_BASIS, 'GOODS', uom.unit_of_measure_tl, uom1.unit_of_measure_tl) uom, 
+    null Quantity, 
+    decode(pbp.bid_payment_id,null, decode(pai.PURCHASE_BASIS, 'GOODS', pai.QUANTITY, pbp.QUANTITY), pbp.QUANTITY) bid_quantity, 
+    null Target_Price, 
+    pbp.bid_currency_price bid_price, 
+    null NEED_BY_DATE, 
+    pbp.promised_date, 
+    null NOTE_TO_BIDDERS ,
+   pai.disp_line_number
+FROM PON_AUCTION_ITEM_PRICES_ALL pai, 
+    PON_BID_ITEM_PRICES pbi, 
+    PON_BID_PAYMENTS_SHIPMENTS pbp, 
+    PON_BID_HEADERS pbh, 
+    FND_LOOKUP_VALUES fl, 
+    MTL_UNITS_OF_MEASURE_TL uom, 
+    MTL_UNITS_OF_MEASURE_TL uom1 
+WHERE pbi.auction_header_id = :4 
+    AND pai.auction_header_id = pbi.auction_header_id 
+    AND pai.line_number = pbi.line_number 
+    AND pbi.bid_number = :5 
+    AND pbi.bid_number = pbp.bid_number(+) 
+    AND pbi.line_number = pbp.bid_line_number(+) 
+    AND pbh.bid_number = pbi.bid_number 
+    AND pbi.bid_currency_trans_price IS NOT NULL 
+    AND pai.group_type NOT IN ('GROUP','LOT_LINE') 
+    AND nvl(pbp.PAYMENT_TYPE_CODE, 'MILESTONE') = fl.lookup_code 
+    AND fl.lookup_type = 'PAYMENT TYPE' 
+    and fl.language = userenv('LANG') 
+    and fl.view_application_id = 201         
+    AND pai.uom_code = uom.uom_code(+) 
+    AND uom.language (+) = userenv('LANG') 
+    AND pbp.uom_code = uom1.uom_code(+) 
+    AND uom1.language (+) = userenv('LANG') 
+    AND 'Y' = :6 --Supplier can modify payitems   
+    AND fl.security_group_id = 0
+ORDER BY DISP_LINE_NUMBER, 
+    PAYMENT_NUMBER
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.66" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BidPaymentId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_PAYMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="BID_PAYMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuctionHeaderId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AUCTION_HEADER_ID"
+      ColumnType="VARCHAR2"
+      Expression="AUCTION_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentDispLineNumber"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="DocumentDispLineNumber"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineDescription"
+      IsPersistent="false"
+      Precision="2500"
+      Type="java.lang.String"
+      AliasName="LINE_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="LINE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2500" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PAYMENT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="PAYMENT_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayitemType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="PAYITEM_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="PAYITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayitemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="PAYITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="PAYITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      AliasName="UOM"
+      ColumnType="VARCHAR2"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Quantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidQuantity"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_QUANTITY"
+      ColumnType="VARCHAR2"
+      Expression="BID_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TargetPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TARGET_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="TARGET_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BidPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="BID_PRICE"
+      ColumnType="VARCHAR2"
+      Expression="BID_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="NEED_BY_DATE"
+      ColumnType="VARCHAR2"
+      Expression="NEED_BY_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PromisedDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="PROMISED_DATE"
+      ColumnType="VARCHAR2"
+      Expression="PROMISED_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoteToBidders"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="NOTE_TO_BIDDERS"
+      ColumnType="VARCHAR2"
+      Expression="NOTE_TO_BIDDERS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispLineNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="DISP_LINE_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="DISP_LINE_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

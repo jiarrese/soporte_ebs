@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BenTcsCatStkOptionsVO.xml 120.3 2006/07/19 06:48:17 srangasa noship $ -->
+
+<ViewObject
+   Name="BenTcsCatStkOptionsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.tcs.empss.server.BenTcsCatStkOptionsVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.tcs.empss.server.BenTcsCatStkOptionsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT   c.Row_In_Cat_Id,
+         Row_Cat.Display_Name,
+         d.Item1,
+         d.Item2,
+         Nvl(Item_Tab1.uom,Item_Tab2.uom) uom,
+         c.val1 Shares,
+         c.val2 GrantPrice,
+         Item_Tab1.nnmnTry_uom,
+         lkUp.Meaning Units,
+         DECODE(:1,'Y',DECODE(Item_t1.Estimated_Flag,'Y',Item_t1.Estimated_Flag,
+                                                     Item_t2.Estimated_Flag),
+                   'N') Estimated_Flag
+FROM     (SELECT   Row_In_Cat_Id,
+                   SUM(val1) val1,
+                   SUM(Round(val1* val2,:2)) val2
+          FROM     (SELECT   Row_In_Cat_Id,
+                             Source_From_Date,
+                             SUM(DECODE(Ordr_num,1,Round( val * DECODE(Rate,-1,NULL,
+                                                                     Rate) , :3),
+                                                 NULL)) val1,
+                             SUM(DECODE(Ordr_num,2,Round(val * DECODE(Rate,-1,NULL,
+                                                                     Rate), nvl2(uom ,:4, 0)),
+                                                 NULL)) val2
+                    FROM     (SELECT a.Row_In_Cat_Id,
+                                     val.Source_From_Date,
+                                     a.Ordr_num,
+                                     val.num_Value val,
+                                     Nvl2(Per_Item.uom,hr_Currency_pkg.Get_rate_sql(Per_Item.uom,:5,:6,'Corporate'),
+                                          1) Rate     , per_item.uom uom 
+                              FROM   (SELECT hrchy.Item_Id Item,
+                                             colmn.Ordr_num,
+                                             hrchy.Row_In_Cat_Id
+                                      FROM   Ben_tcs_Cat_Item_hrchy hrchy,
+                                             Ben_tcs_All_Objects_In_Cat obj,
+                                             Ben_tcs_col_In_Cat colmn
+                                      WHERE  hrchy.Cat_Id = :7
+                                             AND hrchy.stmt_Id = :8
+                                             AND hrchy.stmt_Perd_Id = :9
+                                             AND hrchy.lvl_num = 1
+                                             AND obj.All_Objects_In_Cat_Id = hrchy.All_Objects_In_Cat_Id
+                                             AND colmn.col_In_Cat_Id = obj.col_In_Cat_Id) a,
+                                     Ben_tcs_Per_Item Per_Item,
+                                     Ben_tcs_Per_Item_Value val
+                              WHERE  Per_Item.Item_Id = a.Item
+                                     AND Per_Item.stmt_Id = :10
+                                     AND Per_Item.Person_Id = :11
+                                     AND Per_Item.Assignment_Id = :12
+                                     AND Per_Item.stmt_Perd_Id = :13
+                                     AND Per_Item.Per_Item_Id = val.Per_Item_Id) b
+                    GROUP BY Row_In_Cat_Id,
+                             Source_From_Date)
+          GROUP BY Row_In_Cat_Id) c,
+         Ben_tcs_Per_Item Item_Tab1,
+         Ben_tcs_Per_Item Item_Tab2,
+         Ben_tcs_Row_In_Cat Row_Cat,
+         (SELECT   Row_num,
+                   SUM(DECODE(col_num,1,Item,
+                                      NULL)) Item1,
+                   SUM(DECODE(col_num,2,Item,
+                                      NULL)) Item2
+          FROM     (SELECT hrchy.Item_Id Item,
+                           hrchy.Row_In_Cat_Id Row_num,
+                           cl.Ordr_num col_num
+                    FROM   Ben_tcs_All_Objects_In_Cat obj,
+                           Ben_tcs_Cat_Item_hrchy hrchy,
+                           Ben_tcs_col_In_Cat cl
+                    WHERE  obj.Cat_Id = :14
+                           AND hrchy.Cat_Id = :15
+                           AND hrchy.stmt_Id = :16
+                           AND hrchy.stmt_Perd_Id = :17
+                           AND hrchy.lvl_num = 1
+                           AND obj.All_Objects_In_Cat_Id = hrchy.All_Objects_In_Cat_Id
+                           AND cl.col_In_Cat_Id = obj.col_In_Cat_Id)
+          GROUP BY Row_num) d,
+         hr_LookUps lkUp,
+         Ben_tcs_Item Item_t1,
+         Ben_tcs_Item Item_t2
+WHERE    Row_Cat.Row_In_Cat_Id = c.Row_In_Cat_Id
+         AND d.Row_num = c.Row_In_Cat_Id
+         AND Item_t1.Item_Id = Item_Tab1.Item_Id
+         AND Item_t2.Item_Id (+)  = d.Item2
+         AND Item_Tab1.Item_Id = d.Item1
+         AND Item_Tab1.stmt_Id = :18
+         AND Item_Tab1.Person_Id = :19
+         AND Item_Tab1.Assignment_Id = :20
+         AND Item_Tab1.stmt_Perd_Id = :21
+         AND Item_Tab2.Item_Id (+)  = d.Item2
+         AND Item_Tab2.stmt_Id (+)  = :22
+         AND Item_Tab2.Person_Id (+)  = :23
+         AND Item_Tab2.Assignment_Id (+)  = :24
+         AND Item_Tab2.stmt_Perd_Id (+)  = :25
+         AND lkUp.LookUp_Type (+)  = 'BEN_NNMNTRY_UOM'
+         AND lkUp.LookUp_Code (+)  = Item_Tab1.nnmnTry_uom
+ORDER BY Row_Cat.Ordr_num
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RowInCatId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ROW_IN_CAT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ROW_IN_CAT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DISPLAY_NAME"
+      ColumnType="VARCHAR2"
+      Expression="DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item1"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ITEM1"
+      ColumnType="VARCHAR2"
+      Expression="ITEM1"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Item2"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ITEM2"
+      ColumnType="VARCHAR2"
+      Expression="ITEM2"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="Uom"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Shares"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHARES"
+      ColumnType="VARCHAR2"
+      Expression="Shares"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grantprice"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="Grantprice"
+      ColumnType="VARCHAR2"
+      Expression="Grantprice"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NnmntryUom"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="NNMNTRY_UOM"
+      ColumnType="VARCHAR2"
+      Expression="NNMNTRY_UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Units"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="UNITS"
+      ColumnType="VARCHAR2"
+      Expression="UNITS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EstimatedFlag"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ESTIMATED_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ESTIMATED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

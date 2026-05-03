@@ -1,0 +1,514 @@
+<?xml version="1.0" encoding='UTF-8'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: HierarchiesVO.xml 120.9 2007/10/04 13:15:49 prpatel noship $ -->
+
+<ViewObject
+   Name="HierarchiesVO"
+   OrderBy="hierarchy_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.gcs.setup.hierarchy.server.HierarchiesVORowImpl"
+   ComponentClass="oracle.apps.gcs.setup.hierarchy.server.HierarchiesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT hvl.HIERARCHY_ID,
+       hvl.TOP_ENTITY_ID,
+       hvl.START_DATE,
+       hvl.CALENDAR_ID,
+       hvl.IE_BY_ORG_CODE,
+       hvl.BALANCE_BY_ORG_FLAG,
+       hvl.ENABLED_FLAG,
+       hvl.COLUMN_NAME,
+       hvl.OBJECT_VERSION_NUMBER,
+       hvl.THRESHOLD_AMOUNT,
+       hvl.THRESHOLD_CURRENCY,
+       hvl.DIMENSION_GROUP_ID,
+       hvl.FEM_LEDGER_ID,
+       hvl.HIERARCHY_NAME,
+       hvl.DESCRIPTION,
+       fbt.ENTITY_NAME,
+       cph.OBJECT_DEFINITION_ID CAL_PERIOD_HIERARCHY_ID,
+       cph.DISPLAY_NAME CAL_PERIOD_HIERARCHY_NAME,
+       cbt.CALENDAR_NAME,
+       lv.MEANING,
+       fdgtl.DIMENSION_GROUP_NAME,
+       fctl.NAME THRESHOLD_CURRENCY_NAME,
+       lv_re.meaning balance_by_org,
+       ftct.display_name,
+       ie_luv.meaning ie_by_org,
+       hvl.security_enabled_flag,
+       lv1.MEANING secured,
+       nvl(secure_top.flag, 'N') secured_top_entity,
+       hvl.certification_flag,
+       lv2.MEANING certification,
+       flt.ledger_name,
+       hvl.LOB_REPORTING_ENABLED_FLAG,
+       hvl.LOB_HIERARCHY_OBJ_ID,
+       hvl.LOB_DIM_COLUMN_NAME,
+       lob_hier.lob_enabled,
+       lob_hier.lob_hierarchy_name
+  FROM GCS_HIERARCHIES_VL hvl,
+       FEM_ENTITIES_B fb,
+       FEM_ENTITIES_TL fbt,
+       FEM_CALENDARS_TL cbt,
+       FND_LOOKUP_VALUES lv,
+       FND_LOOKUP_VALUES lv1,
+       FND_LOOKUP_VALUES lv2,
+       FEM_DIMENSION_GRPS_TL fdgtl,
+       FND_CURRENCIES_TL fctl,
+       FND_LOOKUP_VALUES lv_re,
+       FEM_TAB_COLUMNS_TL ftct,
+       FEM_LEDGERS_ATTR hier_fla,
+       FEM_CAL_PERIOD_HIERS_VL cph,
+       FND_LOOKUP_VALUES ie_luv,
+       FEM_LEDGERS_TL flt,
+       (SELECT lv_lob.meaning lob_enabled,
+               foct.object_name lob_hierarchy_name,
+               ghb.hierarchy_id
+          FROM FND_LOOKUP_VALUES     lv_lob,
+               fem_object_catalog_tl foct,
+               gcs_hierarchies_b     ghb
+         WHERE lv_lob.lookup_type (+)= 'YES_NO'
+           AND lv_lob.lookup_code (+) = ghb.LOB_REPORTING_ENABLED_FLAG
+           AND lv_lob.view_application_id (+)= 0
+           AND lv_lob.LANGUAGE (+)= userenv('LANG')
+           AND foct.object_id (+) = ghb.LOB_HIERARCHY_OBJ_ID
+           AND foct.LANGUAGE (+) = userenv('LANG')
+           AND NVL(ghb.LOB_DIM_COLUMN_NAME, 'USER_DIM1_ID') = 'USER_DIM1_ID' ) lob_hier,
+       (SELECT 'Y' as flag, FEA_SECURE.ENTITY_ID entity_id
+          FROM FEM_ENTITIES_ATTR FEA_SECURE
+         WHERE FEA_SECURE.ATTRIBUTE_ID = :1   
+           AND FEA_SECURE.VERSION_ID = :2 
+           AND (FEA_SECURE.DIM_ATTRIBUTE_VARCHAR_MEMBER = 'N' OR EXISTS
+                (SELECT 1
+                   FROM GCS_ROLE_ENTITY_RELNS GRER, WF_LOCAL_USER_ROLES WLUR
+                  WHERE WLUR.USER_NAME = :3 
+                    AND GRER.ENTITY_ID = FEA_SECURE.ENTITY_ID
+                    AND WLUR.ROLE_NAME = GRER.ROLE_NAME
+                    AND WLUR.ROLE_ORIG_SYSTEM = GRER.ORIG_SYSTEM
+                    AND WLUR.ROLE_ORIG_SYSTEM_ID = GRER.ORIG_SYSTEM_ID
+                    AND WLUR.PARTITION_ID = GRER.PARTITION_ID
+	            AND (sysdate BETWEEN WLUR.START_DATE AND nvl(WLUR.EXPIRATION_DATE,sysdate))))) SECURE_TOP
+ WHERE fb.ENTITY_ID = hvl.TOP_ENTITY_ID
+   AND fb.ENTITY_ID = fbt.ENTITY_ID
+   AND fbt.LANGUAGE = userenv('LANG')
+   AND hvl.hierarchy_id = lob_hier.hierarchy_id(+)
+   AND hvl.hierarchy_grp_flag IS NULL
+   AND hvl.CALENDAR_ID = cbt.CALENDAR_ID
+   AND cbt.LANGUAGE = userenv('LANG')
+   AND lv.LOOKUP_TYPE = 'YES_NO'
+   AND lv.LOOKUP_CODE = hvl.ENABLED_FLAG
+   AND lv.VIEW_APPLICATION_ID = 0
+   AND lv.LANGUAGE = userenv('LANG')
+   AND lv1.LOOKUP_TYPE = 'YES_NO'
+   AND lv1.LOOKUP_CODE = hvl.SECURITY_ENABLED_FLAG
+   AND lv1.VIEW_APPLICATION_ID = 0
+   AND lv1.LANGUAGE = userenv('LANG')
+   AND lv2.LOOKUP_TYPE = 'YES_NO'
+   AND lv2.LOOKUP_CODE = hvl.CERTIFICATION_FLAG
+   AND lv2.VIEW_APPLICATION_ID = 0
+   AND lv2.LANGUAGE = userenv('LANG')
+   AND fdgtl.DIMENSION_GROUP_ID = hvl.DIMENSION_GROUP_ID
+   AND fdgtl.LANGUAGE = userenv('LANG')
+   AND hvl.threshold_currency = fctl.currency_code
+   AND fctl.language = userenv('LANG')
+   AND lv_re.lookup_type = 'YES_NO'
+   AND lv_re.lookup_code = hvl.BALANCE_BY_ORG_FLAG
+   AND lv_re.view_application_id = 0
+   AND lv_re.language = userenv('LANG')
+   AND ftct.table_name(+) = 'FEM_BALANCES'
+   AND ftct.language(+) = userenv('LANG')
+   AND ftct.column_name(+) = hvl.COLUMN_NAME
+   AND hier_fla.attribute_id = :4 
+   AND hier_fla.version_id = :5 
+   AND hier_fla.ledger_id = hvl.fem_ledger_id
+   AND flt.ledger_id = hvl.fem_ledger_id
+   AND flt.language = userenv('LANG')
+   AND cph.object_definition_id = hier_fla.dim_attribute_numeric_member
+   AND ie_luv.LOOKUP_TYPE = 'IE_DIMENSION'
+   AND ie_luv.lookup_code = hvl.IE_BY_ORG_CODE
+   AND ie_luv.VIEW_APPLICATION_ID = 266
+   AND ie_luv.LANGUAGE = userenv('LANG')
+   AND SECURE_TOP.ENTITY_ID(+) = hvl.TOP_ENTITY_ID
+   AND (hvl.security_enabled_flag = 'N' OR
+       hvl.hierarchy_id IN
+       (SELECT rhr.hierarchy_id
+           FROM GCS_ROLE_HIER_RELNS RHR, WF_LOCAL_USER_ROLES WLUR
+          WHERE WLUR.ROLE_NAME = RHR.ROLE_NAME
+            AND WLUR.ROLE_ORIG_SYSTEM = RHR.ORIG_SYSTEM
+            AND WLUR.ROLE_ORIG_SYSTEM_ID = RHR.ORIG_SYSTEM_ID
+            AND WLUR.partition_id = RHR.partition_id(+)
+            AND WLUR.user_name = :6 
+	   AND (sysdate BETWEEN WLUR.START_DATE AND nvl(WLUR.EXPIRATION_DATE,sysdate)) 
+         ))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <EntityUsage
+      Name="HierarchyEO"
+      Entity="oracle.apps.gcs.schema.server.HierarchyEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="HierarchyId"
+      IsUpdateable="while_insert"
+      IsNotNull="true"
+      EntityAttrName="HierarchyId"
+      EntityUsage="HierarchyEO"
+      AliasName="HIERARCHY_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopEntityId"
+      IsNotNull="true"
+      EntityAttrName="TopEntityId"
+      EntityUsage="HierarchyEO"
+      AliasName="TOP_ENTITY_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsNotNull="true"
+      EntityAttrName="StartDate"
+      EntityUsage="HierarchyEO"
+      AliasName="START_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalendarId"
+      IsNotNull="true"
+      EntityAttrName="CalendarId"
+      EntityUsage="HierarchyEO"
+      AliasName="CALENDAR_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IeByOrgCode"
+      IsNotNull="true"
+      EntityAttrName="IeByOrgCode"
+      EntityUsage="HierarchyEO"
+      AliasName="IE_BY_ORG_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BalanceByOrgFlag"
+      IsNotNull="true"
+      EntityAttrName="BalanceByOrgFlag"
+      EntityUsage="HierarchyEO"
+      AliasName="BALANCE_BY_ORG_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EnabledFlag"
+      IsNotNull="true"
+      EntityAttrName="EnabledFlag"
+      EntityUsage="HierarchyEO"
+      AliasName="ENABLED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ColumnName"
+      EntityAttrName="ColumnName"
+      EntityUsage="HierarchyEO"
+      AliasName="COLUMN_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsNotNull="true"
+      EntityAttrName="ObjectVersionNumber"
+      EntityUsage="HierarchyEO"
+      AliasName="OBJECT_VERSION_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ThresholdAmount"
+      IsNotNull="true"
+      EntityAttrName="ThresholdAmount"
+      EntityUsage="HierarchyEO"
+      AliasName="THRESHOLD_AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ThresholdCurrency"
+      IsNotNull="true"
+      EntityAttrName="ThresholdCurrency"
+      EntityUsage="HierarchyEO"
+      AliasName="THRESHOLD_CURRENCY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DimensionGroupId"
+      IsNotNull="true"
+      EntityAttrName="DimensionGroupId"
+      EntityUsage="HierarchyEO"
+      AliasName="DIMENSION_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FemLedgerId"
+      IsNotNull="true"
+      EntityAttrName="FemLedgerId"
+      EntityUsage="HierarchyEO"
+      AliasName="FEM_LEDGER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HierarchyName"
+      IsNotNull="true"
+      EntityAttrName="HierarchyName"
+      EntityUsage="HierarchyEO"
+      AliasName="HIERARCHY_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      EntityAttrName="Description"
+      EntityUsage="HierarchyEO"
+      AliasName="DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityName"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ENTITYNAME"
+      Expression="EntityName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalPeriodHierarchyId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="9"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CAL_PERIOD_HIERARCHY_ID"
+      Expression="CAL_PERIOD_HIERARCHY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalPeriodHierarchyName"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CAL_PERIOD_HIERARCHY_NAME"
+      Expression="CAL_PERIOD_HIERARCHY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CalendarName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CALENDAR_NAME"
+      Expression="CALENDAR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DimensionGroupName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DIMENSION_GROUP_NAME"
+      Expression="DIMENSION_GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ThresholdCurrencyName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="THRESHOLD_CURRENCY_NAME"
+      Expression="THRESHOLD_CURRENCY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BalanceByOrg"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BALANCE_BY_ORG"
+      Expression="BALANCE_BY_ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayName"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPLAY_NAME"
+      Expression="DISPLAY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IeByOrg"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="IE_BY_ORG"
+      Expression="IE_BY_ORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecurityEnabledFlag"
+      IsNotNull="true"
+      EntityAttrName="SecurityEnabledFlag"
+      EntityUsage="HierarchyEO"
+      AliasName="SECURITY_ENABLED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Secured"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SECURED"
+      Expression="SECURED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SecuredTopEntity"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SECURED_TOP_ENTITY"
+      Expression="SECURED_TOP_ENTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertificationFlag"
+      EntityAttrName="CertificationFlag"
+      EntityUsage="HierarchyEO"
+      AliasName="CertificationFlag" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Certification"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERTIFICATION"
+      Expression="CERTIFICATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LedgerName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LEDGER_NAME"
+      Expression="LEDGER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LobReportingEnabledFlag"
+      EntityAttrName="LobReportingEnabledFlag"
+      EntityUsage="HierarchyEO"
+      AliasName="LobReportingEnabledFlag" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LobHierarchyObjId"
+      EntityAttrName="LobHierarchyObjId"
+      EntityUsage="HierarchyEO"
+      AliasName="LobHierarchyObjId" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LobDimColumnName"
+      EntityAttrName="LobDimColumnName"
+      EntityUsage="HierarchyEO"
+      AliasName="LobDimColumnName" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LobEnabled"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOB_ENABLED"
+      Expression="LOB_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LobHierarchyName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOB_HIERARCHY_NAME"
+      Expression="LOB_HIERARCHY_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,315 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: PerfDetailVO.xml 120.4 2006/06/09 07:26:09 sjustina noship $-->
+
+<ViewObject
+   Name="PerfDetailVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.cn.oa.reports.perfdetail.server.PerfDetailVORowImpl"
+   ComponentClass="oracle.apps.cn.oa.reports.perfdetail.server.PerfDetailVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT NVL(PERF_ACHIEVED_PTD,0) AS PERF_ACHIEVED_PTD, NVL(PERF_ACHIEVED_ITD,0) AS PERF_ACHIEVED_ITD,                                           
+      NVL(QUOTA_PTD,0) AS QUOTA_PTD, NVL(QUOTA_ITD,0) AS QUOTA_ITD,                                                        
+      DECODE(QUOTA_PTD , 0, 0, ROUND(100*(PERF_ACHIEVED_PTD/QUOTA_PTD),2)) AS QUOTA_ACHIEVED_PERCENT_PTD,                         
+      DECODE(QUOTA_ITD , 0, 0, ROUND(100*(PERF_ACHIEVED_ITD/QUOTA_ITD),2)) AS QUOTA_ACHIEVED_PERCENT_ITD,                         
+      (NVL(QUOTA_PTD,0) - NVL(PERF_ACHIEVED_PTD,0)) AS AMOUNT_TO_REACH_QUOTA_PTD, 
+      (NVL(QUOTA_ITD,0) - NVL(PERF_ACHIEVED_ITD,0)) AS AMOUNT_TO_REACH_QUOTA_ITD,                        
+      NVL(PERFORMANCE_GOAL_PTD,0) AS PERFORMANCE_GOAL_PTD, NVL(PERFORMANCE_GOAL_ITD,0) AS PERFORMANCE_GOAL_ITD,                                             
+      DECODE(PERFORMANCE_GOAL_PTD , 0, 0, ROUND(100*(PERF_ACHIEVED_PTD/PERFORMANCE_GOAL_PTD),2)) GOAL_ACHIEVED_PERCENT_PTD,   
+      DECODE(PERFORMANCE_GOAL_ITD , 0, 0, ROUND(100*(PERF_ACHIEVED_ITD/PERFORMANCE_GOAL_ITD),2)) GOAL_ACHIEVED_PERCENT_ITD,      
+      (NVL(PERFORMANCE_GOAL_PTD,0) - NVL(PERF_ACHIEVED_PTD,0)) AMOUNT_TO_REACH_GOAL_PTD, 
+      (NVL(PERFORMANCE_GOAL_ITD,0) - NVL(PERF_ACHIEVED_ITD,0)) AMOUNT_TO_REACH_GOAL_ITD,
+      NVL(PERF_ACHIEVED_PTD,0) AS PERF_ACHIEVED_PTD_STR, NVL(PERF_ACHIEVED_ITD,0) AS PERF_ACHIEVED_ITD_STR,                                           
+      NVL(QUOTA_PTD,0) AS QUOTA_PTD_STR, NVL(QUOTA_ITD,0) AS QUOTA_ITD_STR,CRC.NAME AS REVENUE_CLASS
+     FROM ( SELECT NVL(PERF_ACHIEVED_PTD,0) PERF_ACHIEVED_PTD, NVL(QUOTA_PTD,0) QUOTA_PTD, 
+           NVL(PERFORMANCE_GOAL_PTD,0) PERFORMANCE_GOAL_PTD,REVENUE_CLASS_ID FROM CN_SRP_RC_ACHIEVEMENT_PTD
+           WHERE SALESREP_ID = :1 AND   PERIOD_ID = :2                               
+            AND   QUOTA_ID = :3                          
+            AND ORG_ID=:4 AND SRP_PLAN_ASSIGN_ID=:5) A1,                                               
+       (SELECT SUM(NVL(SRCAP_I.PERF_ACHIEVED_PTD,0)) PERF_ACHIEVED_ITD,                   
+         SUM(NVL(SRCAP_I.QUOTA_PTD,0))  QUOTA_ITD,                                         
+         SUM(NVL(SRCAP_I.PERFORMANCE_GOAL_PTD,0))   PERFORMANCE_GOAL_ITD,  SRCAP_P.SRP_PLAN_ASSIGN_ID,SRCAP_P.ORG_ID,SRCAP_P.REVENUE_CLASS_ID                 
+         FROM CN_SRP_RC_ACHIEVEMENT_PTD SRCAP_P, CN_SRP_RC_ACHIEVEMENT_PTD SRCAP_I,      
+             CN_CAL_PER_INT_TYPES CPIT_P, CN_CAL_PER_INT_TYPES CPIT_I                      
+         WHERE SRCAP_P.PERIOD_ID = CPIT_P.CAL_PERIOD_ID                                    
+             AND SRCAP_P.INTERVAL_TYPE_ID = CPIT_P.INTERVAL_TYPE_ID                        
+             AND SRCAP_I.PERIOD_ID = CPIT_I.CAL_PERIOD_ID                                  
+             AND SRCAP_I.INTERVAL_TYPE_ID = CPIT_I.INTERVAL_TYPE_ID                        
+             AND CPIT_P.INTERVAL_NUMBER = CPIT_I.INTERVAL_NUMBER                           
+             AND CPIT_P.CAL_PERIOD_ID >= CPIT_I.CAL_PERIOD_ID                              
+             AND SRCAP_P.SRP_PLAN_ASSIGN_ID = SRCAP_I.SRP_PLAN_ASSIGN_ID                   
+             AND SRCAP_P.REVENUE_CLASS_ID = SRCAP_I.REVENUE_CLASS_ID                              
+             AND SRCAP_P.QUOTA_ID = SRCAP_I.QUOTA_ID   
+             AND SRCAP_P.ORG_ID = SRCAP_I.ORG_ID   
+             AND SRCAP_I.ORG_ID = CPIT_I.ORG_ID         
+             AND CPIT_P.ORG_ID = CPIT_I.ORG_ID                            
+             AND SRCAP_P.SALESREP_ID = SRCAP_I.SALESREP_ID                                 
+             AND SRCAP_P.SALESREP_ID = :6                                            
+             AND SRCAP_P.PERIOD_ID = :7                                                                                             
+             AND SRCAP_P.QUOTA_ID = :8                                                  
+             AND CPIT_I.ORG_ID =:9
+             AND SRCAP_P.SRP_PLAN_ASSIGN_ID =:10                                        
+             GROUP   BY SRCAP_P.INTERVAL_TYPE_ID, SRCAP_P.REVENUE_CLASS_ID,                
+             SRCAP_P.QUOTA_ID, SRCAP_P.PERIOD_ID, SRCAP_P.SRP_PLAN_ASSIGN_ID,SRCAP_P.ORG_ID,              
+             SRCAP_P.SALESREP_ID ) A2,CN_REVENUE_CLASSES CRC
+             WHERE A1.REVENUE_CLASS_ID = A2.REVENUE_CLASS_ID   
+             AND A1.REVENUE_CLASS_ID = CRC.REVENUE_CLASS_ID            
+UNION ALL
+SELECT NVL(PERF_ACHIEVED_PTD,0) AS PERF_ACHIEVED_PTD, NVL(PERF_ACHIEVED_ITD,0) AS PERF_ACHIEVED_ITD,                                           
+      NVL(QUOTA_PTD,0) AS QUOTA_PTD, NVL(QUOTA_ITD,0) AS QUOTA_ITD,                                                        
+      DECODE(QUOTA_PTD , 0, 0, ROUND(100*(PERF_ACHIEVED_PTD/QUOTA_PTD),2)) AS QUOTA_ACHIEVED_PERCENT_PTD,                         
+      DECODE(QUOTA_ITD , 0, 0, ROUND(100*(PERF_ACHIEVED_ITD/QUOTA_ITD),2)) AS QUOTA_ACHIEVED_PERCENT_ITD,                         
+      (NVL(QUOTA_PTD,0) - NVL(PERF_ACHIEVED_PTD,0)) AS AMOUNT_TO_REACH_QUOTA_PTD, 
+      (NVL(QUOTA_ITD,0) - NVL(PERF_ACHIEVED_ITD,0)) AS AMOUNT_TO_REACH_QUOTA_ITD,                        
+      NVL(PERFORMANCE_GOAL_PTD,0) AS PERFORMANCE_GOAL_PTD, NVL(PERFORMANCE_GOAL_ITD,0) AS PERFORMANCE_GOAL_ITD,                                             
+      DECODE(PERFORMANCE_GOAL_PTD , 0, 0, ROUND(100*(PERF_ACHIEVED_PTD/PERFORMANCE_GOAL_PTD),2)) GOAL_ACHIEVED_PERCENT_PTD,   
+      DECODE(PERFORMANCE_GOAL_ITD , 0, 0, ROUND(100*(PERF_ACHIEVED_ITD/PERFORMANCE_GOAL_ITD),2)) GOAL_ACHIEVED_PERCENT_ITD,      
+      (NVL(PERFORMANCE_GOAL_PTD,0) - NVL(PERF_ACHIEVED_PTD,0)) AMOUNT_TO_REACH_GOAL_PTD, 
+      (NVL(PERFORMANCE_GOAL_ITD,0) - NVL(PERF_ACHIEVED_ITD,0)) AMOUNT_TO_REACH_GOAL_ITD,
+      NVL(PERF_ACHIEVED_PTD,0) AS PERF_ACHIEVED_PTD_STR, NVL(PERF_ACHIEVED_ITD,0) AS PERF_ACHIEVED_ITD_STR,                                           
+      NVL(QUOTA_PTD,0) AS QUOTA_PTD_STR, NVL(QUOTA_ITD,0) AS QUOTA_ITD_STR,
+      (SELECT MEANING FROM CN_LOOKUPS WHERE LOOKUP_TYPE=:11 AND LOOKUP_CODE=:12) AS REVENUE_CLASS
+     FROM ( SELECT SUM(NVL(PERF_ACHIEVED_PTD,0)) PERF_ACHIEVED_PTD, SUM(NVL(QUOTA_PTD,0)) QUOTA_PTD, 
+           SUM(NVL(PERFORMANCE_GOAL_PTD,0)) PERFORMANCE_GOAL_PTD FROM CN_SRP_RC_ACHIEVEMENT_PTD
+           WHERE SALESREP_ID = :13 AND   PERIOD_ID = :14                              
+            AND   QUOTA_ID = :15                         
+            AND ORG_ID=:16 AND SRP_PLAN_ASSIGN_ID=:17) A1,                                               
+       (SELECT SUM(NVL(SRCAP_I.PERF_ACHIEVED_PTD,0)) PERF_ACHIEVED_ITD,                   
+         SUM(NVL(SRCAP_I.QUOTA_PTD,0))  QUOTA_ITD,                                         
+         SUM(NVL(SRCAP_I.PERFORMANCE_GOAL_PTD,0))   PERFORMANCE_GOAL_ITD,  SRCAP_P.SRP_PLAN_ASSIGN_ID,SRCAP_P.ORG_ID                
+         FROM CN_SRP_RC_ACHIEVEMENT_PTD SRCAP_P, CN_SRP_RC_ACHIEVEMENT_PTD SRCAP_I,      
+             CN_CAL_PER_INT_TYPES CPIT_P, CN_CAL_PER_INT_TYPES CPIT_I                      
+         WHERE SRCAP_P.PERIOD_ID = CPIT_P.CAL_PERIOD_ID                                    
+             AND SRCAP_P.INTERVAL_TYPE_ID = CPIT_P.INTERVAL_TYPE_ID                        
+             AND SRCAP_I.PERIOD_ID = CPIT_I.CAL_PERIOD_ID                                  
+             AND SRCAP_I.INTERVAL_TYPE_ID = CPIT_I.INTERVAL_TYPE_ID                        
+             AND CPIT_P.INTERVAL_NUMBER = CPIT_I.INTERVAL_NUMBER                           
+             AND CPIT_P.CAL_PERIOD_ID >= CPIT_I.CAL_PERIOD_ID                              
+             AND SRCAP_P.SRP_PLAN_ASSIGN_ID = SRCAP_I.SRP_PLAN_ASSIGN_ID                   
+             AND SRCAP_P.REVENUE_CLASS_ID = SRCAP_I.REVENUE_CLASS_ID                              
+             AND SRCAP_P.QUOTA_ID = SRCAP_I.QUOTA_ID   
+             AND SRCAP_P.ORG_ID = SRCAP_I.ORG_ID   
+             AND SRCAP_I.ORG_ID = CPIT_I.ORG_ID         
+             AND CPIT_P.ORG_ID = CPIT_I.ORG_ID                            
+             AND SRCAP_P.SALESREP_ID = SRCAP_I.SALESREP_ID                                 
+             AND SRCAP_P.SALESREP_ID = :18                                            
+             AND SRCAP_P.PERIOD_ID = :19                                                                                              
+             AND SRCAP_P.QUOTA_ID = :20                                                 
+             AND CPIT_I.ORG_ID =:21
+             AND SRCAP_P.SRP_PLAN_ASSIGN_ID =:22                                        
+             GROUP   BY SRCAP_P.INTERVAL_TYPE_ID,               
+             SRCAP_P.QUOTA_ID, SRCAP_P.PERIOD_ID, SRCAP_P.SRP_PLAN_ASSIGN_ID,SRCAP_P.ORG_ID,              
+             SRCAP_P.SALESREP_ID ) A2
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="10.1.3.33.75 + 4640288" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.cn.oa.framework.server.CNViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PerfAchievedPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERFACHIEVEDPTD"
+      ColumnType="VARCHAR2"
+      Expression="PerfAchievedPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerfAchievedItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERFACHIEVEDITD"
+      ColumnType="VARCHAR2"
+      Expression="PerfAchievedItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTAPTD"
+      ColumnType="VARCHAR2"
+      Expression="QuotaPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTAITD"
+      ColumnType="VARCHAR2"
+      Expression="QuotaItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaAchievedPercentPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTAACHIEVEDPERCENTPTD"
+      ColumnType="VARCHAR2"
+      Expression="QuotaAchievedPercentPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaAchievedPercentItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QUOTAACHIEVEDPERCENTITD"
+      ColumnType="VARCHAR2"
+      Expression="QuotaAchievedPercentItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountToReachQuotaPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNTTOREACHQUOTAPTD"
+      ColumnType="VARCHAR2"
+      Expression="AmountToReachQuotaPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountToReachQuotaItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNTTOREACHQUOTAITD"
+      ColumnType="VARCHAR2"
+      Expression="AmountToReachQuotaItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerformanceGoalPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERFORMANCEGOALPTD"
+      ColumnType="VARCHAR2"
+      Expression="PerformanceGoalPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerformanceGoalItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERFORMANCEGOALITD"
+      ColumnType="VARCHAR2"
+      Expression="PerformanceGoalItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GoalAchievedPercentPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GOALACHIEVEDPERCENTPTD"
+      ColumnType="VARCHAR2"
+      Expression="GoalAchievedPercentPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GoalAchievedPercentItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="GOALACHIEVEDPERCENTITD"
+      ColumnType="VARCHAR2"
+      Expression="GoalAchievedPercentItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountToReachGoalPtd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNTTOREACHGOALPTD"
+      ColumnType="VARCHAR2"
+      Expression="AmountToReachGoalPtd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountToReachGoalItd"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNTTOREACHGOALITD"
+      ColumnType="VARCHAR2"
+      Expression="AmountToReachGoalItd"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerfAchievedPtdStr"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PerfAchievedPtdStr"
+      ColumnType="VARCHAR2"
+      Expression="PerfAchievedPtdStr"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PerfAchievedItdStr"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PerfAchievedItdStr"
+      ColumnType="VARCHAR2"
+      Expression="PerfAchievedItdStr"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaPtdStr"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QuotaPtdStr"
+      ColumnType="VARCHAR2"
+      Expression="QuotaPtdStr"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuotaItdStr"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="QuotaItdStr"
+      ColumnType="VARCHAR2"
+      Expression="QuotaItdStr"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RevenueClass"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="RevenueClass"
+      ColumnType="VARCHAR2"
+      Expression="RevenueClass"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RoleId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+</ViewObject>

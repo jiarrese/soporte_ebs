@@ -1,0 +1,642 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: LnsDistributionsCreateUpdateVO.xml 120.5.12010000.3 2010/04/27 16:44:10 gparuchu ship $ -->
+
+<ViewObject
+   Name="LnsDistributionsCreateUpdateVO"
+   OrderBy="PHASE, NVL(NVL(DISBURSEMENT_DATE, DUE_DATE), ADJUSTMENT_DATE), NVL(nvl(DISB_HEADER_ID, LOAN_AMOUNT_ADJ_ID), LOAN_LINE_ID), ACCOUNT_TYPE DESC"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.lns.loan.accounting.server.LnsDistributionsCreateUpdateVORowImpl"
+   ComponentClass="oracle.apps.lns.loan.accounting.server.LnsDistributionsCreateUpdateVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT LnsDistributionsEO.DISTRIBUTION_ID, 
+       LnsDistributionsEO.LOAN_ID, 
+       LnsDistributionsEO.LINE_TYPE, 
+       LnsDistributionsEO.ACCOUNT_NAME, 
+       LnsDistributionsEO.CODE_COMBINATION_ID, 
+       LnsDistributionsEO.ACCOUNT_TYPE, 
+       LnsDistributionsEO.DISTRIBUTION_PERCENT, 
+       LnsDistributionsEO.DISTRIBUTION_AMOUNT, 
+       LnsDistributionsEO.START_DATE_ACTIVE, 
+       LnsDistributionsEO.END_DATE_ACTIVE, 
+       LnsDistributionsEO.CREATED_BY, 
+       LnsDistributionsEO.CREATION_DATE, 
+       LnsDistributionsEO.LAST_UPDATED_BY, 
+       LnsDistributionsEO.LAST_UPDATE_DATE, 
+       LnsDistributionsEO.OBJECT_VERSION_NUMBER, 
+       LnsDistributionsEO.ATTRIBUTE_CATEGORY, 
+       LnsDistributionsEO.ATTRIBUTE1, 
+       LnsDistributionsEO.ATTRIBUTE2, 
+       LnsDistributionsEO.ATTRIBUTE3, 
+       LnsDistributionsEO.ATTRIBUTE4, 
+       LnsDistributionsEO.ATTRIBUTE5, 
+       LnsDistributionsEO.ATTRIBUTE6, 
+       LnsDistributionsEO.ATTRIBUTE7, 
+       LnsDistributionsEO.ATTRIBUTE8, 
+       LnsDistributionsEO.ATTRIBUTE9, 
+       LnsDistributionsEO.ATTRIBUTE10, 
+       LnsDistributionsEO.ATTRIBUTE11, 
+       LnsDistributionsEO.ATTRIBUTE12, 
+       LnsDistributionsEO.ATTRIBUTE13, 
+       LnsDistributionsEO.ATTRIBUTE14, 
+       LnsDistributionsEO.ATTRIBUTE15, 
+       LnsDistributionsEO.ATTRIBUTE16, 
+       LnsDistributionsEO.ATTRIBUTE17, 
+       LnsDistributionsEO.ATTRIBUTE18, 
+       LnsDistributionsEO.ATTRIBUTE19, 
+       LnsDistributionsEO.ATTRIBUTE20, 
+       LnsDistributionsEO.DISTRIBUTION_TYPE, 
+       LnsDistributionsEO.USSGL_TRANSACTION_CODE, 
+       LnsDistributionsEO.FEE_ID,
+       LnsDistributionsEO.DISB_HEADER_ID,
+lns_distributions_pub.calculateDistAmount(DISTRIBUTION_ID, 'N') as loan_distribution_amount,
+(CASE WHEN ( LnsDistributionsEO.ACCOUNT_NAME IN ('LOAN_CLEARING','FEE_RECEIVABLE') OR (LnsDistributionsEO.ACCOUNT_NAME IN ('LOAN_PAYABLE','LOAN_RECEIVABLE') AND LnsDistributionsEO.DISTRIBUTION_TYPE <> 'ORIGINATION')) THEN 1 ELSE 0 END) acct_flex_read_only_attr,
+(CASE WHEN (LnsDistributionsEO.ACCOUNT_NAME IN ('LOAN_CLEARING','LOAN_LIABILITY','PRINCIPAL_RECEIVABLE','INTEREST_RECEIVABLE','FEE_RECEIVABLE') OR (LnsDistributionsEO.DISTRIBUTION_TYPE <> 'ORIGINATION' AND LnsDistributionsEO.ACCOUNT_NAME IN ('LOAN_PAYABLE','LOAN_RECEIVABLE'))) THEN 1 ELSE 0 END) dist_percent_read_only_attr,
+(CASE WHEN ( (LnsDistributionsEO.DISTRIBUTION_TYPE = 'ORIGINATION' AND LnsDistributionsEO.ACCOUNT_NAME <> 'LOAN_CLEARING') OR LnsDistributionsEO.ACCOUNT_NAME IN ('INTEREST_INCOME','FEE_INCOME')) THEN 1 ELSE 0 END) delete_enabled_rendered_attr,
+(CASE WHEN ( (LnsDistributionsEO.DISTRIBUTION_TYPE = 'ORIGINATION'  AND LnsDistributionsEO.ACCOUNT_NAME <> 'LOAN_CLEARING') OR LnsDistributionsEO.ACCOUNT_NAME IN ('INTEREST_INCOME','FEE_INCOME')) THEN 0 ELSE 1 END) delete_disabled_rendered_attr,
+lns_distributions_pub.calculateDistAmount(DISTRIBUTION_ID,'Y') as functional_distribution_amount,
+LnsDistributionsEO.USSGL_TRANSACTION_CODE  USSGL_TRX_CODE_DISPLAYED,
+LnsDisbHeaders.DISBURSEMENT_NUMBER,
+(CASE
+  WHEN (LnsDistributionsEO.DISB_HEADER_ID is not null) THEN
+    nvl(lns_utility_pub.get_lookup_meaning('DISB_ACTIVITY', LnsDisbHeaders.ACTIVITY_CODE),LnsDisbHeaders.DESCRIPTION)
+  WHEN (LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID is not null) THEN
+    LnsLoanAmountAdjs.DESCRIPTION
+  ELSE
+    null
+  END) AS DESCRIPTION,
+LnsDisbHeaders.PHASE,
+(CASE
+  WHEN (LnsDistributionsEO.DISB_HEADER_ID is not null) THEN
+    lns_utility_pub.get_lookup_meaning('FUNDING_STATUS', LnsDisbHeaders.STATUS)
+  WHEN (LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID is not null) THEN
+    lns_utility_pub.get_lookup_meaning('LOAN_EXTENSION_STATUS', LnsLoanAmountAdjs.STATUS)
+  ELSE
+    null
+  END) AS STATUS,
+(CASE
+  WHEN (LnsDistributionsEO.DISB_HEADER_ID is not null) THEN
+     LnsDisbHeaders.STATUS
+  WHEN (LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID is not null) THEN
+     LnsLoanAmountAdjs.STATUS
+  ELSE
+    null
+  END) AS STATUS_CODE,
+LnsDisbHeaders.PAYMENT_REQUEST_DATE AS DUE_DATE,
+(select max(disbursement_date) from LNS_DISB_LINES
+ where disb_header_id = LnsDisbHeaders.disb_header_id) AS DISBURSEMENT_DATE,
+(CASE
+  WHEN (LnsDistributionsEO.DISB_HEADER_ID is not null) THEN
+    (SELECT MAX(disbursement_date) FROM LNS_DISB_LINES WHERE disb_header_id = LnsDisbHeaders.disb_header_id)
+  WHEN (LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID is not null) THEN
+    LnsLoanAmountAdjs.EFFECTIVE_DATE
+  ELSE
+    null
+  END) AS EFFECTIVE_DATE,
+LnsLoanLines.reference_description,
+LnsDistributionsEO.LOAN_LINE_ID,
+--LnsLoanLines.ADJUSTMENT_DATE
+nvl(LnsLoanLines.ADJUSTMENT_DATE, (select loan_start_date from lns_loan_headers_all where loan_id = LnsDistributionsEO.LOAN_ID)) AS ADJUSTMENT_DATE,
+(CASE
+  WHEN (LnsDistributionsEO.DISB_HEADER_ID is not null) THEN
+    lns_utility_pub.get_lookup_meaning('LOAN_ACTIVITIES', 'DISBURSEMENT')
+  WHEN (LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID is not null) THEN
+    lns_utility_pub.get_lookup_meaning('LOAN_ACTIVITIES', 'LOAN_AMOUNT_ADJUSTMENT')
+  ELSE
+    null
+  END
+ ) ACTIVITY,
+LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID
+FROM LNS_DISTRIBUTIONS LnsDistributionsEO, LNS_DISB_HEADERS LnsDisbHeaders, LNS_LOAN_LINES LnsLoanLines,
+ LNS_LOAN_AMOUNT_ADJS LnsLoanAmountAdjs
+WHERE LnsDistributionsEO.LOAN_ID = :1
+AND LnsDistributionsEO.LOAN_ID = LnsDisbHeaders.LOAN_ID(+)
+AND LnsDistributionsEO.disb_header_id = LnsDisbHeaders.disb_header_id(+)
+AND LnsDistributionsEO.LOAN_ID = LnsLoanLines.LOAN_ID(+)
+AND LnsDistributionsEO.loan_line_id = LnsLoanLines.loan_line_id(+)
+AND (end_date_active is null or trunc(end_date_active) > trunc(sysdate))
+AND LnsDistributionsEO.LOAN_ID = LnsLoanAmountAdjs.LOAN_ID(+)
+AND LnsDistributionsEO.LOAN_AMOUNT_ADJ_ID = LnsLoanAmountAdjs.LOAN_AMOUNT_ADJ_ID(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="LnsDistributionsEO"
+      Entity="oracle.apps.lns.loan.schema.server.LnsDistributionsEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="true" />
+         <Attr Name="_queryOrderBy" Value="ACCOUNT_TYPE desc" />
+         <Attr Name="_queryWhere" Value="LOAN_ID = :1" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="DistributionId"
+      IsNotNull="true"
+      EntityAttrName="DistributionId"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="DISTRIBUTION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoanId"
+      IsNotNull="true"
+      EntityAttrName="LoanId"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="LOAN_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineType"
+      IsNotNull="true"
+      EntityAttrName="LineType"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="LINE_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountName"
+      IsNotNull="true"
+      EntityAttrName="AccountName"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ACCOUNT_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CodeCombinationId"
+      IsNotNull="true"
+      EntityAttrName="CodeCombinationId"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="CODE_COMBINATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccountType"
+      IsNotNull="true"
+      EntityAttrName="AccountType"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ACCOUNT_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionPercent"
+      IsNotNull="true"
+      EntityAttrName="DistributionPercent"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="DISTRIBUTION_PERCENT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionAmount"
+      EntityAttrName="DistributionAmount"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="DISTRIBUTION_AMOUNT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDateActive"
+      EntityAttrName="StartDateActive"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="START_DATE_ACTIVE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDateActive"
+      EntityAttrName="EndDateActive"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="END_DATE_ACTIVE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsNotNull="true"
+      EntityAttrName="CreatedBy"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsNotNull="true"
+      EntityAttrName="CreationDate"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectVersionNumber"
+      IsNotNull="true"
+      EntityAttrName="ObjectVersionNumber"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="OBJECT_VERSION_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      EntityAttrName="AttributeCategory"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE_CATEGORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      EntityAttrName="Attribute1"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      EntityAttrName="Attribute2"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      EntityAttrName="Attribute3"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE3" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      EntityAttrName="Attribute4"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE4" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      EntityAttrName="Attribute5"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE5" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      EntityAttrName="Attribute6"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE6" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      EntityAttrName="Attribute7"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE7" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      EntityAttrName="Attribute8"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE8" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      EntityAttrName="Attribute9"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE9" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      EntityAttrName="Attribute10"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE10" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      EntityAttrName="Attribute11"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE11" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      EntityAttrName="Attribute12"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE12" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      EntityAttrName="Attribute13"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE13" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      EntityAttrName="Attribute14"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE14" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      EntityAttrName="Attribute15"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE15" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute16"
+      EntityAttrName="Attribute16"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE16" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute17"
+      EntityAttrName="Attribute17"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE17" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute18"
+      EntityAttrName="Attribute18"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE18" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute19"
+      EntityAttrName="Attribute19"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE19" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute20"
+      EntityAttrName="Attribute20"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="ATTRIBUTE20" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionType"
+      EntityAttrName="DistributionType"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="DISTRIBUTION_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UssglTransactionCode"
+      EntityAttrName="UssglTransactionCode"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="USSGL_TRANSACTION_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FeeId"
+      EntityAttrName="FeeId"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="FEE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisbHeaderId"
+      EntityAttrName="DisbHeaderId"
+      EntityUsage="LnsDistributionsEO"
+      AliasName="DISB_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoanDistributionAmount"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOAN_DISTRIBUTION_AMOUNT"
+      Expression="LOAN_DISTRIBUTION_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AcctFlexReadOnlyAttr"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="ACCT_FLEX_READ_ONLY_ATTR"
+      Expression="ACCT_FLEX_READ_ONLY_ATTR"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistPercentReadOnlyAttr"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="DIST_PERCENT_READ_ONLY_ATTR"
+      Expression="DIST_PERCENT_READ_ONLY_ATTR"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteEnabledRenderedAttr"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="DELETE_ENABLED_RENDERED_ATTR"
+      Expression="DELETE_ENABLED_RENDERED_ATTR"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DeleteDisabledRenderedAttr"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="DELETE_DISABLED_RENDERED_ATTR"
+      Expression="DELETE_DISABLED_RENDERED_ATTR"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FunctionalDistributionAmount"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FUNCTIONAL_DISTRIBUTION_AMOUNT"
+      Expression="FUNCTIONAL_DISTRIBUTION_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UssglTrxCodeDisplayed"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="USSGL_TRX_CODE_DISPLAYED"
+      Expression="USSGL_TRX_CODE_DISPLAYED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisbursementNumber"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISBURSEMENT_NUMBER"
+      Expression="DISBURSEMENT_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Phase"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PHASE"
+      Expression="PHASE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_CODE"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DueDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DUE_DATE"
+      Expression="DUE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisbursementDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="DISBURSEMENT_DATE"
+      Expression="DISBURSEMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EFFECTIVE_DATE"
+      Expression="EFFECTIVE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReferenceDescription"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REFERENCE_DESCRIPTION"
+      Expression="REFERENCE_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoanLineId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOAN_LINE_ID"
+      Expression="LOAN_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdjustmentDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ADJUSTMENT_DATE"
+      Expression="ADJUSTMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Activity"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTIVITY"
+      Expression="ACTIVITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LoanAmountAdjId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOAN_AMOUNT_ADJ_ID"
+      Expression="LOAN_AMOUNT_ADJ_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

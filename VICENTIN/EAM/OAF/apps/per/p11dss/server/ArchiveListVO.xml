@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ArchiveListVO.xml 120.6 2007/04/04 12:33:34 kthampan noship $ -->
+
+<ViewObject
+   Name="ArchiveListVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.p11dss.server.ArchiveListVORowImpl"
+   ComponentClass="oracle.apps.per.p11dss.server.ArchiveListVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select request_id, assignment_number, year, status,
+       run_type, code, personid, statuscode, decode(rownum,1,'Y','N') Select_flag from (
+SELECT  /*+ ORDERED USE_NL(paaf,paa,ppa) */
+        distinct ppa.request_id  || ' : ' || HR_GB_PROCESS_P11D_ENTRIES_PKG.fetch_leg_process_notes(ppa.payroll_action_id) request_id,
+        paaf.assignment_number ,
+        SUBSTR(legislative_parameters,
+               INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1),
+              (DECODE(
+                 INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') ),
+                 0, DECODE(INSTR(legislative_parameters, 'Rep_Run'), 0, .5, LENGTH(legislative_parameters) ),
+                 INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') )
+                 - (INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1) ) ) ) ) Year,
+        HR_GB_PROCESS_P11D_ENTRIES_PKG.fetch_leg_process_status(ppa.payroll_action_id) Status,
+        HR_GB_PROCESS_P11D_ENTRIES_PKG.fetch_leg_process_runtype(ppa.payroll_action_id) Run_type,
+        paa.assignment_action_id code,
+        paaf.person_id PERSONID,
+        SUBSTR(
+             legislative_parameters,
+             INSTR(legislative_parameters, 'Status') + (LENGTH('Status') + 1),
+             (DECODE(
+                 INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Status') ),
+                 0, DECODE(INSTR(legislative_parameters, 'Status'), 0, .5, LENGTH(legislative_parameters) ),
+                 INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Status') )
+                 - (INSTR(legislative_parameters, 'Status') + (LENGTH('Status') + 1) ) ) ) ) Statuscode
+FROM  per_all_assignments_f  paaf,
+      pay_assignment_actions paa,
+      pay_payroll_actions    ppa,
+      per_periods_of_service pps
+WHERE ppa.report_type = 'P11D' 
+AND   ppa.report_qualifier = 'GB'
+AND   ppa.report_category = 'P11D_ARCHIVE_SS' 
+AND   paa.action_status = 'C' 
+AND   ppa.action_type = 'X'
+AND   ppa.payroll_action_id = paa.payroll_action_id
+AND   paa.assignment_id = paaf.assignment_id
+AND   pps.period_of_service_id = paaf.period_of_service_id
+AND   (
+          least(nvl(pps.actual_termination_date,to_date('05-APR-' || 
+             SUBSTR(legislative_parameters,INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1),
+             (DECODE(INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') ),
+              0, DECODE(INSTR(legislative_parameters, 'Rep_Run'), 0, .5, LENGTH(legislative_parameters) ),
+             INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') )
+             - (INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1) ) ) ) ),'DD-MON-YYYY')),
+             to_date('05-APR-' || SUBSTR(legislative_parameters,INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1),
+             (DECODE(INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') ),
+              0, DECODE(INSTR(legislative_parameters, 'Rep_Run'), 0, .5, LENGTH(legislative_parameters) ),
+             INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') )
+             - (INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1) ) ) ) ),'DD-MON-YYYY'))
+             BETWEEN paaf.effective_start_date AND paaf.effective_end_date
+       OR
+         (
+              paaf.effective_end_date BETWEEN 
+              to_date('06-APR-' || (SUBSTR(legislative_parameters,INSTR(legislative_parameters, 'Rep_Run') + 
+              (LENGTH('Rep_Run') + 1),(DECODE(INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') ),
+              0, DECODE(INSTR(legislative_parameters, 'Rep_Run'), 0, .5, LENGTH(legislative_parameters) ),
+             INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') )
+             - (INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1) ) ) ) ) -1),'DD-MON-YYYY')
+                AND
+              to_date('05-APR-' || SUBSTR(legislative_parameters,INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1),
+             (DECODE(INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') ),
+              0, DECODE(INSTR(legislative_parameters, 'Rep_Run'), 0, .5, LENGTH(legislative_parameters) ),
+             INSTR(legislative_parameters, ' ', INSTR(legislative_parameters, 'Rep_Run') )
+             - (INSTR(legislative_parameters, 'Rep_Run') + (LENGTH('Rep_Run') + 1) ) ) ) ),'DD-MON-YYYY')
+          and paaf.effective_end_date = (select max(paa2.effective_end_date)
+                                         from   per_assignments_f  paa2
+                                         where  paa2.assignment_id = paaf.assignment_id)
+          and pps.ACTUAL_TERMINATION_DATE is null
+         )
+      )
+AND   paaf.person_id = :1 order by year desc, run_type desc, decode(status,'Draft',1,'Submitted',2,'Published',3) desc) 
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.25" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+   </DesignTime>
+   <ViewAttribute
+      Name="RequestId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="160"
+      Type="java.lang.String"
+      AliasName="REQUEST_ID"
+      ColumnType="VARCHAR2"
+      Expression="REQUEST_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Year"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      AliasName="YEAR"
+      ColumnType="VARCHAR2"
+      Expression="YEAR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="200"
+      Type="java.lang.String"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RunType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="200"
+      Type="java.lang.String"
+      AliasName="RUN_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="RUN_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Code"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CODE"
+      ColumnType="VARCHAR2"
+      Expression="CODE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Personid"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSONID"
+      ColumnType="VARCHAR2"
+      Expression="PERSONID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      AliasName="STATUS_CODE"
+      ColumnType="VARCHAR2"
+      Expression="STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="SELECT_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="SELECT_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

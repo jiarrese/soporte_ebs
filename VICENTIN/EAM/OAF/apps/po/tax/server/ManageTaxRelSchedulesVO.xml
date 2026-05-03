@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ManageTaxRelSchedulesVO.xml 120.6 2006/10/13 09:46:20 nipagarw noship $ -->
+
+<ViewObject
+   Name="ManageTaxRelSchedulesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.po.tax.server.ManageTaxRelSchedulesVORowImpl"
+   ComponentClass="oracle.apps.po.tax.server.ManageTaxRelSchedulesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+    location.line_location_id
+  , location.po_header_id
+  , location.po_line_id
+  , location.shipment_num
+  , location.ship_to_location_id
+  , location.quantity*location.price_override amount
+  , line.line_num
+  , line.item_description
+  , SUM(NVL(nonrecoverable_tax,0)) nonrecoverable_tax
+  , SUM(NVL(recoverable_tax,0))    recoverable_tax
+  , location.po_release_id
+  ,DECODE(
+    --Query will return null if now rows are found
+    (SELECT 'NONUPDATABLE' FROM DUAL
+     WHERE EXISTS
+       (SELECT 'Y'
+        FROM po_distributions_all dist
+        WHERE
+          --Encumbrance conditions
+          (dist.line_location_id = location.line_location_id
+           AND dist.encumbered_flag = 'Y'
+           AND NVL(dist.prevent_encumbrance_flag, 'N') = 'N'
+          )
+        ) -- End of inner select
+        OR
+          --qty shipped/billed conditions
+          (NVL(NVL(location.amount_received,
+                   location.quantity_received),0)<>0
+           OR
+           NVL(NVL(location.amount_billed,
+                   location.quantity_billed),0)<>0
+          )
+        OR
+          --based on authorization_status
+          release.authorization_status NOT IN
+            ('INCOMPLETE','APPROVED','REQUIRES REAPPROVAL')
+        OR
+          --line location is 'FINALLY CLOSED'
+          NVL(location.closed_code,'OPEN')='FINALLY CLOSED'
+    ), --End of outer select
+    'NONUPDATABLE', 'N',
+    'Y') addnl_tax_att_upd_flag
+FROM
+  po_releases_all release
+ ,po_line_locations_all location
+ ,po_lines_all          line
+ ,po_distributions_all  dist
+WHERE
+      location.po_line_id       = line.po_line_id
+  AND location.line_location_id = dist.line_location_id(+)
+  AND location.po_release_id    = release.po_release_id
+  AND release.po_release_id = :1
+  AND
+(
+  NVL(release.frozen_flag, 'N')  <> 'Y' OR
+  NVL(location.cancel_flag,'N')  <> 'Y'
+)
+GROUP BY location.shipment_num,location.ship_to_location_id,
+         location.quantity,location.price_override,
+         line.line_num,line.item_description,
+         location.line_location_id,location.po_header_id,
+         location.po_line_id,location.po_release_id,
+         release.authorization_status,location.QUANTITY_RECEIVED,
+         location.AMOUNT_RECEIVED,location.QUANTITY_BILLED,
+         location.AMOUNT_BILLED,location.closed_code
+ORDER BY line.line_num,
+         location.shipment_num
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.56" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LineLocationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_LOCATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="LINE_LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoHeaderId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_HEADER_ID"
+      ColumnType="VARCHAR2"
+      Expression="PO_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoLineId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_LINE_ID"
+      ColumnType="VARCHAR2"
+      Expression="PO_LINE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentNum"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIPMENT_NUM"
+      ColumnType="VARCHAR2"
+      Expression="SHIPMENT_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SHIP_TO_LOCATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="SHIP_TO_LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineNum"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="LINE_NUM"
+      ColumnType="VARCHAR2"
+      Expression="LINE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ITEM_DESCRIPTION"
+      ColumnType="VARCHAR2"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonrecoverableTax"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="NONRECOVERABLE_TAX"
+      ColumnType="VARCHAR2"
+      Expression="NONRECOVERABLE_TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecoverableTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECOVERABLE_TAX"
+      ColumnType="VARCHAR2"
+      Expression="RECOVERABLE_TAX"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReleaseId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PO_RELEASE_ID"
+      ColumnType="VARCHAR2"
+      Expression="PO_RELEASE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AddnlTaxAttUpdFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="ADDNL_TAX_ATT_UPD_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="ADDNL_TAX_ATT_UPD_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalTax"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipToLocation"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HideShow"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplicationId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityCode"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EventClassCode"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TrxLevelType"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="VARCHAR2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="LineLocationId" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="GetNonQuoteDetailTaxLinesVO"
+      ViewLink="oracle.apps.po.tax.server.ManageTaxRelSchedulesToTaxLinesVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

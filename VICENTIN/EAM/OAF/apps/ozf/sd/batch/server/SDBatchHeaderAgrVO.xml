@@ -1,0 +1,251 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: SDBatchHeaderAgrVO.xml 120.6.12010000.11 2009/08/21 07:18:12 rsatyava ship $-->
+
+<ViewObject
+   Name="SDBatchHeaderAgrVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.ozf.sd.batch.server.SDBatchHeaderAgrVORowImpl"
+   ComponentClass="oracle.apps.ozf.sd.batch.server.SDBatchHeaderAgrVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT MIN(bl.ORDER_DATE) startdate,
+MAX(bl.ORDER_DATE)  enddate,
+SUM(bl.BATCH_CURR_CLAIM_AMOUNT) sumamount,
+0 as approvedLines,
+0 as rejectedLines,
+ 0  as approvedAmount,
+0 as rejectedAmount,
+bh.currency_code
+FROM ozf_funds_utilized_all_b fu,
+ozf_sd_batch_lines_all bl,
+ozf_sd_batch_headers bh
+WHERE bl.batch_id = :1
+AND bl.batch_id = bh.batch_id
+AND bh.status_code IN('NEW','SUBMITTED')
+AND fu.utilization_id = bl.utilization_id
+AND bl.purge_flag <> 'Y'
+group by bh.status_code, bh.currency_code
+UNION
+select   cur_batch.startdate, 
+cur_batch.enddate,
+nvl(cur_batch.sumamount,0)+nvl(apr_batch.approvedAmount,0)
+sumamount,
+NVL(apr_batch.approvedLines,0),
+NVL(rej_batch.rejectedlines,0),
+NVL(apr_batch.approvedAmount,0),
+NVL(rej_batch.rejectedAmount,0),
+cur_batch.currency_code
+FROM
+(SELECT count(line.batch_line_id) rejectedlines
+,sum(line.BATCH_CURR_CLAIM_AMOUNT) rejectedAmount
+,hdr.currency_code
+,hdr.batch_id
+FROM ozf_sd_batch_lines_all line,ozf_sd_batch_headers hdr,ozf_funds_utilized_all_b fu1
+where hdr.batch_id=line.batch_id 
+and hdr.batch_id=:1
+and line.status_code='REJECTED'
+AND line.purge_flag <> 'Y'
+and line.utilization_id=fu1.utilization_id
+group by line.status_code,hdr.batch_id,hdr.currency_code)rej_batch,
+(SELECT count(aline.batch_line_id) approvedLines,
+sum(aline.BATCH_CURR_CLAIM_AMOUNT) approvedAmount,
+ahdr.currency_code ,
+ahdr.parent_batch_id parent_batch_id
+FROM ozf_sd_batch_lines_all aline,ozf_sd_batch_headers ahdr,ozf_funds_utilized_all_b fu1
+where ahdr.batch_id=aline.batch_id and ahdr.PARENT_BATCH_ID=:1
+and aline.utilization_id=fu1.utilization_id
+group by ahdr.parent_batch_id,ahdr.currency_code
+)apr_batch,
+(select min(cbl.ORDER_DATE) startdate,
+max(cbl.ORDER_DATE) enddate,
+SUM(cbl.BATCH_CURR_CLAIM_AMOUNT) sumamount,
+cbh.batch_id,
+cbh.currency_code
+FROM ozf_funds_utilized_all_b cfu,
+ozf_sd_batch_lines_all cbl,
+ozf_sd_batch_headers cbh
+WHERE cbl.batch_id = :1
+AND cbl.batch_id = cbh.batch_id
+AND cbh.status_code IN('WIP','PENDING_CLOSE')
+AND cfu.utilization_id = cbl.utilization_id
+AND cbl.purge_flag <> 'Y'
+group by cbh.status_code, cbh.currency_code,cbh.batch_id) cur_batch
+where cur_batch.batch_id=rej_batch.batch_id (+)
+and cur_batch.currency_code=rej_batch.currency_code(+)
+and cur_batch.batch_id=apr_batch.parent_batch_id(+)
+and cur_batch.currency_code=apr_batch.currency_code(+)
+UNION
+select   acur_batch.startdate, 
+acur_batch.enddate,
+NVL(acur_batch.sumamount,0)+NVL(capr_batch.approvedAmount,0) sumamount,
+NVL(acur_batch.approvedLines,0)+NVL(capr_batch.approvedLines,0) approvedLines,
+0 rejectedLines,
+NVL(acur_batch.sumamount,0)+NVL(capr_batch.approvedAmount,0) approvedAmount,
+0 rejectedAmount,
+acur_batch.currency_code
+FROM
+(select min(cbl.ORDER_DATE) startdate,
+max(cbl.ORDER_DATE) enddate,
+SUM(cbl.BATCH_CURR_CLAIM_AMOUNT) sumamount,
+cbh.batch_id,
+cbh.currency_code,
+count(cbl.batch_line_id) approvedLines
+FROM ozf_funds_utilized_all_b cfu,
+ozf_sd_batch_lines_all cbl,
+ozf_sd_batch_headers cbh
+WHERE cbl.batch_id = :1
+AND cbl.batch_id = cbh.batch_id
+AND cbh.status_code IN('APPROVED','CLOSED','PENDING_CLAIM')
+AND cfu.utilization_id = cbl.utilization_id
+AND cbl.purge_flag <> 'Y'
+group by cbh.status_code, cbh.currency_code,cbh.batch_id) acur_batch,
+(SELECT count(aline.batch_line_id) approvedLines,
+sum(aline.BATCH_CURR_CLAIM_AMOUNT) approvedAmount,
+ahdr.currency_code ,
+ahdr.parent_batch_id parent_batch_id
+FROM ozf_sd_batch_lines_all aline,ozf_sd_batch_headers ahdr,ozf_funds_utilized_all_b fu1
+where ahdr.batch_id=aline.batch_id and ahdr.PARENT_BATCH_ID=:1
+and aline.utilization_id=fu1.utilization_id
+group by ahdr.parent_batch_id,ahdr.currency_code
+)capr_batch
+where acur_batch.batch_id=capr_batch.parent_batch_id(+)
+and acur_batch.currency_code=capr_batch.currency_code(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Startdate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="STARTDATE"
+      Expression="STARTDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Enddate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ENDDATE"
+      Expression="ENDDATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sumamount"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SUMAMOUNT"
+      Expression="SUMAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Approvedlines"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPROVEDLINES"
+      Expression="APPROVEDLINES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rejectedlines"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REJECTEDLINES"
+      Expression="REJECTEDLINES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Approvedamount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPROVEDAMOUNT"
+      Expression="APPROVEDAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rejectedamount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="REJECTEDAMOUNT"
+      Expression="REJECTEDAMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Sumamountstring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Approvedamountstring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rejectedamountstring"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

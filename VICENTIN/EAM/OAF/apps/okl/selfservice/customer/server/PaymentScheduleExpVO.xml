@@ -1,0 +1,892 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PaymentScheduleExpVO.xml 120.6 2006/08/11 11:20:24 nikshah noship $ -->
+
+<ViewObject
+   Name="PaymentScheduleExpVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.okl.selfservice.customer.server.PaymentScheduleExpVORowImpl"
+   ComponentClass="oracle.apps.okl.selfservice.customer.server.PaymentScheduleExpVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <Properties>
+      <Property Name ="RETENTION_LEVEL" Value ="MANAGE_STATUS" />
+   </Properties>
+   <SQLQuery><![CDATA[
+select ph.CHR_ID
+       , ph.CLE_ID
+       , ph.TOP_LINE_LSE_NAME Line_Style
+       , ph.ASSET_NAME
+       , ph.SLL_ID
+       , ph.SLH_ID
+       , ph.RULE_GROUP_ID
+       , ph.STREAM_NAME Payment_Type
+       , ph.FREQUENCY
+       , ph.START_DATE
+        ,ph.END_DATE END_DATE
+       , ph.PERIOD_IN_MONTHS
+       , ph.AMOUNT
+       , fl.meaning ARREARS      
+       , ph.STUB_DAYS
+       , ph.STUB_AMOUNT
+       , ph.STREAM_ID
+       , ph.currency_code 
+       , ph.SERVICE_FEE_NAME
+       , ph.SERVICE_FEE_ID
+       , ph.ASSET_DESC
+       , ph.sty_id
+       , ph.TOP_LINE_LSE_ID
+       , ph.TOP_LINE_LTY_CODE
+       , ph.SEQUENCE_NUM 
+       , decode(nvl(ph.STREAM_ID,0),0, 0,1) status
+  FROM 
+(
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , NULL SERVICE_FEE_NAME
+       , TO_NUMBER(NULL) SERVICE_FEE_ID
+       , NULL ASSET_NAME
+       , NULL ASSET_DESC
+       , TO_NUMBER(NULL) CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , TO_NUMBER(NULL) TOP_LINE_LSE_ID
+       , NULL TOP_LINE_LTY_CODE
+       , NULL TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS      
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY       
+       , OSV.ID STREAM_ID
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 6 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+       FROM OKC_K_HEADERS_ALL_B K
+       ,OKC_RULE_GROUPS_B RG
+       ,OKC_RULES_B RUL
+       ,OKL_STRMTYP_SOURCE_V STRM
+       ,OKC_STATUSES_B STS 
+       ,OKC_RULES_B SLL
+       ,OKL_TIME_UNITS_V TUOM
+       ,OKL_STREAMS OSV
+ WHERE RG.DNZ_CHR_ID = K.ID 
+   AND RG.CHR_ID = K.ID 
+   AND RG.CLE_ID IS NULL 
+   AND RG.RGD_CODE = 'LALEVL' 
+   AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+   AND RUL.RGP_ID = RG.ID 
+   AND RUL.OBJECT1_ID1 = TO_CHAR(STRM.ID1) 
+   AND STS.CODE = K.STS_CODE 
+   AND STS.STE_CODE <> 'CANCELLED' 
+   AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+   AND SLL.RGP_ID    = RG.ID    
+   AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+   AND SLL.RULE_INFORMATION2 IS NOT NULL  
+   AND STRM.BILLABLE_YN='Y' 
+   AND STRM.CAPITALIZE_YN='N'
+   AND TUOM.ID1=SLL.OBJECT1_ID1    
+   AND OSV.khr_id=rg.dnz_chr_id
+   AND OSV.kle_id is null
+   AND OSV.STY_ID(+)=STRM.ID1
+   AND OSV.SAY_CODE = 'CURR'
+   AND OSV.PURPOSE_CODE IS NULL
+   AND RG.DNZ_CHR_ID = :1
+UNION 
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , NULL SERVICE_FEE_NAME
+       , TO_NUMBER(NULL) SERVICE_FEE_ID
+       , KL.NAME ASSET_NAME
+       , KL.ITEM_DESCRIPTION ASSET_DESC
+       , KL.ID CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , LS.ID TOP_LINE_LSE_ID
+       , LS.LTY_CODE TOP_LINE_LTY_CODE
+       , LS.NAME TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS       
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY       
+       , OSV.ID stream_id
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 1 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+FROM OKC_K_HEADERS_ALL_B K
+     , OKC_RULE_GROUPS_B RG
+     , OKC_RULES_B RUL
+     , OKL_STRMTYP_SOURCE_V STRM
+     , OKC_K_LINES_V KL
+     , OKC_LINE_STYLES_V LS
+     , OKC_STATUSES_B STS 
+     , OKC_RULES_B SLL     
+     , OKL_TIME_UNITS_V TUOM
+     , OKL_STREAMS_V OSV
+WHERE RG.DNZ_CHR_ID = K.ID 
+  AND RG.CHR_ID IS NULL 
+  AND RG.RGD_CODE = 'LALEVL' 
+  AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+  AND RUL.RGP_ID = RG.ID 
+  AND RG.CLE_ID = KL.ID 
+  AND KL.LSE_ID = LS.ID 
+  AND LS.LTY_CODE = 'FREE_FORM1' 
+  AND KL.CHR_ID = RG.DNZ_CHR_ID 
+  AND KL.DNZ_CHR_ID = RG.DNZ_CHR_ID 
+  AND RUL.OBJECT1_ID1 = TO_CHAR(STRM.ID1) 
+  AND STS.CODE = KL.STS_CODE 
+  AND STS.STE_CODE <> 'CANCELLED' 
+  AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+  AND SLL.RGP_ID    = RG.ID    
+  AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+  AND SLL.RULE_INFORMATION2 IS NOT NULL  
+  AND STRM.BILLABLE_YN='Y' 
+  AND STRM.CAPITALIZE_YN='N'    
+  AND TUOM.ID1=SLL.OBJECT1_ID1    
+  AND OSV.khr_id=rg.dnz_chr_id  
+  AND OSV.kle_id=kl.id
+  AND OSV.STY_ID(+)=STRM.ID1
+  AND OSV.SAY_CODE = 'CURR'
+  AND OSV.PURPOSE_CODE IS NULL
+  AND RG.DNZ_CHR_ID = :2 
+UNION 
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , SERVICE.NAME SERVICE_FEE_NAME
+       , KL.ID SERVICE_FEE_ID
+       , NULL ASSET_NAME
+       , NULL ASSET_DESC
+       , TO_NUMBER(NULL) CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , LS.ID TOP_LINE_LSE_ID
+       , LS.LTY_CODE TOP_LINE_LTY_CODE
+       , LS.NAME TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS      
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY       
+       , OSV.ID STREAM_ID
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 2 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+  FROM OKC_K_HEADERS_ALL_B K
+       , OKC_RULE_GROUPS_B RG
+       , OKC_RULES_B RUL
+       , OKL_STRMTYP_SOURCE_V STRM
+       , OKX_SYSTEM_ITEMS_V SERVICE
+       , OKC_K_LINES_V KL
+       , OKC_LINE_STYLES_V LS
+       , OKC_K_ITEMS KITMS
+       , OKC_STATUSES_B STS 
+       , OKC_RULES_B SLL     
+       , OKL_TIME_UNITS_V TUOM
+       , OKL_STREAMS OSV
+ WHERE RG.DNZ_CHR_ID = K.ID 
+   AND RG.CHR_ID IS NULL 
+   AND RG.RGD_CODE = 'LALEVL' 
+   AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+   AND RUL.RGP_ID = RG.ID 
+   AND RG.CLE_ID = KL.ID 
+   AND KL.LSE_ID = LS.ID 
+   AND LS.LTY_CODE = 'SOLD_SERVICE' 
+   AND TO_CHAR(SERVICE.ID1) = KITMS.OBJECT1_ID1 
+   AND to_char(SERVICE.ID2) = KITMS.OBJECT1_ID2 
+   AND KITMS.JTOT_OBJECT1_CODE = 'OKX_SERVICE' 
+   AND KITMS.CLE_ID = KL.ID 
+   AND KL.CHR_ID = RG.DNZ_CHR_ID 
+   AND KL.DNZ_CHR_ID = RG.DNZ_CHR_ID 
+   AND RUL.OBJECT1_ID1 = TO_CHAR(STRM.ID1) 
+   AND STS.CODE = KL.STS_CODE 
+   AND STS.STE_CODE <> 'CANCELLED' 
+   AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+   AND SLL.RGP_ID    = RG.ID    
+   AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+   AND SLL.RULE_INFORMATION2 IS NOT NULL  
+   AND STRM.BILLABLE_YN='Y' 
+   AND STRM.CAPITALIZE_YN='N'    
+   AND TUOM.ID1=SLL.OBJECT1_ID1    
+   AND OSV.khr_id=rg.dnz_chr_id  
+   AND OSV.kle_id=kl.id
+   AND OSV.STY_ID(+)=STRM.ID1
+   AND OSV.SAY_CODE = 'CURR'
+   AND OSV.PURPOSE_CODE IS NULL
+   AND RG.DNZ_CHR_ID = :3
+UNION 
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , FEE.NAME SERVICE_FEE_NAME
+       , KL.ID SERVICE_FEE_ID
+       , NULL ASSET_NAME
+       , NULL ASSET_DESC
+       , TO_NUMBER(NULL) CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , LS.ID TOP_LINE_LSE_ID
+       , LS.LTY_CODE TOP_LINE_LTY_CODE
+       , LS.NAME TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS      
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY  
+       , OSV.ID STREAM_ID     
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 4 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+  FROM OKC_K_HEADERS_ALL_B K
+       , OKC_RULE_GROUPS_B RG
+       , OKC_RULES_B RUL
+       , OKL_STRMTYP_SOURCE_V STRM
+       , OKL_STRMTYP_SOURCE_V FEE
+       , OKC_K_LINES_V KL
+       , OKC_LINE_STYLES_V LS
+       , OKC_K_ITEMS KITMS
+       , OKC_STATUSES_B STS 
+       , OKC_RULES_B SLL
+       , OKL_TIME_UNITS_V TUOM
+       , OKL_STREAMS OSV
+ WHERE RG.DNZ_CHR_ID = K.ID 
+   AND RG.CHR_ID IS NULL 
+   AND RG.RGD_CODE = 'LALEVL' 
+   AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+   AND RUL.RGP_ID = RG.ID 
+   AND RG.CLE_ID = KL.ID 
+   AND KL.LSE_ID = LS.ID 
+   AND LS.LTY_CODE = 'FEE' 
+   AND TO_CHAR(FEE.ID1) = KITMS.OBJECT1_ID1 
+   AND TO_CHAR(FEE.ID2) = KITMS.OBJECT1_ID2 
+   AND KITMS.JTOT_OBJECT1_CODE = 'OKL_STRMTYP' 
+   AND KITMS.CLE_ID = KL.ID 
+   AND KL.CHR_ID = RG.DNZ_CHR_ID 
+   AND KL.DNZ_CHR_ID = RG.DNZ_CHR_ID 
+   AND RUL.OBJECT1_ID1 = TO_CHAR(STRM.ID1) 
+   AND STS.CODE = KL.STS_CODE 
+   AND STS.STE_CODE <> 'CANCELLED' 
+   AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+   AND SLL.RGP_ID    = RG.ID    
+   AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+   AND SLL.RULE_INFORMATION2 IS NOT NULL  
+   AND STRM.BILLABLE_YN='Y' 
+   AND STRM.CAPITALIZE_YN='N'    
+   AND TUOM.ID1=SLL.OBJECT1_ID1    
+   AND OSV.khr_id=rg.dnz_chr_id  
+   AND OSV.kle_id=kl.id
+   AND OSV.STY_ID(+)=STRM.ID1
+   AND OSV.SAY_CODE = 'CURR'
+   AND OSV.PURPOSE_CODE IS NULL
+   AND RG.DNZ_CHR_ID = :4
+UNION 
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , SERVICE.NAME SERVICE_FEE_NAME
+       , KL.ID SERVICE_FEE_ID
+       , ASTLINE.NAME ASSET_NAME
+       , ASTLINE.ITEM_DESCRIPTION ASSET_DESC
+       , ASTLINE.ID CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , LS.ID TOP_LINE_LSE_ID
+       , LS.LTY_CODE TOP_LINE_LTY_CODE
+       , LS.NAME TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS      
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY       
+       , OSV.ID STREAM_ID
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 3 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+  FROM OKC_K_HEADERS_ALL_B K
+       , OKC_RULE_GROUPS_B RG
+       , OKC_RULES_B RUL
+       , OKL_STRMTYP_SOURCE_V STRM
+       , OKX_SYSTEM_ITEMS_V SERVICE
+       , OKC_K_LINES_V KL
+       , OKC_K_LINES_B SUBLINE
+       , OKC_LINE_STYLES_B SUBLS
+       , OKC_LINE_STYLES_V LS
+       , OKC_K_ITEMS KITMS
+       , OKC_K_ITEMS SUBITEM
+       , OKC_K_LINES_V ASTLINE
+       , OKC_LINE_STYLES_B ASTLS
+       , OKC_STATUSES_B SRV_STS
+       , OKC_STATUSES_B AST_STS 
+       , OKC_RULES_B SLL       
+       , OKL_TIME_UNITS_V TUOM
+       , OKL_STREAMS OSV
+ WHERE RG.DNZ_CHR_ID = K.ID 
+   AND RG.CHR_ID IS NULL 
+   AND RG.RGD_CODE = 'LALEVL' 
+   AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+   AND RUL.RGP_ID = RG.ID 
+   AND RUL.OBJECT1_ID1 = TO_CHAR(STRM.ID1) 
+   AND RG.CLE_ID = SUBLINE.ID 
+   AND KL.LSE_ID = LS.ID 
+   AND LS.LTY_CODE = 'SOLD_SERVICE' 
+   AND TO_CHAR(SERVICE.ID1) = KITMS.OBJECT1_ID1 
+   AND TO_CHAR(SERVICE.ID2) = KITMS.OBJECT1_ID2 
+   AND KITMS.JTOT_OBJECT1_CODE = 'OKX_SERVICE' 
+   AND KITMS.CLE_ID = KL.ID 
+   AND KL.CHR_ID = RG.DNZ_CHR_ID 
+   AND KL.DNZ_CHR_ID = RG.DNZ_CHR_ID 
+   AND SUBLINE.CLE_ID = KL.ID 
+   AND SUBLINE.DNZ_CHR_ID = KL.DNZ_CHR_ID 
+   AND SUBLINE.LSE_ID = SUBLS.ID 
+   AND SUBLS.LTY_CODE = 'LINK_SERV_ASSET' 
+   AND SUBITEM.JTOT_OBJECT1_CODE ='OKX_COVASST' 
+   AND SUBITEM.CLE_ID = SUBLINE.ID 
+   AND SUBITEM.DNZ_CHR_ID = SUBLINE.DNZ_CHR_ID 
+   AND TO_CHAR(ASTLINE.ID) = SUBITEM.OBJECT1_ID1 
+   AND ASTLINE.LSE_ID = ASTLS.ID 
+   AND ASTLS.LTY_CODE = 'FREE_FORM1' 
+   AND ASTLINE.DNZ_CHR_ID = K.ID 
+   AND SRV_STS.CODE = KL.STS_CODE 
+   AND SRV_STS.STE_CODE <> 'CANCELLED' 
+   AND AST_STS.CODE = ASTLINE.STS_CODE 
+   AND AST_STS.STE_CODE <> 'CANCELLED' 
+   AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+   AND SLL.RGP_ID    = RG.ID    
+   AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+   AND SLL.RULE_INFORMATION2 IS NOT NULL  
+   AND STRM.BILLABLE_YN='Y' 
+   AND STRM.CAPITALIZE_YN='N'    
+   AND TUOM.ID1=SLL.OBJECT1_ID1    
+   AND OSV.khr_id=rg.dnz_chr_id  
+   AND OSV.kle_id=kl.id
+   AND OSV.STY_ID(+)=STRM.ID1   
+   AND OSV.SAY_CODE = 'CURR'
+   AND OSV.PURPOSE_CODE IS NULL
+   AND RG.DNZ_CHR_ID = :5
+UNION 
+SELECT K.ID CHR_ID
+       , K.CONTRACT_NUMBER CONTRACT_NUMBER
+       , FEE.NAME SERVICE_FEE_NAME
+       , KL.ID SERVICE_FEE_ID
+       , ASTLINE.NAME ASSET_NAME
+       , ASTLINE.ITEM_DESCRIPTION ASSET_DESC
+       , ASTLINE.ID CLE_ID
+       , STRM.NAME STREAM_NAME
+       , RUL.OBJECT1_ID1 STY_ID
+       , RG.ID RULE_GROUP_ID
+       , RUL.ID SLH_ID
+       , LS.ID TOP_LINE_LSE_ID
+       , LS.LTY_CODE TOP_LINE_LTY_CODE
+       , LS.NAME TOP_LINE_LSE_NAME
+       , fnd_date.canonical_to_date(SLL.RULE_INFORMATION2) START_DATE
+       , SLL.RULE_INFORMATION3 PERIOD_IN_MONTHS
+       , SLL.RULE_INFORMATION6 AMOUNT
+       , nvl(SLL.RULE_INFORMATION10,'N') ARREARS      
+       , SLL.RULE_INFORMATION7 STUB_DAYS
+       , SLL.RULE_INFORMATION8 STUB_AMOUNT
+       , SLL.ID SLL_ID
+       , TUOM.NAME   FREQUENCY       
+       , OSV.ID STREAM_ID
+       , K.CURRENCY_CODE CURRENCY_CODE
+       , 5 SEQUENCE_NUM 
+       ,TRUNC(decode(TUOM.ID1,'M',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (1 *nvl(SLL.RULE_INFORMATION3,0))),'Q',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (3 * nvl(SLL.RULE_INFORMATION3,0))),'S',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (6 * nvl(SLL.RULE_INFORMATION3,0))),'A',add_months(fnd_date.canonical_to_date(SLL.RULE_INFORMATION2), (12 * nvl(1,0))))) -1 end_date   
+  FROM OKC_K_HEADERS_ALL_B K
+       , OKC_RULE_GROUPS_B RG
+       , OKC_RULES_B RUL
+       , OKL_STRMTYP_SOURCE_V STRM
+       , OKL_STRMTYP_SOURCE_V FEE
+       , OKC_K_LINES_V KL
+       , OKC_K_LINES_B SUBLINE
+       , OKC_LINE_STYLES_B SUBLS
+       , OKC_LINE_STYLES_V LS
+       , OKC_K_ITEMS KITMS
+       , OKC_K_ITEMS SUBITEM
+       , OKC_K_LINES_V ASTLINE
+       , OKC_LINE_STYLES_B ASTLS
+       , OKC_STATUSES_B FEE_STS
+       , OKC_STATUSES_B AST_STS 
+       , OKC_RULES_B SLL       
+       , OKL_TIME_UNITS_V TUOM
+       , OKL_STREAMS OSV
+ WHERE RG.DNZ_CHR_ID = K.ID 
+   AND RG.CHR_ID IS NULL 
+   AND RG.RGD_CODE = 'LALEVL' 
+   AND RUL.RULE_INFORMATION_CATEGORY = 'LASLH' 
+   AND RUL.RGP_ID = RG.ID 
+   AND RUL.OBJECT1_ID1 = STRM.ID1 
+   AND RG.CLE_ID = SUBLINE.ID 
+   AND KL.LSE_ID = LS.ID 
+   AND LS.LTY_CODE = 'FEE' 
+   AND TO_CHAR(FEE.ID1) = KITMS.OBJECT1_ID1 
+   AND TO_CHAR(FEE.ID2) = KITMS.OBJECT1_ID2 
+   AND KITMS.JTOT_OBJECT1_CODE = 'OKL_STRMTYP' 
+   AND KITMS.CLE_ID = KL.ID 
+   AND KL.CHR_ID = RG.DNZ_CHR_ID 
+   AND KL.DNZ_CHR_ID = RG.DNZ_CHR_ID 
+   AND SUBLINE.CLE_ID = KL.ID 
+   AND SUBLINE.DNZ_CHR_ID = KL.DNZ_CHR_ID 
+   AND SUBLINE.LSE_ID = SUBLS.ID 
+   AND SUBLS.LTY_CODE = 'LINK_FEE_ASSET' 
+   AND SUBITEM.JTOT_OBJECT1_CODE ='OKX_COVASST' 
+   AND SUBITEM.CLE_ID = SUBLINE.ID 
+   AND SUBITEM.DNZ_CHR_ID = SUBLINE.DNZ_CHR_ID 
+   AND TO_CHAR(ASTLINE.ID) = SUBITEM.OBJECT1_ID1 
+   AND ASTLINE.LSE_ID = ASTLS.ID 
+   AND ASTLS.LTY_CODE = 'FREE_FORM1' 
+   AND ASTLINE.DNZ_CHR_ID = K.ID 
+   AND FEE_STS.CODE = KL.STS_CODE 
+   AND FEE_STS.STE_CODE <> 'CANCELLED' 
+   AND AST_STS.CODE = ASTLINE.STS_CODE 
+   AND AST_STS.STE_CODE <> 'CANCELLED'
+   AND SLL.OBJECT2_ID1 = TO_CHAR(RUL.ID) 
+   AND SLL.RGP_ID    = RG.ID    
+   AND SLL.RULE_INFORMATION_CATEGORY = 'LASLL'    
+   AND SLL.RULE_INFORMATION2 IS NOT NULL  
+   AND STRM.BILLABLE_YN='Y' 
+   AND STRM.CAPITALIZE_YN='N'    
+   AND TUOM.ID1=SLL.OBJECT1_ID1    
+   AND OSV.khr_id=rg.dnz_chr_id  
+   AND OSV.kle_id=kl.id
+   AND OSV.STY_ID(+)=STRM.ID1
+   AND OSV.SAY_CODE = 'CURR'
+   AND OSV.PURPOSE_CODE IS NULL
+   AND RG.DNZ_CHR_ID = :6
+   ) PH , FND_LOOKUPS FL
+WHERE FL.LOOKUP_TYPE='OKL_YES_NO'
+  AND PH.ARREARS = FL.LOOKUP_CODE
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChrId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CHR_ID"
+      ColumnType="VARCHAR2"
+      Expression="CHR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CleId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CLE_ID"
+      ColumnType="VARCHAR2"
+      Expression="CLE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineStyle"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="LINE_STYLE"
+      ColumnType="VARCHAR2"
+      Expression="LINE_STYLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="ASSET_NAME"
+      ColumnType="VARCHAR2"
+      Expression="ASSET_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SllId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SLL_ID"
+      ColumnType="VARCHAR2"
+      Expression="SLL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SlhId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SLH_ID"
+      ColumnType="VARCHAR2"
+      Expression="SLH_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RuleGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RULE_GROUP_ID"
+      ColumnType="VARCHAR2"
+      Expression="RULE_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="PAYMENT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="PAYMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="FREQUENCY"
+      ColumnType="VARCHAR2"
+      Expression="FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="VARCHAR2"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      AliasName="END_DATE"
+      ColumnType="VARCHAR2"
+      Expression="END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodInMonthsAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="PERIOD_IN_MONTHS"
+      ColumnType="VARCHAR2"
+      Expression="PERIOD_IN_MONTHS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Arrears"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ARREARS"
+      ColumnType="VARCHAR2"
+      Expression="ARREARS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StubDaysAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="STUB_DAYS"
+      ColumnType="VARCHAR2"
+      Expression="STUB_DAYS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StubAmountAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      DiscrColumn="true"
+      Precision="450"
+      Type="java.lang.String"
+      AliasName="STUB_AMOUNT"
+      ColumnType="VARCHAR2"
+      Expression="STUB_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="450" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StreamId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STREAM_ID"
+      ColumnType="VARCHAR2"
+      Expression="STREAM_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      AliasName="CURRENCY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceFeeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="SERVICE_FEE_NAME"
+      ColumnType="VARCHAR2"
+      Expression="SERVICE_FEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ServiceFeeId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SERVICE_FEE_ID"
+      ColumnType="VARCHAR2"
+      Expression="SERVICE_FEE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssetDesc"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1995"
+      Type="java.lang.String"
+      AliasName="ASSET_DESC"
+      ColumnType="VARCHAR2"
+      Expression="ASSET_DESC"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1995" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StyId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      AliasName="STY_ID"
+      ColumnType="VARCHAR2"
+      Expression="STY_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopLineLseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="TOP_LINE_LSE_ID"
+      ColumnType="VARCHAR2"
+      Expression="TOP_LINE_LSE_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopLineLtyCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="TOP_LINE_LTY_CODE"
+      ColumnType="VARCHAR2"
+      Expression="TOP_LINE_LTY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SequenceNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SEQUENCE_NUM"
+      ColumnType="VARCHAR2"
+      Expression="SEQUENCE_NUM"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusAttr"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="STATUS"
+      ColumnType="VARCHAR2"
+      Expression="STATUS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PeriodInMonths"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="$none$"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Amount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="$none$"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StubDays"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="$none$"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StubAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="VIEW_ATTR"
+      ColumnType="$none$"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Status"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="VIEW_ATTR"
+      ColumnType="$none$"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

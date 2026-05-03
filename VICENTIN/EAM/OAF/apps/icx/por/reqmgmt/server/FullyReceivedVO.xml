@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FullyReceivedVO.xml 120.4 2006/07/25 04:36:51 sudsubra noship $ -->
+
+<ViewObject
+   Name="FullyReceivedVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.icx.por.reqmgmt.server.FullyReceivedVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="3"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT
+  COUNT(1) RECEIVED_COUNT
+FROM
+  PO_REQUISITION_LINES_ALL PORL,
+  PO_REQ_DISTRIBUTIONS_ALL PORD,
+  PO_DISTRIBUTIONS_ALL POD,
+  PO_LINE_LOCATIONS_ALL POLL
+WHERE PORL.SOURCE_TYPE_CODE = 'VENDOR' AND    
+      DECODE(PORL.MATCHING_BASIS, 'AMOUNT', 
+             POD.AMOUNT_ORDERED - 
+             NVL(POD.AMOUNT_DELIVERED, 0) - 
+             NVL(POD.AMOUNT_CANCELLED, 0), 
+             POD.QUANTITY_ORDERED - 
+             NVL(POD.QUANTITY_DELIVERED, 0) - 
+             NVL(POD.QUANTITY_CANCELLED, 0)) > 0
+  AND NVL(POLL.APPROVED_FLAG,'N') = 'Y'
+  AND NVL(POLL.CANCEL_FLAG, 'N') = 'N'
+  AND NVL(POLL.CLOSED_CODE,'OPEN') NOT IN ('FINALLY CLOSED', 'CLOSED', 'CLOSED FOR RECEIVING', 'CANCELLED')
+  AND POLL.SHIPMENT_TYPE IN ('STANDARD','BLANKET','SCHEDULED')
+  AND POLL.RECEIVING_ROUTING_ID = 3
+  AND NVL(PORL.ORDER_TYPE_LOOKUP_CODE, 'QUANTITY') <> 'RATE'
+  AND POD.LINE_LOCATION_ID = POLL.LINE_LOCATION_ID
+  AND PORD.DISTRIBUTION_ID = POD.REQ_DISTRIBUTION_ID
+  AND PORD.REQUISITION_LINE_ID = PORL.REQUISITION_LINE_ID
+  AND PORL.REQUISITION_HEADER_ID = :1
+UNION ALL
+SELECT
+  COUNT(1) RECEIVED_COUNT
+FROM
+  PO_REQUISITION_LINES_ALL PORL
+WHERE
+  PORL.QUANTITY - NVL(PORL.QUANTITY_CANCELLED, 0) - NVL(PORL.QUANTITY_DELIVERED, 0) > 0
+  AND PORL.SOURCE_TYPE_CODE = 'INVENTORY'
+  AND EXISTS (SELECT 1
+                FROM RCV_SHIPMENT_LINES RSL
+               WHERE RSL.REQUISITION_LINE_ID = PORL.REQUISITION_LINE_ID
+                 AND RSL.ROUTING_HEADER_ID = 3)
+  AND PORL.REQUISITION_HEADER_ID = :2
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ReceivedCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="RECEIVED_COUNT"
+      ColumnType="VARCHAR2"
+      Expression="RECEIVED_COUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IneffectiveProcessesVO.xml 120.2 2006/01/25 08:16:31 appldev noship $ -->
+
+<ViewObject
+   Name="IneffectiveProcessesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.report.engagement.server.IneffectiveProcessesVORowImpl"
+   ComponentClass="oracle.apps.amw.report.engagement.server.IneffectiveProcessesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select distinct apv.display_name process_name,
+       apv.process_id sub_process_id,
+       apv.significant_process_flag,
+       aes.entity_id,
+       aes.organization_id,
+       aes.top_process_id top_process_id,
+       (select amw_utility_pvt.get_organization_name(aes.ORGANIZATION_ID) from dual) ORGANIZATION_NAME,
+       hp.party_name owner_name,
+       lookuptable.MEANING significant_process,
+--       asp.risks_evaluated,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:1,nvl(significant_process_flag,'N')) = 
+ nvl(significant_process_flag,'N') and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and risk_id in (select risk_id from amw_risks_all_vl ,AMW_OPINIONS_V where nvl(:2,nvl(material,'N')) = nvl(material,'N')
+                    AND object_name = 'AMW_ORG_PROCESS_RISK' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = risk_id AND pk2_value = pk1 AND pk3_value = pk2 
+                    and pk4_value = pk3 and pk5_value is null
+                    ))
+ evaluated_risks, 
+ --asp.unmitigated_risks,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:3,nvl(significant_process_flag,'N')) = 
+ nvl(significant_process_flag,'N') and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and risk_id in (select risk_id from amw_risks_all_vl ,AMW_OPINIONS_V where nvl(:4,nvl(material,'N')) = nvl(material,'N')
+                    AND object_name = 'AMW_ORG_PROCESS_RISK' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = risk_id AND pk2_value = pk1 AND pk3_value = pk2 
+                    and pk4_value = pk3 and pk5_value is null
+                    and audit_result_code <> 'EFFECTIVE'))
+ unmitigated_risks,  
+ --  asp.total_risks,
+ (select count(risk_id) from amw_risk_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:5,nvl(significant_process_flag,'N')) = 
+ nvl(significant_process_flag,'N') and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and risk_id in (select risk_id from amw_risks_all_vl ,AMW_OPINIONS_V 
+ where nvl(:6,nvl(material,'N')) = nvl(material,'N')))
+total_risks,                    
+--'10' controls_evaluated,
+(select count(distinct control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:7,nvl(significant_process_flag,'N'))
+  = nvl(significant_process_flag,'N')and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and control_id in (select control_id from amw_controls_all_vl ,AMW_OPINIONS_V where nvl(:8,nvl(key_mitigating,'N')) = nvl(key_mitigating,'N')
+                    AND object_name = 'AMW_ORG_CONTROL' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = control_id AND pk2_value = pk1 AND pk3_value = pk2
+                    )
+ and pk4 in (select risk_id from amw_risks_all_vl where nvl(:9,nvl(material,'N')) = nvl(material,'N'))) controls_evaluated,
+--'10' ineffective_controls,
+(select count(distinct control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:10,nvl(significant_process_flag,'N'))
+  = nvl(significant_process_flag,'N')and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and control_id in (select control_id from amw_controls_all_vl ,AMW_OPINIONS_V where nvl(:11,nvl(key_mitigating,'N')) = nvl(key_mitigating,'N')
+                    AND object_name = 'AMW_ORG_CONTROL' and curr_approved_flag = 'Y'
+                    AND opinion_type_code = 'EVALUATION' 
+                    AND pk1_value = control_id AND pk2_value = pk1 AND pk3_value = pk2
+                    and audit_result_code <> 'EFFECTIVE'
+                    )
+ and pk4 in (select risk_id from amw_risks_all_vl where nvl(:12,nvl(material,'N')) = nvl(material,'N'))) ineffective_controls,
+--'10' total_controls,
+(select count(distinct control_id) from amw_control_associations
+ where object_type = 'PROJECT' and pk1 = aes.entity_id and pk2 = aes.organization_id
+ and pk3 in (select process_id from amw_process_vl where nvl(:13,nvl(significant_process_flag,'N'))
+  = nvl(significant_process_flag,'N')and process_id in (select process_id from amw_execution_scope where top_process_id = aes.top_process_id 
+ START WITH parent_process_id = aes.process_id AND organization_id   = aes.organization_id
+ AND entity_id = aes.entity_id AND entity_type  = 'PROJECT'
+ CONNECT BY PRIOR process_id = parent_process_id AND organization_id = PRIOR organization_id 
+ AND entity_id = PRIOR entity_id AND entity_type = PRIOR entity_type))
+ and control_id in (select control_id from amw_controls_all_vl where nvl(:14,nvl(key_mitigating,'N')) = nvl(key_mitigating,'N'))
+ and pk4 in (select risk_id from amw_risks_all_vl where nvl(:15,nvl(material,'N')) = nvl(material,'N'))) total_controls,
+       opn.AUDIT_RESULT EVAL_RESULT,
+       opn.AUTHOR EVAL_BY,
+       opn.AUTHORED_DATE EVAL_DATE         
+from amw_process_vl apv,
+     amw_execution_scope aes,
+     hz_parties hp,
+     amw_lookups lookuptable,
+     AMW_OPINIONS_V opn          
+where aes.entity_type = 'PROJECT'
+and aes.parent_process_id <> -1
+and apv.process_id = aes.process_id     
+and hp.party_id(+) = apv.process_owner_id      
+and lookuptable.LOOKUP_TYPE = 'AMW_YES_NO'
+and lookuptable.LOOKUP_CODE =  nvl(apv.significant_process_flag,'N')
+and opn.object_name = 'AMW_ORG_PROCESS' 
+and opn.opinion_type_code = 'EVALUATION'
+and opn.object_opinion_type_id = 2 
+and opn.pk1_value = aes.process_id 
+and opn.pk2_value = aes.entity_id
+and opn.pk3_value = aes.ORGANIZATION_ID
+and opn.audit_result_code <> 'EFFECTIVE'
+and apv.approval_end_date is null
+and nvl(:16,nvl(apv.significant_process_flag,'N')) = 
+ nvl(apv.significant_process_flag,'N')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ProcessName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="ProcessName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubProcessId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SUBPROCESSID"
+      Expression="SubProcessId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SignificantProcessFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="SignificantProcessFlag"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ENTITYID"
+      Expression="EntityId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATIONID"
+      Expression="OrganizationId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TopProcessId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOPPROCESSID"
+      Expression="TopProcessId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="OrganizationName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerName"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="OwnerName"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SignificantProcess"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      Expression="SignificantProcess"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RisksEvaluated"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RISKSEVALUATED"
+      Expression="RisksEvaluated"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisks"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATEDRISKS"
+      Expression="UnmitigatedRisks"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalRisks"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTALRISKS"
+      Expression="TotalRisks"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ControlsEvaluated"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CONTROLSEVALUATED"
+      Expression="ControlsEvaluated"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControls"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVECONTROLS"
+      Expression="IneffectiveControls"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalControls"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TOTALCONTROLS"
+      Expression="TotalControls"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResult"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_RESULT"
+      Expression="EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_BY"
+      Expression="EVAL_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_DATE"
+      Expression="EVAL_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

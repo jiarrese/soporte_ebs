@@ -1,0 +1,376 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmdSummaryVO.xml 120.0.12010000.5 2009/08/03 10:24:18 puppulur noship $ -->
+
+<ViewObject
+   Name="EmdSummaryVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.pon.emd.inquiry.server.EmdSummaryVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT pah.AUCTION_HEADER_ID AS NEGOTIATION_NUMBER,
+       pah.AUCTION_TITLE AS NEGOTIATION_TITLE,
+       pah.CREATION_DATE AS NEG_CREATION_DATE,
+       PON_LOCALE_PKG.party_display_name(hz.person_first_name, 
+                                               hz.PERSON_LAST_NAME, 
+                                               hz.person_middle_name, 
+                                               fl1.MEANING, 
+                                               hz.PERSON_NAME_SUFFIX, 
+                                               userenv('LANG')) AS CREATED_BY,
+       pbp.TRADING_PARTNER_NAME AS SUPPLIER_NAME,
+Decode(pbp.VENDOR_SITE_CODE,'-1',NULL,pbp.VENDOR_SITE_CODE) AS SUPPLIER_SITE,
+       pah.EMD_TYPE,
+       (select flv.meaning   
+          from fnd_lookup_values flv
+          where flv.lookup_type = 'PON_AUCTION_EMD_TYPE' 
+          AND flv.language = USERENV('LANG') 
+          AND flv.lookup_code = pah.EMD_TYPE
+        ) as EMD_TYPE_MEANING,
+       decode(pet.status_lookup_code,
+              null,
+              decode(pbp.exempt_flag,
+                     null, 'NOT_PAID',
+                     'N',  'NOT_PAID',
+                     'Y',  'EXEMPTED'),
+               pet.status_lookup_code) AS EMD_STATUS,
+       (select flv.meaning  
+          from fnd_lookup_values flv
+         where flv.lookup_type = 'PON_EMD_SUPPLIER_STATUS' 
+           AND flv.language = USERENV('LANG') 
+           AND flv.lookup_code = decode(pet.status_lookup_code,
+                                       null,
+                                       decode(pbp.exempt_flag,
+                                              null, 'NOT_PAID',
+                                              'N',  'NOT_PAID',
+                                              'Y',  'EXEMPTED'),
+                                       pet.status_lookup_code)
+        ) as EMD_STATUS_MEANING,
+       decode(petr.status_lookup_code,
+              'RECEIVING', petr.TRANSACTION_CURRENCY_CODE,
+              'RECEIVE_ERROR', petr.TRANSACTION_CURRENCY_CODE,
+              'RECEIVED', petr.TRANSACTION_CURRENCY_CODE,
+              null) AS CURRENCY,
+      decode(petr.status_lookup_code,
+              'RECEIVING', petr.AMOUNT,
+              'RECEIVE_ERROR', petr.AMOUNT,
+              'RECEIVED', petr.AMOUNT,
+              null) AS RECEIVED_AMOUNT,
+       pah.CURRENCY_CODE AS NEG_CURRENCY,
+       decode(petr.status_lookup_code,
+              'RECEIVING', petr.TRANSACTION_DATE,                      
+              'RECEIVED', petr.TRANSACTION_DATE,
+              'RECEIVE_ERROR', petr.TRANSACTION_DATE, 
+              NULL
+             ) AS PAYMENT_DATE,
+       petr.PAYMENT_TYPE_CODE as PAYMENT_TYPE,
+       (select flv.meaning 
+          from fnd_lookup_values flv
+          where petr.AUCTION_HEADER_ID = pet.AUCTION_HEADER_ID 
+          AND  petr.SUPPLIER_SEQUENCE = pbp.SEQUENCE
+          AND flv.lookup_type = 'PON_EMD_PAYMENT_METHOD' 
+          AND flv.language = USERENV('LANG') 
+          AND flv.lookup_code = petr.PAYMENT_TYPE_CODE
+          AND petr.PAYMENT_TYPE_CODE is not null
+        ) AS PAYMENT_TYPE_MEANING,
+       decode(pet.status_lookup_code,
+              'REFUNDING', pet.TRANSACTION_DATE,
+              'REFUND_ERROR', pet.TRANSACTION_DATE,
+              'REFUNDED', pet.TRANSACTION_DATE,
+              'FORFEITING', pet.TRANSACTION_DATE,
+              'FORFEIT_ERROR', pet.TRANSACTION_DATE,
+              'FORFEITED', pet.TRANSACTION_DATE,
+              null) AS RF_DATE,
+       pet.JUSTIFICATION 
+FROM PON_AUCTION_HEADERS_ALL pah
+    ,PON_BIDDING_PARTIES pbp
+    ,PON_EMD_TRANSACTIONS pet
+    ,PON_EMD_TRANSACTIONS petr
+    ,fnd_lookups          fl1 
+    ,pon_auc_doctypes     doc
+    ,HZ_PARTIES           hz  
+WHERE pbp.AUCTION_HEADER_ID = pah.AUCTION_HEADER_ID 
+  AND pbp.AUCTION_HEADER_ID  = pet.AUCTION_HEADER_ID(+) 
+  AND decode(pet.current_row_flag,null,'Y',pet.current_row_flag) = 'Y' 
+  AND pbp.AUCTION_HEADER_ID  = petr.AUCTION_HEADER_ID(+) 
+  AND pbp.SEQUENCE = petr.SUPPLIER_SEQUENCE(+) 
+  AND ((EXISTS (SELECT *
+          FROM PON_EMD_TRANSACTIONS pe
+         WHERE pe.AUCTION_HEADER_ID = petr.AUCTION_HEADER_ID 
+           AND pe.SUPPLIER_SEQUENCE = pbp.SEQUENCE
+           AND pe.current_row_flag = 'N'
+         )
+        AND petr.current_row_flag = 'N'
+       )
+       OR
+       (NOT EXISTS (SELECT *
+          FROM PON_EMD_TRANSACTIONS pe
+         WHERE pe.AUCTION_HEADER_ID = petr.AUCTION_HEADER_ID 
+           AND pe.SUPPLIER_SEQUENCE = pbp.SEQUENCE
+           AND pe.current_row_flag = 'N'
+         )
+       AND decode(petr.current_row_flag,null,'Y',petr.current_row_flag) = 'Y' 
+       )
+      )
+       
+  AND pbp.SEQUENCE = pet.SUPPLIER_SEQUENCE(+) 
+  AND pah.EMD_ENABLE_FLAG = 'Y'
+  AND pah.AUCTION_STATUS = 'ACTIVE'
+  AND fl1.lookup_type = 'PON_AUCTION_DOC_TYPES'        
+  AND fl1.lookup_code = doc.internal_name
+  AND pah.doctype_id = doc.doctype_id 
+  AND HZ.party_id(+) = pah.trading_partner_contact_id 
+  ORDER BY NEGOTIATION_NUMBER
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="NegotiationNumber"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NEGOTIATION_NUMBER"
+      Expression="NEGOTIATION_NUMBER"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NegotiationTitle"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEGOTIATION_TITLE"
+      Expression="NEGOTIATION_TITLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NegCreationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="NEG_CREATION_DATE"
+      Expression="NEG_CREATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREATED_BY"
+      Expression="CREATED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_NAME"
+      Expression="SUPPLIER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierSite"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_SITE"
+      Expression="SUPPLIER_SITE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmdType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMD_TYPE"
+      Expression="EMD_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmdTypeMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMD_TYPE_MEANING"
+      Expression="EMD_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmdStatus"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMD_STATUS"
+      Expression="EMD_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmdStatusMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMD_STATUS_MEANING"
+      Expression="EMD_STATUS_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY"
+      Expression="CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceivedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="RECEIVED_AMOUNT"
+      Expression="RECEIVED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NegCurrency"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEG_CURRENCY"
+      Expression="NEG_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="PAYMENT_DATE"
+      Expression="PAYMENT_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TYPE"
+      Expression="PAYMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentTypeMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TYPE_MEANING"
+      Expression="PAYMENT_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RfDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="RF_DATE"
+      Expression="RF_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Justification"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="JUSTIFICATION"
+      Expression="JUSTIFICATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentTypeMeaning1"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAYMENT_TYPE__MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

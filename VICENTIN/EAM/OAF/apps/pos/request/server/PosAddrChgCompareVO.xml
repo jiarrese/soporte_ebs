@@ -1,0 +1,295 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PosAddrChgCompareVO.xml 120.7 2006/08/04 05:45:19 shgao noship $ -->
+
+<ViewObject
+   Name="PosAddrChgCompareVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.request.server.PosAddrChgCompareVORowImpl"
+   ComponentClass="oracle.apps.pos.request.server.PosAddrChgCompareVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+fl.meaning, 
+decode(fl.lookup_code,'PARTY_SITE_NAME', 10, 'COUNTRY', 20, 'ADDRESS_LINE1', 30, 'ADDRESS_LINE2', 40, 'ADDRESS_LINE3', 50, 'ADDRESS_LINE4', 60, 'CITY', 70, 'COUNTY', 80, 'STATE', 90, 'PROVINCE', 100, 'POSTAL_CODE', 110, 'COMM_DETAILS', 120, 'PHONE_AREA_CODE', 130, 'PHONE_NUMBER', 140, 'FAX_AREA_CODE', 150, 'FAX_NUMBER', 160, 'EMAIL_ADDRESS', 170, 'PURPOSES', 180, 'STATUS', 190) Display_Seq,
+decode(fl.lookup_code,'PARTY_SITE_NAME',pos.PARTY_SITE_NAME, 'STATUS', decode(pos.request_type, 'UPDATE', 'A', 'DELETE', 'I'), 'COUNTRY', ftv1.territory_short_name, 'ADDRESS_LINE1', pos.ADDRESS_LINE1, 'ADDRESS_LINE2', pos.ADDRESS_LINE2, 'ADDRESS_LINE3', pos.ADDRESS_LINE3, 'ADDRESS_LINE4', pos.ADDRESS_LINE4, 'CITY', pos.CITY, 'COUNTY', pos.COUNTY, 'STATE', pos.STATE, 'PROVINCE', pos.PROVINCE, 'POSTAL_CODE', pos.POSTAL_CODE, 'COMM_DETAILS', 'N', 'PHONE_AREA_CODE', pos.PHONE_AREA_CODE, 'PHONE_NUMBER', pos.PHONE_NUMBER, 'FAX_AREA_CODE', pos.FAX_AREA_CODE, 'FAX_NUMBER', pos.FAX_NUMBER, 'EMAIL_ADDRESS', pos.EMAIL_ADDRESS, 'PURPOSES', NVL(pos.PUR_FLAG, 'N')||NVL(pos.PAY_FLAG, 'N')||NVL(pos.RFQ_FLAG, 'N')||NVL(pos.PRIMARY_PAY_FLAG, 'N')) "PROPOSED",
+decode(fl.lookup_code,'PARTY_SITE_NAME',hps.PARTY_SITE_NAME, 'STATUS', hps.status,'COUNTRY', ftv2.territory_short_name, 'ADDRESS_LINE1', hl.ADDRESS1, 'ADDRESS_LINE2', hl.ADDRESS2, 'ADDRESS_LINE3', hl.ADDRESS3, 'ADDRESS_LINE4', hl.ADDRESS4, 'CITY', hl.CITY, 'COUNTY', hl.COUNTY, 'STATE', hl.STATE, 'PROVINCE', hl.PROVINCE, 'POSTAL_CODE', hl.POSTAL_CODE, 'COMM_DETAILS', null, 'PHONE_AREA_CODE', hcpp.PHONE_AREA_CODE, 'PHONE_NUMBER', hcpp.PHONE_NUMBER, 'FAX_AREA_CODE', hcpf.PHONE_AREA_CODE, 'FAX_NUMBER', hcpf.PHONE_NUMBER, 'EMAIL_ADDRESS', hcpe.EMAIL_ADDRESS, 'PURPOSES', decode(pur_uses.site_use_type, 'PURCHASING', 'Y', 'N')||decode(pay_uses.site_use_type, 'PAY', 'Y', 'N')||decode(pay_uses.PRIMARY_PER_TYPE, 'Y', 'Y', 'N')||decode(rfq_uses.site_use_type, 'RFQ', 'Y', 'N')) "CURRENT",
+'Curr_Swr' AS CurrSwr,
+'Proposed_Swr' AS ProposedSwr,
+NVL(pos.PAY_FLAG, 'N') as pay_flag,
+NVL(pos.PUR_FLAG, 'N') as pur_flag,
+NVL(pos.RFQ_FLAG, 'N') as rfq_flag,
+NVL(pos.PRIMARY_PAY_FLAG, 'N') as pri_pay_flag,
+decode(pay_uses.site_use_type, 'PAY', 'Y', 'N') as curr_pay_flag,
+decode(pur_uses.site_use_type, 'PURCHASING', 'Y', 'N') as curr_pur_flag,
+decode(rfq_uses.site_use_type, 'RFQ', 'Y', 'N') as curr_rfq_flag,
+decode(pay_uses.PRIMARY_PER_TYPE, 'Y', 'Y', 'N') as curr_pri_pay_flag,
+hl.location_id,
+fl.lookup_code
+from Pos_Address_requests pos,
+HZ_PARTY_SITES hps, 
+HZ_LOCATIONS hl,
+HZ_CONTACT_POINTS hcpp,
+HZ_CONTACT_POINTS hcpf,
+HZ_CONTACT_POINTS hcpe,
+fnd_lookup_values fl,
+Hz_party_site_uses pur_uses, 
+Hz_party_site_uses pay_uses, 
+Hz_party_site_uses rfq_uses, 
+fnd_lookup_values pur_lookup,
+fnd_lookup_values pay_lookup, 
+fnd_lookup_values rfq_lookup,
+fnd_territories_vl ftv1,
+fnd_territories_vl ftv2
+where pos.address_request_ID = :1
+and fl.lookup_type = 'POS_SPM_ADDR_COMP_COL'
+AND fl.LANGUAGE = USERENV('LANG')
+and fl.enabled_flag='Y'
+and fl.start_date_active < sysdate
+and (fl.end_date_active > sysdate or fl.end_date_active is null)
+and pur_lookup.enabled_flag='Y'
+and pur_lookup.start_date_active < sysdate
+and (pur_lookup.end_date_active > sysdate or pur_lookup.end_date_active is null)
+and pay_lookup.enabled_flag='Y'
+and pay_lookup.start_date_active < sysdate
+and (pay_lookup.end_date_active > sysdate or pay_lookup.end_date_active is null)
+and rfq_lookup.enabled_flag='Y'
+and rfq_lookup.start_date_active < sysdate
+and (rfq_lookup.end_date_active > sysdate or rfq_lookup.end_date_active is null)
+and pos.party_site_ID = hps.PARTY_SITE_ID
+and hl.location_id = hps.location_id
+And hcpp.OWNER_TABLE_NAME(+) = 'HZ_PARTY_SITES'
+And hcpp.OWNER_TABLE_ID(+) = hps.party_site_id
+And hcpp.PHONE_LINE_TYPE(+) = 'GEN'
+And hcpp.status(+) = 'A'
+And hcpp.CONTACT_POINT_TYPE(+) = 'PHONE'
+And hcpf.OWNER_TABLE_NAME(+) = 'HZ_PARTY_SITES'
+And hcpf.OWNER_TABLE_ID(+) = hps.party_site_id
+And hcpf.PHONE_LINE_TYPE(+) = 'FAX'
+And hcpf.CONTACT_POINT_TYPE(+) = 'PHONE'
+And hcpf.status(+) = 'A'
+And hcpe.OWNER_TABLE_NAME(+) = 'HZ_PARTY_SITES'
+and hcpe.OWNER_TABLE_ID(+) = hps.party_site_id
+And hcpe.CONTACT_POINT_TYPE(+) = 'EMAIL'
+And hcpe.status(+) = 'A'
+and pos.REQUEST_TYPE in ('UPDATE', 'DELETE')
+and pos.REQUEST_STATUS = 'PENDING'
+and pur_lookup.lookup_code = 'PURCHASING'
+and pay_lookup.lookup_code = 'PAY'
+and rfq_lookup.lookup_code = 'RFQ'
+and pur_lookup.lookup_type = 'PARTY_SITE_USE_CODE'
+and pay_lookup.lookup_type = 'PARTY_SITE_USE_CODE'
+and rfq_lookup.lookup_type = 'PARTY_SITE_USE_CODE'
+and pur_lookup.LANGUAGE = USERENV('LANG')
+and pay_lookup.LANGUAGE = USERENV('LANG')
+and rfq_lookup.LANGUAGE = USERENV('LANG')
+and pur_uses.party_site_id(+) = :2
+and pay_uses.party_site_id(+) = :3
+and pur_uses.site_use_type(+) = pur_lookup.lookup_code 
+and pay_uses.site_use_type(+) = pay_lookup.lookup_code
+and rfq_uses.party_site_id(+) = :4
+and rfq_uses.site_use_type(+) = rfq_lookup.lookup_code
+and pur_uses.status(+) = 'A'
+and pay_uses.status(+) = 'A'
+and rfq_uses.status(+) = 'A'
+and ftv1.territory_code = pos.country
+and ftv2.territory_code = hl.COUNTRY
+order by Display_Seq
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.38.44" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Meaning"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MEANING"
+      Expression="MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplaySeq"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DISPLAY_SEQ"
+      Expression="DISPLAY_SEQ"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Proposed"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROPOSED"
+      Expression="PROPOSED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Current"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENT"
+      Expression="CURRENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Currswr"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRSWR"
+      Expression="CURRSWR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Proposedswr"
+      IsPersistent="false"
+      Precision="12"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROPOSEDSWR"
+      Expression="PROPOSEDSWR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="12" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_FLAG"
+      Expression="PAY_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PurFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PUR_FLAG"
+      Expression="PUR_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RfqFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RFQ_FLAG"
+      Expression="RFQ_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriPayFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRI_PAY_FLAG"
+      Expression="PRI_PAY_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrPayFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_PAY_FLAG"
+      Expression="CURR_PAY_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrPurFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_PUR_FLAG"
+      Expression="CURR_PUR_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrRfqFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_RFQ_FLAG"
+      Expression="CURR_RFQ_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrPriPayFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURR_PRI_PAY_FLAG"
+      Expression="CURR_PRI_PAY_FLAG"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LOCATION_ID"
+      Expression="LOCATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LookupCode"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LOOKUP_CODE"
+      Expression="LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

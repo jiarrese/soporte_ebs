@@ -1,0 +1,396 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: StockVO.xml 120.5.12010000.2 2009/09/07 06:46:24 cakunuru ship $ -->
+
+<ViewObject
+   Name="StockVO"
+   OrderBy="sort_order desc"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.history.server.StockVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.history.server.StockVOImpl"
+   DefClass="oracle.apps.fnd.framework.server.OAViewDefImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+/* Pending Transactions CWB */
+select
+    /* bind date */
+    'z' || nvl(to_char(rate_amount.ws_rt_start_date,'rrrr/mm/dd'),
+               :1 ) sort_order,
+    /* bind 'In Progress' from ben_ws_stat lookup */
+    :2                                             effective_date,
+    pl_dsgn.name                                   pl_name,
+    nvl(elt.reporting_name,elt.element_name)       description,
+    decode(pl_dsgn.ws_nnmntry_uom,
+	      'SHR',rate_amount.ws_val,
+	      to_number(null))                         shares,
+    decode(pl_dsgn.ws_nnmntry_uom,
+          null,rate_amount.ws_val,
+	      to_number(null))                         grant_value,
+     to_number(null)                               grant_price,
+    /* bind in 'Once' from BEN_RCRRG lookup */ 
+    initcap(decode(elt.processing_type,
+           'R',hrl_acty.meaning,
+           :3 ))                                   frequency,
+    elt.input_currency_code                        currency_cd,
+    /* remove mkt val when ui changed */
+    to_number(null)                                market_value
+from
+    ben_per_in_ler                                       pil,
+    pay_element_types_f                                  elt,
+    ben_cwb_pl_dsgn                                      pl_dsgn,
+    ben_cwb_person_rates                                 rate_amount,
+    hr_lookups                                           hrl_acty
+where
+ /* Drving Table PIL */
+    pil.per_in_ler_stat_cd               = 'STRTD'
+    /* bind in asgn id */
+    AND pil.assignment_id                = :4
+    /* To join with rates table */
+    AND rate_amount.group_per_in_ler_id  =  pil.per_in_ler_id
+    AND rate_amount.elig_flag            =  'Y'
+    AND rate_amount.ws_val               <>  0
+    /* Join with plan design 
+       PLan Dsgn be mapped with plan_id, oipl_id & life event ocrd date */
+    AND pl_dsgn.pl_id                    = rate_amount.pl_id
+    AND pl_dsgn.lf_evt_ocrd_dt           = rate_amount.lf_evt_ocrd_dt
+    AND pl_dsgn.oipl_id                  = rate_amount.oipl_id
+    AND pl_dsgn.ws_sub_acty_typ_cd       = 'ICM4'
+    AND hrl_acty.lookup_type             = 'BEN_ACTY_REF_PERD'
+    AND hrl_acty.lookup_code             = pl_dsgn.ACTY_REF_PERD_CD
+    AND elt.element_type_id              = pl_dsgn.ws_element_type_id
+    AND nvl(rate_amount.ws_rt_start_date,
+            to_date( :5 ,'yyyy/mm/dd')) between 
+          elt.effective_start_date and elt.effective_end_date
+union all
+/* Pending Transactions ICd */
+select
+    /* bind date */
+    'z' || nvl(to_char(tx_rt_strt_dt.date_value,'rrrr/mm/dd'),
+               :6 )                                sort_order,
+    /* bind 'In Progress' from ben_ws_stat lookup */
+    :7                                             effective_date,
+    pl.name                                        pl_name,
+    nvl(elt.reporting_name,elt.element_name)       description,
+    decode(enr.nnmntry_uom,
+	      'SHR',tx_val.number_value ,
+	      to_number(null))                         shares,
+    decode(enr.nnmntry_uom,
+	      null,tx_val.number_value,
+          to_number(null))                         grant_value,
+    to_number(null)                                grant_price,
+    /* bind in 'Once' from BEN_RCRRG lookup */ 
+    initcap(decode(elt.processing_type,
+           'R',hrl_acty.meaning,
+           :8  ))                                  frequency,
+    elt.input_currency_code                        currency_cd,
+    /* remove mkt val when ui changed */
+    to_number(null)                                market_value
+from
+    ben_per_in_ler             pil,
+    ben_elig_per_elctbl_chc    chc,
+    ben_pl_f                   pl, 
+    --ben_pl_typ_f               plt,
+    ben_enrt_rt                enr,
+    pay_element_types_f        elt,
+    ben_acty_base_rt_f         abr,
+    hr_lookups                 hrl_acty,
+    hr_api_transactions        tx,
+    hr_api_transaction_steps   tx_step,
+    hr_api_transaction_values  tx_enr,
+    hr_api_transaction_values  tx_val,
+    hr_api_transaction_values  tx_rt_strt_dt
+where
+    pil.per_in_ler_stat_cd = 'STRTD'
+/* bind person id */
+and pil.person_id = :9
+and chc.per_in_ler_id = pil.per_in_ler_id
+and chc.elctbl_flag = 'Y'
+and chc.elig_flag = 'Y'
+and pl.pl_id = chc.pl_id
+AND abr.sub_acty_typ_cd   = 'ICM4'
+and hrl_acty.lookup_type = 'BEN_ACTY_REF_PERD'
+and hrl_acty.lookup_code = pl.NIP_ACTY_REF_PERD_CD
+and enr.elig_per_elctbl_chc_id = chc.elig_per_elctbl_chc_id
+and abr.acty_base_rt_id = enr.acty_base_rt_id
+and elt.element_type_id = abr.element_type_id
+and enr.enrt_rt_id = tx_enr.number_value
+and tx_enr.name = 'P_ENRT_RT_ID'
+and tx_enr.transaction_step_id = tx_step.transaction_step_id
+and tx_val.name = 'P_RT_VAL'
+and tx_val.number_value <> 0
+and tx_step.transaction_step_id = tx_val.transaction_step_id
+and tx_rt_strt_dt.name(+) = 'P_RT_STRT_DT'
+and tx_step.transaction_step_id = tx_rt_strt_dt.transaction_step_id(+)
+and tx_step.transaction_id = tx.transaction_id
+and tx.item_type = 'HRSSA'
+/* bind person and asgn id */
+AND TX.SELECTED_PERSON_ID = :10
+and tx.assignment_id = :11
+and tx.status <> 'D'
+/* bind dates */
+and nvl(tx_rt_strt_dt.date_value,
+            to_date( :12 ,'yyyy/mm/dd')) between 
+          abr.effective_start_date and abr.effective_end_date
+and nvl(tx_rt_strt_dt.date_value,
+            to_date( :13 ,'yyyy/mm/dd')) between 
+          elt.effective_start_date and elt.effective_end_date
+and nvl(tx_rt_strt_dt.date_value,
+            to_date( :14 ,'yyyy/mm/dd')) between 
+          pl.effective_start_date and pl.effective_end_date
+union all
+/* Posted Transactions CWB & ICD*/
+select
+    'y' || to_char(eev.effective_end_date,'RRRRMMDD')    sort_order,
+    /* bind in 'Ongoing' text from new msg */
+    decode(elt.processing_type,
+           'R',to_char(ee.effective_start_date) || ' - ' ||
+                decode(decode(ee.effective_end_date,
+                              null, 'O',
+                              to_date('4712/12/31','yyyy/mm/dd'),'O',
+                              'E'),
+                       'O', :15 ,
+                       to_char(ee.effective_end_date)),
+           to_char(ee.effective_end_date))               effective_date, 
+    to_char(null)                                        pl_name,
+    nvl(elt.reporting_name,elt.element_name)             description,
+    decode (inp.uom,
+	        'I', to_number(eev.screen_entry_value,
+                           '999999999999999999.99999999'),
+            'N', to_number(eev.screen_entry_value,
+                           '999999999999999999.99999999'),
+            decode(decode(to_number(nvl(eev.screen_entry_value,'0'), '999999999999999999.99999999'),
+                          0,null,
+                          decode(eevGP.element_entry_value_id,
+                                eev.element_entry_value_id,null,
+                                decode(to_number(nvl(eevGP.screen_entry_value,'0'), '999999999999999999.99999999'),
+                                       0,null,
+                                       1))),
+                   null,to_number(null),
+                   round(to_number(eev.screen_entry_value,
+                                   '999999999999999999.99999999')/
+                           to_number(eevGP.screen_entry_value,
+                                    '999999999999999999.99999999'),0))
+            )                                            shares,
+    decode (inp.uom,
+		    'M', to_number(eev.screen_entry_value,
+                          '999999999999999999.99999999'),
+            decode(eevGP.element_entry_value_id,
+                  eev.element_entry_value_id,to_number(null),
+                  decode(to_number(nvl(eevGP.screen_entry_value,'0'), '999999999999999999.99999999'),
+                         0,to_number(null),
+                         to_number(eev.screen_entry_value,
+                                   '999999999999999999.99999999') *  
+                           to_number(eevGP.screen_entry_value,
+                                    '999999999999999999.99999999')))) grant_value,
+    decode(eevGP.element_entry_value_id,
+           eev.element_entry_value_id,to_number(null),
+           to_number(eevGP.screen_entry_value,
+                     '999999999999999999.99999999'))     grant_price,
+    /* for 'R', bind in 'Per Pay Period'  
+       from BEN_ENRT_INFO_RT_FREQ lookup. 
+       Otw, bind in 'Once' from BEN_RCRRG lookup */
+    initcap(decode(elt.processing_type,
+          'R', :16  ,
+          :17 ))                                      frequency,
+    elt.input_currency_code                              currency_cd,
+    /* remove mkt val when ui changed */
+    to_number(null)                                      market_value
+from
+    pay_element_entries_f        ee,
+    pay_element_entry_values_f   eev,
+    pay_element_types_f          elt,
+    pay_input_values_f           inp,
+    pay_element_entry_values_f   eevGP
+where
+    /* bind asgn id */
+    ee.assignment_id = :18
+and eev.element_entry_id = ee.element_entry_id
+and eev.screen_entry_value is not null 
+AND decode(translate(eev.screen_entry_value,
+                  'A0123456789.,','a'),
+           null,translate(eev.screen_entry_value,
+                     '0123456789.,','0123456789'),
+           0)  <> 0
+and inp.input_value_id = eev.input_value_id
+and elt.element_type_id = inp.element_type_id
+AND (exists
+   (SELECT 'Y'
+     FROM ben_acty_base_rt_f     abr
+    WHERE abr.element_type_id = elt.element_type_id
+      AND abr.input_value_id  = eev.input_value_id
+      AND abr.sub_acty_typ_cd = 'ICM4'
+      AND :19 between 
+         abr.effective_start_date and abr.effective_end_date)
+   or exists
+          (SELECT 'Y'
+     FROM ben_acty_base_rt_f     abr,ben_icd_ss_config config
+    WHERE abr.element_type_id = elt.element_type_id
+      AND  abr.sub_acty_typ_cd = 'ICM4'
+      AND :20 between 
+         abr.effective_start_date and abr.effective_end_date       
+      and config.element_type_id = abr.element_type_id
+      and config.input_value_id = eev.input_value_id
+	  and config.show_on_overview_flag = 'Y' ))
+and eevGP.element_entry_value_id =
+   (Select nvl(max(eevGr.element_entry_value_id),eev.element_entry_value_id)
+     from  
+           pay_element_entry_values_f   eevGr,
+           BEN_EXTRA_INPUT_VALUES       inpGr,
+           ben_acty_base_rt_f           abrGr
+       /* bind asgn id */
+     where 
+           eevGr.element_entry_id = ee.element_entry_id
+       and eevGr.screen_entry_value is not null 
+       and inpGr.input_value_id = eevGr.input_value_id
+       and inpGr.RETURN_VAR_NAME = 'GRANT_PRICE'
+       and abrGr.input_value_id(+) = inpGr.input_value_id
+       and abrGr.sub_acty_typ_cd(+) = 'ICM4'
+       AND abrGr.element_type_id(+) = elt.element_type_id
+       and :21 between 
+           abrGr.effective_start_date(+) and abrGr.effective_end_date(+)
+       and ee.effective_start_date between 
+           eevGr.effective_start_date and eevGr.effective_end_date
+       and eevGr.effective_start_date = eev.effective_start_date)
+and eevGP.effective_start_date = eev.effective_start_date
+and ee.effective_start_date between 
+          elt.effective_start_date and elt.effective_end_date
+and ee.effective_start_date between 
+          inp.effective_start_date and inp.effective_end_date
+and ee.effective_start_date between 
+          eev.effective_start_date and eev.effective_end_date
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="SortOrder"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SORT_ORDER"
+      Expression="SORT_ORDER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsPersistent="false"
+      Precision="33"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EFFECTIVE_DATE"
+      Expression="EFFECTIVE_DATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="33" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PlName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PL_NAME"
+      Expression="PL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Shares"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SHARES"
+      Expression="SHARES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrantValue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GRANT_VALUE"
+      Expression="GRANT_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrantPrice"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GRANT_PRICE"
+      Expression="GRANT_PRICE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Frequency"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="FREQUENCY"
+      Expression="FREQUENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCd"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CD"
+      Expression="CURRENCY_CD"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MarketValue"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MARKET_VALUE"
+      Expression="MARKET_VALUE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

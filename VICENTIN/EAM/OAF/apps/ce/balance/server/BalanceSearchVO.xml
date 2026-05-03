@@ -1,0 +1,395 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: BalanceSearchVO.xml 120.6 2006/06/19 23:22:27 xxwang noship $ -->
+
+<ViewObject
+   Name="BalanceSearchVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ce.balance.server.BalanceSearchVORowImpl"
+   ComponentClass="oracle.apps.fnd.framework.server.OAViewObjectImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select bal.balance_date   as balance_date,
+       bank.party_name    as bank_name,
+       le.name      as legal_entity,
+       acct.bank_account_name   as name,
+       acct.currency_code  as currency_code,
+       bal.ledger_balance  as ledger_balance,
+       bal.available_balance  as available_balance,
+       bal.one_day_float      as one_day_float,
+       bal.two_day_float      as two_day_float,
+       bal.average_close_ledger_mtd     as average_close_ledger_mtd,
+       bal.average_close_ledger_ytd     as average_close_ledger_ytd,
+       bal.average_close_available_mtd  as average_close_available_mtd,
+       bal.average_close_available_ytd  as average_close_available_ytd,
+       proj.projected_balance       as projected_balance,
+       acct.min_target_balance      as min_target_balance,
+       acct.max_target_balance      as max_target_balance,
+       lk.meaning         as type,
+       bal.value_dated_balance      as interest_calculated_balance,
+       branch.party_name   as branch_name,
+       acct.bank_account_num   as bank_account_number,
+       'BA'                                as type_code
+from   ce_bank_acct_balances   		bal,
+       ce_projected_balances   		proj,
+       ce_bank_accts_calc_v        	acct,
+       hz_parties              		bank,
+       XLE_ENTITY_PROFILES	le,
+       ce_lookups              		lk,
+       hz_parties              		branch
+where  acct.bank_account_id = bal.bank_account_id
+and    acct.bank_id = bank.party_id
+and    acct.bank_branch_id = branch.party_id
+and    acct.account_owner_org_id = le.legal_entity_id
+and    lk.lookup_type = 'BALANCE_SERCH_TYPE'
+and    lk.lookup_code = 'BA'
+and    bal.bank_account_id = proj.bank_account_id(+)
+and    bal.balance_date = proj.balance_date(+)
+union
+select proj.balance_date  as balance_date,
+       bank.party_name    as bank_name,
+       le.name      as legal_entity,
+       acct.bank_account_name   as name,
+       acct.currency_code  as currency_code,
+       bal.ledger_balance  as ledger_balance,
+       bal.available_balance  as available_balance,
+       bal.one_day_float      as one_day_float,
+       bal.two_day_float      as two_day_float,
+       bal.average_close_ledger_mtd     as average_close_ledger_mtd,
+       bal.average_close_ledger_ytd     as average_close_ledger_ytd,
+       bal.average_close_available_mtd  as average_close_available_mtd,
+       bal.average_close_available_ytd  as average_close_available_ytd,
+       proj.projected_balance       as projected_balance,
+       acct.min_target_balance      as min_target_balance,
+       acct.max_target_balance      as max_target_balance,
+       lk.meaning         as type,
+       bal.value_dated_balance      as interest_calculated_balance,
+       branch.party_name   as branch_name,
+       acct.bank_account_num   as bank_account_number,
+       'BA'                                as type_code
+from   ce_bank_acct_balances   		bal,
+       ce_projected_balances   		proj,
+       ce_bank_accts_calc_v        	acct,
+       hz_parties              		bank,
+       XLE_ENTITY_PROFILES	le,
+       ce_lookups              		lk,
+       hz_parties              		branch
+where  acct.bank_account_id = proj.bank_account_id
+and    acct.bank_id = bank.party_id
+and    acct.bank_branch_id = branch.party_id
+and    acct.account_owner_org_id = le.legal_entity_id
+and    lk.lookup_type = 'BALANCE_SERCH_TYPE'
+and    lk.lookup_code = 'BA'
+and    bal.bank_account_id(+) = proj.bank_account_id
+and    bal.balance_date(+) = proj.balance_date
+union all
+select DateRange.single_date,
+       bank.party_name    as bank_name,
+       le.name      as legal_entity,
+       pool.name   as name,
+       acct.currency_code  as currency_code,
+       to_number(null)    as ledger_balance,
+       to_number(null)    as available_balance,
+       to_number(null)    as one_day_float,
+       to_number(null)    as two_day_float,
+       to_number(null)    as average_close_ledger_mtd,
+       to_number(null)    as average_close_ledger_ytd,
+       to_number(null)    as average_close_available_mtd,
+       to_number(null)    as average_close_available_ytd,
+       to_number(null)    as projected_balance,
+       to_number(null)    as min_target_balance,
+       to_number(null)    as max_target_balance,
+       lk.meaning         as type,
+       ce_bal_util.get_pool_balance(pool.cashpool_id, DateRange.single_date)   as interest_calculated_balance,
+       branch.party_name   as branch_name,
+       acct.bank_account_num   as bank_account_number,
+       'CP'                      as type_code
+from   ce_bank_accts_calc_v        	acct,
+       hz_parties              		bank,
+       XLE_ENTITY_PROFILES	le,
+       ce_lookups              		lk,
+       ce_cashpools            		pool,
+       hz_parties              		branch,
+       TABLE(ce_bal_util.get_date_range((select min(balance_date)
+                                        from ce_bank_acct_balances   bal
+                                        where bal.value_dated_balance is not null
+                                        and   bal.bank_account_id=pool.conc_account_id),
+	      trunc(sysdate-1))) DateRange
+where  acct.bank_id = bank.party_id
+and    acct.bank_branch_id = branch.party_id
+and    acct.account_owner_org_id = le.legal_entity_id
+and    lk.lookup_type = 'BALANCE_SERCH_TYPE'
+and    lk.lookup_code = 'CP'
+and    pool.conc_account_id = acct.bank_account_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.93" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.fnd.framework.server.OAViewObjectImpl" />
+      <Attr Name="_CodeGenFlagNew" Value="4" />
+   </DesignTime>
+   <ViewAttribute
+      Name="BalanceDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="BALANCE_DATE"
+      Expression="BALANCE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BankName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BANK_NAME"
+      Expression="BANK_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LegalEntity"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LEGAL_ENTITY"
+      Expression="LEGAL_ENTITY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LedgerBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LEDGER_BALANCE"
+      Expression="LEDGER_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AvailableBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVAILABLE_BALANCE"
+      Expression="AVAILABLE_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OneDayFloat"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ONE_DAY_FLOAT"
+      Expression="ONE_DAY_FLOAT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TwoDayFloat"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="TWO_DAY_FLOAT"
+      Expression="TWO_DAY_FLOAT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AverageCloseLedgerMtd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVERAGE_CLOSE_LEDGER_MTD"
+      Expression="AVERAGE_CLOSE_LEDGER_MTD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AverageCloseLedgerYtd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVERAGE_CLOSE_LEDGER_YTD"
+      Expression="AVERAGE_CLOSE_LEDGER_YTD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AverageCloseAvailableMtd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVERAGE_CLOSE_AVAILABLE_MTD"
+      Expression="AVERAGE_CLOSE_AVAILABLE_MTD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AverageCloseAvailableYtd"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="AVERAGE_CLOSE_AVAILABLE_YTD"
+      Expression="AVERAGE_CLOSE_AVAILABLE_YTD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProjectedBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PROJECTED_BALANCE"
+      Expression="PROJECTED_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MinTargetBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MIN_TARGET_BALANCE"
+      Expression="MIN_TARGET_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaxTargetBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MAX_TARGET_BALANCE"
+      Expression="MAX_TARGET_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Type"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE"
+      Expression="TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InterestCalculatedBalance"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="INTEREST_CALCULATED_BALANCE"
+      Expression="INTEREST_CALCULATED_BALANCE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BranchName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BRANCH_NAME"
+      Expression="BRANCH_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BankAccountNumber"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BANK_ACCOUNT_NUMBER"
+      Expression="BANK_ACCOUNT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeCode"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="TYPE_CODE"
+      Expression="TYPE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

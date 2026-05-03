@@ -1,0 +1,1502 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: PosChangeResponseVO.xml 120.22 2006/09/28 02:07:12 abtrived noship $ -->
+
+<ViewObject
+   Name="PosChangeResponseVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pos.changeorder.server.PosChangeResponseVORowImpl"
+   ComponentClass="oracle.apps.pos.changeorder.server.PosChangeResponseVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+PCR.Change_Request_Group_Id, PCR.Change_Request_Id, PCR.Initiator, PCR.Action_Type,
+PCR.Request_Reason, PCR.Document_Type, PCR.Request_Level, PCR.Request_Status,
+PCR.Document_Header_Id, PCR.Document_Num, PCR.Document_Revision_Num,
+PCR.Created_By, PCR.Creation_Date, PCR.Last_Updated_By, PCR.Last_Update_Date, 
+PCR.Last_Update_Login, POH.Vendor_Id, POH.Vendor_Site_Id, POH.Vendor_Contact_Id,
+PCR.Request_Expiration_Date, PCR.PO_Release_Id, PCR.Document_Line_Id,
+PCR.Document_Line_Number, PCR.Document_Line_Location_Id, PCR.Document_Shipment_Number,
+PCR.Parent_Line_Location_Id, PCR.Document_Distribution_id, PCR.Document_Distribution_Number,
+POL.Quantity Old_Quantity, PCR.New_Quantity, PCR.Old_Promised_Date, PCR.New_Promised_Date,
+POL.Vendor_Product_Num Old_Supplier_Part_Number, PCR.New_Supplier_Part_Number,
+POL.Item_Id, POL.Item_Description,
+nvl(PCR.Old_Price, POL.Unit_Price) Old_Price, 
+PCR.New_Price New_Price, 
+PCR.Old_Need_By_Date, PCR.New_Need_By_Date, PCR.Old_Supplier_Reference_Number,
+PCR.New_Supplier_Reference_Number, PCR.Requester_Id, PCR.Responded_by, PCR.Response_date,
+PCR.Response_Reason, 
+PCR.Old_Currency_Unit_Price Old_Currency_Unit_Price,
+PCR.New_Currency_Unit_Price New_Currency_Unit_Price,
+PCR.Recoverable_Tax, PCR.Nonrecoverable_Tax, PCR.WF_Item_type, PCR.WF_Item_key,
+PCR.Parent_Change_Request_Id, PCR.Validation_Error,
+'DISTRIBUTION_DETAILS',
+PO_CHANGE_RESPONSE_PVT.get_distribution_count(PCR.Request_Level, PCR.Document_Line_Location_Id, PCR.PARENT_LINE_LOCATION_ID)  DISTRIBUTION_COUNT,
+DECODE(PCR.PARENT_LINE_LOCATION_ID, NULL, fnd_message.get_string('POS', 'POS_NO'),
+       fnd_message.get_string('POS', 'POS_YES')) Split_Shipment,
+DECODE(PCR.NEW_SUPPLIER_PART_NUMBER, NULL, 'SupplierItemSingleRegion',
+       'SupplierItemMultiRegion') Supplier_Item_Switch,
+'Y' Details,
+DECODE(PCR.New_Price, NULL, 'PriceSingleRegion', 'PriceMultiRegion') Price_Switch,
+DECODE(PCR.New_Promised_Date, NULL, 'PromisedDateSingleRegion',
+       'PromisedDateMultiRegion') Promised_Date_Switch,
+DECODE(PCR.New_Quantity, NULL, 'QuantitySingleRegion', 'QuantityMultiRegion') Quantity_Switch,
+DECODE(PCR.New_Need_By_Date, NULL, 'NeedByDateSingleRegion',
+       'NeedByDateMultiRegion') Need_By_Date_Switch,
+'BUYER_RESPONSE',
+0 New_Details,
+DECODE(PCR.NEW_SUPPLIER_REFERENCE_NUMBER, NULL, 'ReferenceNumberSingleRegion',
+       'ReferenceNumberMultiRegion') Reference_Number_Switch,
+POL.Quantity Line_Quantity,
+TO_CHAR((POL.Quantity * POL.Unit_Price), 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Line_Amount,
+(select document_num from po_change_requests where change_request_id = PCR.parent_change_request_id)  SOURCE_REQ,
+(select document_line_number from po_change_requests where change_request_id = PCR.parent_change_request_id)
+SOURCE_REQ_LINE,
+(select sum(Quantity_Received) from po_line_locations_all where po_line_id=document_line_id) Quantity_Received,
+DECODE(PCR.Initiator, 'SUPPLIER', (select vendor_name from po_vendors where vendor_id = POH.vendor_id),
+'REQUESTER', (select min(full_name) from per_all_people_f where person_id = (select employee_id from fnd_user where user_id = PCR.Created_By)), '') Requested_By,
+'LINE_SWITCH',
+'SHIPMENT_SWITCH',
+TO_CHAR((DECODE(pol.matching_basis,'AMOUNT',POL.Amount,POL.Quantity * POL.Unit_Price)), 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+          Line_Amount_Format,
+'Backing_Req_Switch', PCR.Cancel_Backing_Req,
+hro.name requesting_organization,
+PCR.old_start_date, PCR.new_start_date,
+PCR.old_expiration_date, PCR.new_expiration_date,
+PCR.old_amount, PCR.new_amount,
+POL.UNIT_MEAS_LOOKUP_CODE UOM,
+TO_CHAR((DECODE(pol.matching_basis,'AMOUNT',POL.Amount,POL.Quantity * POL.Unit_Price)),
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+          Total_Ordered,
+TO_CHAR((select sum(Amount_Received) from po_line_locations_all where po_line_id=document_line_id),
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+         Total_Received,
+DECODE(PCR.New_Start_Date, NULL, 'StartDateSingleRegion', 'StartDateMultiRegion') Start_Date_Switch,
+DECODE(PCR.New_Expiration_Date, NULL, 'ExpirationDateSingleRegion', 'ExpirationDateMultiRegion') Expiration_Date_Switch,
+--DECODE(PCR.New_Amount, NULL, 'AmountSingleRegion', 'AmountMultiRegion') Amount_Switch,
+NULL Amount_Switch,
+'LINE_TYPE_SWITCH', 
+TO_CHAR(nvl(PCR.Old_Price, POL.Unit_Price), 
+   FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_Old_Price, 
+TO_CHAR(PCR.New_Price, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Price, 
+TO_CHAR(PCR.Old_Currency_Unit_Price, 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_Old_Currency_Unit_Price,
+TO_CHAR(PCR.New_Currency_Unit_Price, 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Currency_Unit_Price, 
+TO_CHAR(nvl(PCR.Old_Amount, decode(poh.type_lookup_code, 'BLANKET', null, (pol.quantity * pol.unit_price)) ), FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_Old_Amount, 
+--TO_CHAR(PCR.New_Amount, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Amount,
+to_number(NULL) Disp_New_Amount,
+to_char(null) group_name  ,
+POL.Item_Description DESCRIPTION,
+POH.CURRENCY_CODE,
+POH.TYPE_LOOKUP_CODE,
+msi.concatenated_segments item_num,
+NVL(PDSL.DISPLAY_NAME,DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET',fnd_message.get_string('POS','POS_POTYPE_BLKT'), 'CONTRACT',fnd_message.get_string('POS','POS_POTYPE_CNTR'),'STANDARD',fnd_message.get_string('POS','POS_POTYPE_STD'),'PLANNED',fnd_message.get_string('POS','POS_POTYPE_PLND'))) TYPE_NAME 
+FROM
+PO_CHANGE_REQUESTS PCR, PO_HEADERS_ALL POH, PO_LINES_ALL POL, PO_LINE_LOCATIONS_ALL PLL,
+HR_OPERATING_UNITS HRO,MTL_SYSTEM_ITEMS_KFV MSI,FINANCIALS_SYSTEM_PARAMS_ALL FSP,
+PO_ALL_DOC_STYLE_LINES PDSL
+where
+PCR.document_type in ('PO','RELEASE')
+and PCR.request_level = 'LINE'
+and PCR.document_header_id = poh.po_header_id
+and PCR.document_line_id = POL.po_line_id (+)
+and nvl(PCR.document_line_location_id, PCR.parent_line_location_id) = PLL.line_location_id (+)
+and hro.organization_id = poh.org_id
+and POL.ITEM_ID         = MSI.INVENTORY_ITEM_ID (+)
+AND FSP.INVENTORY_ORGANIZATION_ID = NVL(MSI.ORGANIZATION_ID, FSP.INVENTORY_ORGANIZATION_ID)
+AND FSP.ORG_ID      (+)=POH.ORG_ID
+AND NVL(POH.STYLE_ID, 1) = PDSL.STYLE_ID (+)
+AND POH.TYPE_LOOKUP_CODE = PDSL.DOCUMENT_SUBTYPE (+)
+AND PDSL.ENABLED_FLAG (+) = 'Y' AND PDSL.STATUS (+) = 'ACTIVE'
+AND PDSL.LANGUAGE (+) = USERENV('LANG')
+UNION
+select
+PCR.Change_Request_Group_Id, PCR.Change_Request_Id, PCR.Initiator, PCR.Action_Type,
+PCR.Request_Reason, PCR.Document_Type, PCR.Request_Level, PCR.Request_Status,
+PCR.Document_Header_Id, PCR.Document_Num, PCR.Document_Revision_Num,
+PCR.Created_By, PCR.Creation_Date, PCR.Last_Updated_By, PCR.Last_Update_Date,
+PCR.Last_Update_Login, POH.Vendor_Id, POH.Vendor_Site_Id, POH.Vendor_Contact_Id,
+PCR.Request_Expiration_Date, PCR.PO_Release_Id, PCR.Document_Line_Id,
+PCR.Document_Line_Number, PCR.Document_Line_Location_Id, PCR.Document_Shipment_Number,
+PCR.Parent_Line_Location_Id, PCR.Document_Distribution_id, PCR.Document_Distribution_Number,
+decode(PCR.PARENT_LINE_LOCATION_ID, NULL, PLL.Quantity, NULL) Old_Quantity, PCR.New_Quantity, PLL.Promised_Date Old_Promised_Date, PCR.New_Promised_Date, PCR.Old_Supplier_Part_Number, PCR.New_Supplier_Part_Number,
+POL.Item_Id, nvl(PLL.Description,POL.item_description), 
+DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',nvl(PCR.OLD_AMOUNT,PLL.AMOUNT),nvl(PCR.Old_Price, POL.Unit_Price)) Old_Price, 
+DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',PCR.NEW_AMOUNT,PCR.New_Price) New_Price,
+PLL.Need_By_Date Old_Need_By_Date, PCR.New_Need_By_Date, PCR.Old_Supplier_Reference_Number,
+PCR.New_Supplier_Reference_Number, PCR.Requester_Id, PCR.Responded_by, PCR.Response_date,
+PCR.Response_Reason, 
+PCR.Old_Currency_Unit_Price Old_Currency_Unit_Price,
+PCR.New_Currency_Unit_Price New_Currency_Unit_Price,
+PCR.Recoverable_Tax, PCR.Nonrecoverable_Tax, PCR.WF_Item_type, PCR.WF_Item_key,
+PCR.Parent_Change_Request_Id, PCR.Validation_Error,
+'DISTRIBUTION_DETAILS',
+PO_CHANGE_RESPONSE_PVT.get_distribution_count(PCR.Request_Level, PCR.Document_Line_Location_Id,        PCR.PARENT_LINE_LOCATION_ID)  DISTRIBUTION_COUNT,
+DECODE(PCR.PARENT_LINE_LOCATION_ID, NULL, fnd_message.get_string('POS', 'POS_NO'),
+       fnd_message.get_string('POS', 'POS_YES')) Split_Shipment,
+DECODE(PCR.NEW_SUPPLIER_PART_NUMBER, NULL, 'SupplierItemSingleRegion',
+       'SupplierItemMultiRegion') Supplier_Item_Switch,
+'N' Details,
+decode(decode(nvl(PLL.matching_basis,POL.matching_basis),'AMOUNT',PCR.NEW_AMOUNT,PCR.new_price),NULL,'PriceSingleRegion','PriceMultiRegion') Price_Switch,
+DECODE(PCR.New_Promised_Date, NULL, 'PromisedDateSingleRegion',
+       'PromisedDateMultiRegion') Promised_Date_Switch,
+DECODE(PCR.New_Quantity, NULL, 'QuantitySingleRegion', 'QuantityMultiRegion') Quantity_Switch,
+DECODE(PCR.New_Need_By_Date, NULL, 'NeedByDateSingleRegion',
+       'NeedByDateMultiRegion') Need_By_Date_Switch,
+'BUYER_RESPONSE',
+0 New_Details,
+DECODE(PCR.NEW_SUPPLIER_REFERENCE_NUMBER, NULL, 'ReferenceNumberSingleRegion',
+       'ReferenceNumberMultiRegion') Reference_Number_Switch,
+POL.Quantity Line_Quantity,
+TO_CHAR((POL.Quantity * POL.Unit_Price), 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Line_Amount,
+(select document_num from po_change_requests where change_request_id = PCR.parent_change_request_id) SOURCE_REQ,
+(select document_line_number from po_change_requests where change_request_id = PCR.parent_change_request_id)
+SOURCE_REQ_LINE,
+PLL.Quantity_Received,
+DECODE(PCR.Initiator, 'SUPPLIER', (select vendor_name from po_vendors where vendor_id = POH.vendor_id),
+'REQUESTER', (select min(full_name) from per_all_people_f where person_id = (select employee_id from fnd_user where user_id = PCR.Created_By)), '') Requested_By,
+'LINE_SWITCH',
+'SHIPMENT_SWITCH',
+TO_CHAR((DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',POL.Amount,POL.Quantity * POL.Unit_Price)), 
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+         Line_Amount_Format,
+'Backing_Req_Switch', PCR.Cancel_Backing_Req,
+hro.name requesting_organization,
+to_date(null) old_start_date, to_date(null) new_start_date,
+to_date(null) old_expiration_date, to_date(null) new_expiration_date,
+PCR.old_amount, PCR.new_amount,
+nvl(PLL.UNIT_MEAS_LOOKUP_CODE,POL.UNIT_MEAS_LOOKUP_CODE) UOM,
+TO_CHAR((DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',POL.Amount,POL.Quantity * POL.Unit_Price)),
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+          Total_Ordered,
+TO_CHAR((select sum(Amount_Received) from po_line_locations_all where po_line_id=document_line_id),
+         FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) 
+         Total_Received,
+DECODE(PCR.New_Start_Date, NULL, 'StartDateSingleRegion', 'StartDateMultiRegion') Start_Date_Switch,
+DECODE(PCR.New_Expiration_Date, NULL, 'ExpirationDateSingleRegion', 'ExpirationDateMultiRegion') Expiration_Date_Switch,
+--DECODE(PCR.New_Amount, NULL, 'AmountSingleRegion', 'AmountMultiRegion') Amount_Switch,
+NULL Amount_Switch,
+'LINE_TYPE_SWITCH', 
+TO_CHAR(DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',nvl(PCR.OLD_AMOUNT,PLL.AMOUNT),nvl(PCR.Old_Price, POL.Unit_Price)), FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_Old_Price, 
+TO_CHAR(DECODE(nvl(pll.matching_basis,pol.matching_basis),'AMOUNT',PCR.NEW_AMOUNT,PCR.New_Price), FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Price, 
+TO_CHAR(PCR.Old_Currency_Unit_Price, 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_Old_Currency_Unit_Price,
+TO_CHAR(PCR.New_Currency_Unit_Price, 
+        FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Currency_Unit_Price, 
+decode(PCR.PARENT_LINE_LOCATION_ID, NULL,  TO_CHAR(nvl(PCR.Old_Amount, (pll.quantity * nvl(pll.price_override,pol.unit_price))), FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)), NULL )Disp_Old_Amount, 
+--TO_CHAR(PCR.New_Amount, FND_CURRENCY_CACHE.GET_FORMAT_MASK(POH.CURRENCY_CODE, 30)) Disp_New_Amount,
+to_number(NULL) Disp_New_Amount,
+to_char(null) group_name,
+NVL(NVL(PCR.NEW_PAY_DESCRIPTION,PLL.DESCRIPTION),POL.Item_Description) DESCRIPTION,
+POH.CURRENCY_CODE,
+POH.TYPE_LOOKUP_CODE,
+msi.concatenated_segments item_num,
+NVL(PDSL.DISPLAY_NAME,DECODE(POH.TYPE_LOOKUP_CODE, 'BLANKET',fnd_message.get_string('POS','POS_POTYPE_BLKT'), 'CONTRACT',fnd_message.get_string('POS','POS_POTYPE_CNTR'),'STANDARD',fnd_message.get_string('POS','POS_POTYPE_STD'),'PLANNED',fnd_message.get_string('POS','POS_POTYPE_PLND'))) TYPE_NAME 
+FROM
+PO_CHANGE_REQUESTS PCR, PO_HEADERS_ALL POH, PO_LINES_ALL POL, PO_LINE_LOCATIONS_ALL PLL,
+HR_OPERATING_UNITS HRO,MTL_SYSTEM_ITEMS_KFV  MSI,FINANCIALS_SYSTEM_PARAMS_ALL FSP,PO_ALL_DOC_STYLE_LINES PDSL
+where
+PCR.document_type in ('PO','RELEASE')
+and PCR.request_level = 'SHIPMENT'
+and PCR.document_header_id = poh.po_header_id
+and PCR.document_line_id = POL.po_line_id (+)
+and nvl(PCR.document_line_location_id, PCR.parent_line_location_id) = PLL.line_location_id (+)
+and hro.organization_id = poh.org_id
+and POL.ITEM_ID         = MSI.INVENTORY_ITEM_ID (+)
+AND FSP.INVENTORY_ORGANIZATION_ID = NVL(MSI.ORGANIZATION_ID, FSP.INVENTORY_ORGANIZATION_ID)
+AND FSP.ORG_ID      (+)=POH.ORG_ID
+AND NVL(POH.STYLE_ID, 1) = PDSL.STYLE_ID (+)
+AND POH.TYPE_LOOKUP_CODE = PDSL.DOCUMENT_SUBTYPE (+)
+AND PDSL.ENABLED_FLAG (+) = 'Y' AND PDSL.STATUS (+) = 'ACTIVE'
+AND PDSL.LANGUAGE (+) = USERENV('LANG')
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ChangeRequestGroupId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CHANGE_REQUEST_GROUP_ID"
+      Expression="CHANGE_REQUEST_GROUP_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ChangeRequestId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CHANGE_REQUEST_ID"
+      Expression="CHANGE_REQUEST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Initiator"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INITIATOR"
+      Expression="INITIATOR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActionType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACTION_TYPE"
+      Expression="ACTION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_REASON"
+      Expression="REQUEST_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_TYPE"
+      Expression="DOCUMENT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestLevel"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_LEVEL"
+      Expression="REQUEST_LEVEL"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_STATUS"
+      Expression="REQUEST_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentHeaderId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_HEADER_ID"
+      Expression="DOCUMENT_HEADER_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_NUM"
+      Expression="DOCUMENT_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentRevisionNum"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_REVISION_NUM"
+      Expression="DOCUMENT_REVISION_NUM"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CREATED_BY"
+      Expression="CREATED_BY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CREATION_DATE"
+      Expression="CREATION_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATED_BY"
+      Expression="LAST_UPDATED_BY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATE_DATE"
+      Expression="LAST_UPDATE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATE_LOGIN"
+      Expression="LAST_UPDATE_LOGIN"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_SITE_ID"
+      Expression="VENDOR_SITE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorContactId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_CONTACT_ID"
+      Expression="VENDOR_CONTACT_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestExpirationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="REQUEST_EXPIRATION_DATE"
+      Expression="REQUEST_EXPIRATION_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PoReleaseId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PO_RELEASE_ID"
+      Expression="PO_RELEASE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentLineId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_LINE_ID"
+      Expression="DOCUMENT_LINE_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentLineNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_LINE_NUMBER"
+      Expression="DOCUMENT_LINE_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentLineLocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_LINE_LOCATION_ID"
+      Expression="DOCUMENT_LINE_LOCATION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentShipmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_SHIPMENT_NUMBER"
+      Expression="DOCUMENT_SHIPMENT_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentLineLocationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_LINE_LOCATION_ID"
+      Expression="PARENT_LINE_LOCATION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentDistributionId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_DISTRIBUTION_ID"
+      Expression="DOCUMENT_DISTRIBUTION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DocumentDistributionNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DOCUMENT_DISTRIBUTION_NUMBER"
+      Expression="DOCUMENT_DISTRIBUTION_NUMBER"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_QUANTITY"
+      Expression="OLD_QUANTITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_QUANTITY"
+      Expression="NEW_QUANTITY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPromisedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PROMISED_DATE"
+      Expression="OLD_PROMISED_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPromisedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PROMISED_DATE"
+      Expression="NEW_PROMISED_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupplierPartNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_SUPPLIER_PART_NUMBER"
+      Expression="OLD_SUPPLIER_PART_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupplierPartNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_SUPPLIER_PART_NUMBER"
+      Expression="NEW_SUPPLIER_PART_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_ID"
+      Expression="ITEM_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemDescription"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_DESCRIPTION"
+      Expression="ITEM_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_PRICE"
+      Expression="OLD_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_PRICE"
+      Expression="NEW_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldNeedByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_NEED_BY_DATE"
+      Expression="OLD_NEED_BY_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewNeedByDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_NEED_BY_DATE"
+      Expression="NEW_NEED_BY_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldSupplierReferenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_SUPPLIER_REFERENCE_NUMBER"
+      Expression="OLD_SUPPLIER_REFERENCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewSupplierReferenceNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_SUPPLIER_REFERENCE_NUMBER"
+      Expression="NEW_SUPPLIER_REFERENCE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequesterId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTER_ID"
+      Expression="REQUESTER_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RespondedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONDED_BY"
+      Expression="RESPONDED_BY"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResponseDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONSE_DATE"
+      Expression="RESPONSE_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ResponseReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RESPONSE_REASON"
+      Expression="RESPONSE_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldCurrencyUnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_CURRENCY_UNIT_PRICE"
+      Expression="OLD_CURRENCY_UNIT_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewCurrencyUnitPrice"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_CURRENCY_UNIT_PRICE"
+      Expression="NEW_CURRENCY_UNIT_PRICE"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecoverableTax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="RECOVERABLE_TAX"
+      Expression="RECOVERABLE_TAX"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NonrecoverableTax"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NONRECOVERABLE_TAX"
+      Expression="NONRECOVERABLE_TAX"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WfItemType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WF_ITEM_TYPE"
+      Expression="WF_ITEM_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WfItemKey"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="WF_ITEM_KEY"
+      Expression="WF_ITEM_KEY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentChangeRequestId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="PARENT_CHANGE_REQUEST_ID"
+      Expression="PARENT_CHANGE_REQUEST_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValidationError"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VALIDATION_ERROR"
+      Expression="VALIDATION_ERROR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionDetails"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISTRIBUTION_DETAILS"
+      Expression="DISTRIBUTION_DETAILS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DistributionCount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="DISTRIBUTION_COUNT"
+      Expression="DISTRIBUTION_COUNT"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SplitShipment"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SPLIT_SHIPMENT"
+      Expression="SPLIT_SHIPMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierItemSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_ITEM_SWITCH"
+      Expression="SUPPLIER_ITEM_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="24" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Details"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DETAILS"
+      Expression="DETAILS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriceSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="17"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PRICE_SWITCH"
+      Expression="PRICE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="17" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PromisedDateSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="24"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROMISED_DATE_SWITCH"
+      Expression="PROMISED_DATE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="24" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantitySwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_SWITCH"
+      Expression="QUANTITY_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NeedByDateSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="22"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NEED_BY_DATE_SWITCH"
+      Expression="NEED_BY_DATE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BuyerResponse"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BUYER_RESPONSE"
+      Expression="BUYER_RESPONSE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewDetails"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.Boolean"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_DETAILS"
+      Expression="NEW_DETAILS"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReferenceNumberSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="27"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REFERENCE_NUMBER_SWITCH"
+      Expression="REFERENCE_NUMBER_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="27" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineQuantity"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_QUANTITY"
+      Expression="LINE_QUANTITY"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_AMOUNT"
+      Expression="LINE_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceReq"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="20"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_REQ"
+      Expression="SOURCE_REQ"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SourceReqLine"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="SOURCE_REQ_LINE"
+      Expression="SOURCE_REQ_LINE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="QuantityReceived"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="QUANTITY_RECEIVED"
+      Expression="QUANTITY_RECEIVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_BY"
+      Expression="REQUESTED_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_SWITCH"
+      Expression="LINE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShipmentSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SHIPMENT_SWITCH"
+      Expression="SHIPMENT_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineAmountFormat"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_AMOUNT_FORMAT"
+      Expression="LINE_AMOUNT_FORMAT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BackingReqSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BACKING_REQ_SWITCH"
+      Expression="BACKING_REQ_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CancelBackingReq"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CANCEL_BACKING_REQ"
+      Expression="CANCEL_BACKING_REQ"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestingOrganization"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTING_ORGANIZATION"
+      Expression="REQUESTING_ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_START_DATE"
+      Expression="OLD_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_START_DATE"
+      Expression="NEW_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldExpirationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_EXPIRATION_DATE"
+      Expression="OLD_EXPIRATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewExpirationDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_EXPIRATION_DATE"
+      Expression="NEW_EXPIRATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OldAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OLD_AMOUNT"
+      Expression="OLD_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NewAmount"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="NEW_AMOUNT"
+      Expression="NEW_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Uom"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UOM"
+      Expression="UOM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalOrdered"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_ORDERED"
+      Expression="TOTAL_ORDERED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalReceived"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TOTAL_RECEIVED"
+      Expression="TOTAL_RECEIVED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDateSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="21"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="START_DATE_SWITCH"
+      Expression="START_DATE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="21" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpirationDateSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="26"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EXPIRATION_DATE_SWITCH"
+      Expression="EXPIRATION_DATE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="26" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmountSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="18"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AMOUNT_SWITCH"
+      Expression="AMOUNT_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="18" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LineTypeSwitch"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINE_TYPE_SWITCH"
+      Expression="LINE_TYPE_SWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispOldPrice"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISP_OLD_PRICE"
+      Expression="DISP_OLD_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispNewPrice"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISP_NEW_PRICE"
+      Expression="DISP_NEW_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispOldCurrencyUnitPrice"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISP_OLD_CURRENCY_UNIT_PRICE"
+      Expression="DISP_OLD_CURRENCY_UNIT_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispNewCurrencyUnitPrice"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISP_NEW_CURRENCY_UNIT_PRICE"
+      Expression="DISP_NEW_CURRENCY_UNIT_PRICE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispOldAmount"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISP_OLD_AMOUNT"
+      Expression="DISP_OLD_AMOUNT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DispNewAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISP_NEW_AMOUNT"
+      Expression="DISP_NEW_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GroupName"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="GROUP_NAME"
+      Expression="GROUP_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DESCRIPTION"
+      Expression="DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CURRENCY_CODE"
+      Expression="CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeLookupCode"
+      IsPersistent="false"
+      Precision="25"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_LOOKUP_CODE"
+      Expression="TYPE_LOOKUP_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="25" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ItemNum"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ITEM_NUM"
+      Expression="ITEM_NUM"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TypeName"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TYPE_NAME"
+      Expression="TYPE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

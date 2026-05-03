@@ -1,0 +1,339 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ConsoleSupplierActivitiesVO.xml 120.12 2007/06/28 07:17:48 adsahay ship $ -->
+
+<ViewObject
+   Name="ConsoleSupplierActivitiesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.pon.negotiation.inquiry.server.ConsoleSupplierActivitiesVORowImpl"
+   ComponentClass="oracle.apps.pon.negotiation.inquiry.server.ConsoleSupplierActivitiesVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+-- this part of the query selects only the invited suppliers that do not have a 
+	-- bid or an activity
+	select distinct 
+	           to_char(pbp.trading_partner_id)
+	           -- derive vendor_id as is required by the supplier details page
+	           , to_char(ap.vendor_id) vendor_id
+	           , DECODE(SIGN(LENGTH(ap.vendor_name)-14)
+	                              , 1
+	                              , SUBSTR(ap.vendor_name, 1, 14)||'...', 
+	                              ap.vendor_name) trading_partner_name
+	           , :0 Bid
+	           -- used to switch between link and text in the supplier table
+	           , 'NOBID' bidSwitch
+	           , 'DISQ_N' disqualified_yn
+	           , 'PARTIAL_N' partial_response_flag
+	           , 'OFFLINE' online_status
+	           , NULL supplier_image
+	           , DECODE ( (select psl1.lock_status 
+                            from pon_supplier_access psl1
+	                       where psl1.auction_header_id_orig_amend = pah.auction_header_id_orig_amend
+                                and pbp.trading_partner_id = psl1.supplier_trading_partner_id 
+                                and  psl1.active_flag = 'Y')
+                           , 'LOCK', 'LOCK', 'UNLOCK') supplier_access
+            , to_char(:1) Auciton_Header_Id
+            , requested_supplier_id
+            , DECODE(SIGN(LENGTH(pbp.requested_supplier_name)-14)
+                                      , 1
+                                      , SUBSTR(pbp.requested_supplier_name, 1, 14)||'...',
+                                      pbp.requested_supplier_name) requested_supplier_name
+	from       ap_suppliers ap
+              , pon_bidding_parties pbp
+	           , pon_auction_headers_all pah
+	where NOT exists 
+	           (select 'x' 
+	           from   pon_supplier_activities psa
+	           where  psa.trading_partner_id = pbp.trading_partner_id
+	           and    psa.auction_header_id_orig_amend = 
+                          pah.auction_header_id_orig_amend
+                   and    pbp.auction_header_id = psa.auction_header_id)
+	  and    pah.auction_header_id = :2
+      and    pah.auction_header_id = pbp.auction_header_id
+	  -- trading partner name
+	  and    pbp.trading_partner_id = ap.party_id(+)
+	  -- vendor_id
+	UNION ALL
+	-- this part of the query will select all suppliers with an activity 
+	-- on the current negotiation
+	select distinct to_char(psa.trading_partner_id)
+	          , to_char(ap.vendor_id) vendor_id
+	          , DECODE(SIGN(LENGTH(ap.vendor_name)-14)
+	                            , 1
+	                            , SUBSTR(ap.vendor_name, 1, 14)||'...'
+	                            , ap.vendor_name) trading_partner_name
+	         -- display the bid status meaning if bid status is draft or null
+	         , NVL(DECODE(          pbh.bid_status
+	                            , 'ACTIVE', to_char(pbh.bid_number)
+	                            , 'DISQUALIFIED', to_char(pbh.bid_number)
+	                            , fl.meaning), :3) bid
+	         -- used to switch between link and text in the supplier table
+	         , DECODE(pbh.bid_status
+                                    , 'ACTIVE', 'BID'
+                                    , 'DISQUALIFIED', 'BID'
+                                    , 'NOBID') bidSwtich
+	         , DECODE(pbh.bid_status
+	                            , 'DISQUALIFIED'
+	                            , 'DISQ_Y', 'DISQ_N') disqualified_yn
+	         , DECODE(pbh.bid_status
+                                , 'DISQUALIFIED'
+                                , 'PARTIAL_N'
+                                ,  DECODE(NVL(pbh.partial_response_flag, 'N')
+	                            , 'N', 'PARTIAL_N'
+	                            , 'PARTIAL_Y')) partial_response_flag
+	         , DECODE((select 1 from dual where exists( 
+	                              select 1 from pon_supplier_activities psa1,
+	                                       icx_sessions icx
+	                              where icx.session_id = psa1.session_id
+	                              and icx.disabled_flag = 'N'
+	                              and psa1.trading_partner_id = psa.trading_partner_id
+	                              and psa.auction_header_id_orig_amend = 
+	                                     psa1.auction_header_id_orig_amend
+	                              and psa.last_action_flag = 'Y'
+	                              and (sysdate-psa1.last_activity_time)* 1440 < :4))
+	                              , 1, 'ONLINE'
+	                              , 'OFFLINE') online_status
+	         , pac.image_file_name supplier_image
+	         , DECODE(psl2.lock_status, 'LOCK', 'LOCK', 'UNLOCK') supplier_access
+                 , to_char(psa.auction_Header_Id)
+                 , to_number(NULL) AS requested_supplier_id
+                 , NULL AS requested_supplier_name
+	from   pon_supplier_activities psa
+	        , pon_auction_headers_all paha
+	          , pon_bid_headers pbh
+	          , pon_supplier_access psl2
+	          , pon_colors pac
+	          , fnd_lookups fl
+	          , ap_suppliers ap 
+	where  paha.auction_header_id = :5
+	and    paha.auction_header_id_orig_amend =psa.auction_header_id_orig_amend 
+	and    psa.last_action_flag = 'Y'
+	and    psa.auction_header_id = pbh.auction_header_id (+)
+	and    psa.trading_partner_id = pbh.trading_partner_id (+)
+	and    (pbh.bid_status in ('ACTIVE', 'DRAFT', 'DISQUALIFIED') 
+               OR pbh.bid_status IS NULL)
+	-- derive lock status.
+	and    psa.auction_header_id_orig_amend = psl2.auction_header_id_orig_amend (+)
+	and    psa.trading_partner_id = psl2.supplier_trading_partner_id (+)
+	and    psl2.active_flag (+) = 'Y'
+	-- derive the color
+	and    MOD(pbh.color_sequence_id, 15) = pac.color_id (+)
+	-- fnd lookup for bid status display
+	and fl.lookup_type(+) = 'PON_BID_STATUS'
+	and fl.lookup_code(+) = pbh.bid_status
+	-- trading partner name
+	and    psa.trading_partner_id = ap.party_id
+	and    not exists 
+	       (select 'x'
+	        from pon_bid_headers pbh1
+	        where pbh.rowid <> pbh1.rowid
+	        and   pbh.auction_header_id = pbh1.auction_header_id
+	        and   pbh.trading_partner_id = pbh1.trading_partner_id
+	        and   pbh.trading_partner_contact_id = pbh1.trading_partner_contact_id
+	        and   pbh.vendor_site_id = pbh1.vendor_site_id
+	        and   ((pbh.publish_date < pbh1.publish_date
+	              and pbh.bid_status in ('ACTIVE', 'DISQUALIFIED')
+	              and pbh1.bid_status in ('ACTIVE', 'DISQUALIFIED')
+	              )
+	              or
+	              (pbh.bid_status = 'DRAFT'
+	               and pbh1.bid_status IN ('ACTIVE', 'DISQUALIFIED')
+	              ))
+	        )
+        AND (nvl(paha.two_part_flag, 'N') <> 'Y' OR pbh.TECHNICAL_SHORTLIST_FLAG = 'Y')
+order by 4
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="TradingPartnerId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRADING_PARTNER_ID"
+      Expression="TRADING_PARTNER_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VENDOR_ID"
+      Expression="VENDOR_ID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TradingPartnerName"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRADING_PARTNER_NAME"
+      Expression="TRADING_PARTNER_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Bid"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BID"
+      Expression="BID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Bidswitch"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BIDSWITCH"
+      Expression="BIDSWITCH"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisqualifiedYn"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISQUALIFIED_YN"
+      Expression="DISQUALIFIED_YN"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PartialResponseFlag"
+      IsPersistent="false"
+      Precision="9"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PARTIAL_RESPONSE_FLAG"
+      Expression="PARTIAL_RESPONSE_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="9" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OnlineStatus"
+      IsPersistent="false"
+      Precision="7"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ONLINE_STATUS"
+      Expression="ONLINE_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierImage"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_IMAGE"
+      Expression="SUPPLIER_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="20" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierAccess"
+      IsPersistent="false"
+      Precision="6"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_ACCESS"
+      Expression="SUPPLIER_ACCESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="6" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuctionHeaderId"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUCITON_HEADER_ID"
+      Expression="AUCITON_HEADER_ID"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierImageSwitcher"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUPPLIER_IMAGE_SWITCHER"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedSupplierId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_SUPPLIER_ID"
+      Expression="REQUESTED_SUPPLIER_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequestedSupplierName"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUESTED_SUPPLIER_NAME"
+      Expression="REQUESTED_SUPPLIER_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TradingPartnerNameDsp"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TRADING_PARTNER_NAME_DSP"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="Bidswitch" />
+      <Item Value="SupplierImage" />
+      <Item Value="SupplierImageSwitcher" />
+   </AttrArray>
+</ViewObject>

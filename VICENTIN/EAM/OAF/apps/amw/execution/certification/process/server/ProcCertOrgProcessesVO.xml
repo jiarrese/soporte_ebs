@@ -1,0 +1,579 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ProcCertOrgProcessesVO.xml 120.7 2008/02/18 07:16:27 srbalasu ship $ -->
+
+<ViewObject
+   Name="ProcCertOrgProcessesVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.execution.certification.process.server.ProcCertOrgProcessesVORowImpl"
+   ComponentClass="oracle.apps.amw.execution.certification.process.server.ProcCertOrgProcessesVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT  distinct proccert.certification_id as certification_id,
+	proccert.organization_id as organization_id,
+	auditv.name as organization_name,
+	to_number(null) process_organization_id,
+	proccert.process_id as process_id,
+	process.display_name as process_name , 
+        proccert.sub_process_cert_issues||' / '||proccert.sub_process_cert||' / '||proccert.total_sub_process_cert as sub_proc_certified, 	
+        proccert.org_process_cert_issues||' / '||proccert.org_process_cert||' / '||proccert.total_org_process_cert as org_proc_certified,
+  	certopinion.audit_result as cert_result,
+  	certopinion.author as cert_result_by,
+        certopinion.authored_date as cert_result_on,
+  	evalopinion.audit_result as last_eval_result,
+  	evalopinion.pk2_value as last_eval_result_proj,
+  	evalopinion.author as last_eval_by,
+  	evalopinion.authored_date as last_eval_on ,
+  	proccert.unmitigated_risks||' / '||proccert.evaluated_risks||' / '||proccert.total_risks as unmitigated_risks,
+  	proccert.ineffective_controls||' / '||proccert.evaluated_controls||' / '||proccert.total_controls as ineffective_controls,
+  	proccert.open_findings as open_findings,
+  	proccert.open_issues as open_issues,
+	certopinion.audit_result_code as cert_result_code,
+  	evalopinion.audit_result_code as eval_result_code,
+decode(certopinion.audit_result_code,'EFFECTIVE',decode(nvl(fnd_profile.VALUE('AMW_OPINION_DISPLAY_OPTION'),'TEXT_AND_IMAGE'),'TEXT_AND_IMAGE',null,certopinion.audit_result_image_name),certopinion.audit_result_image_name) as cert_result_image,
+decode(evalopinion.audit_result_code,'EFFECTIVE',decode(nvl(fnd_profile.VALUE('AMW_OPINION_DISPLAY_OPTION'),'TEXT_AND_IMAGE'),'TEXT_AND_IMAGE',null,evalopinion.audit_result_image_name),evalopinion.audit_result_image_name) as eval_result_image,
+        decode(evalopinion.audit_result_code, null, 'NoEvalResult', 'ShowEvalResult') as Eval_Result_Switcher,
+        decode(certopinion.audit_result_code, null, 'NoCertResult', 'ShowCertResult') as Cert_Result_Switcher,        
+        decode(proccert.open_issues, null, 'NoOpenIssues', 'ShowOpenIssues') as open_issue_Switcher,
+        process.standard_process_flag as standard_process_flag,
+        fndlookup.meaning as standard_process_flag_meaning,               
+        decode(evalopinion.audit_result_code, null, 'NoEvalHistory', 'ShowEvalHistory') as Eval_History_Switcher,
+        process.process_org_rev_id,
+decode(certopinion.audit_result_image_name,null,'false','true') as cert_image_exists,
+ decode(evalopinion.audit_result_image_name,null,'false','true') as eval_image_exists
+FROM amw_proc_cert_eval_sum  proccert,
+     amw_opinions_v  certopinion,
+     amw_opinions_log_v  evalopinion,
+     amw_process_organization_vl process,
+     fnd_lookups fndlookup,
+     amw_audit_units_v auditv
+WHERE proccert.certification_id = :1
+  AND proccert.process_id = :2
+  AND proccert.organization_id IN (SELECT object_id 
+	   FROM amw_entity_hierarchies
+	  START WITH parent_object_id = :3
+	    AND object_type = 'ORG'
+	    AND entity_id = proccert.certification_id  
+	    AND entity_type='BUSIPROC_CERTIFICATION'
+	  CONNECT BY parent_object_id = PRIOR object_id
+	    AND parent_object_type = PRIOR object_type
+	    AND entity_id = PRIOR entity_id
+	    AND entity_type = PRIOR entity_type)
+  AND proccert.certification_id = certopinion.pk2_value(+)
+  AND proccert.organization_id = certopinion.pk3_value(+)
+  AND proccert.process_id = certopinion.pk1_value(+)
+  AND certopinion.opinion_type_code(+) = 'CERTIFICATION' 
+  AND certopinion.object_name(+) = 'AMW_ORG_PROCESS'
+  AND proccert.evaluation_opinion_log_id = evalopinion.opinion_log_id(+)
+  AND proccert.process_org_rev_id = process.process_org_rev_id
+  AND fndlookup.lookup_type(+)='YES_NO'
+  AND fndlookup.lookup_code(+)=process.standard_process_flag
+  AND auditv.organization_id = process.organization_id
+UNION
+SELECT  distinct proccert.certification_id as certification_id,
+	proccert.organization_id as organization_id,
+	auditv.name as organization_name,
+	to_number(null) as process_organization_id,
+	proccert.process_id as process_id,
+	process.display_name as process_name,
+        proccert.sub_process_cert||' / '||proccert.total_sub_process_cert as sub_proc_certified,
+        proccert.org_process_cert||' / '||proccert.total_org_process_cert as org_proc_certified,
+  	certopinion.audit_result as cert_result,
+  	certopinion.author as cert_result_by,
+        certopinion.authored_date as cert_result_on,
+  	evalopinion.audit_result as last_eval_result,
+  	evalopinion.pk2_value as last_eval_result_proj,
+  	evalopinion.author as last_eval_by,
+  	evalopinion.authored_date as last_eval_on ,
+  	proccert.unmitigated_risks||' / '||proccert.evaluated_risks||' / '||proccert.total_risks as unmitigated_risks,
+  	proccert.ineffective_controls||' / '||proccert.evaluated_controls||' / '||proccert.total_controls as ineffective_controls,
+  	proccert.open_findings,
+  	proccert.open_issues,
+	certopinion.audit_result_code as cert_result_code,
+  	evalopinion.audit_result_code as eval_result_code,
+decode(certopinion.audit_result_code,'EFFECTIVE',decode(nvl(fnd_profile.VALUE('AMW_OPINION_DISPLAY_OPTION'),'TEXT_AND_IMAGE'),'TEXT_AND_IMAGE',null,certopinion.audit_result_image_name),certopinion.audit_result_image_name) as cert_result_image,
+decode(evalopinion.audit_result_code,'EFFECTIVE',decode(nvl(fnd_profile.VALUE('AMW_OPINION_DISPLAY_OPTION'),'TEXT_AND_IMAGE'),'TEXT_AND_IMAGE',null,evalopinion.audit_result_image_name),evalopinion.audit_result_image_name) as eval_result_image,
+        decode(evalopinion.audit_result_code, null, 'NoEvalResult', 'ShowEvalResult') as Eval_Result_Switcher,
+        decode(certopinion.audit_result_code, null, 'NoCertResult', 'ShowCertResult') as Cert_Result_Switcher,        
+        decode(proccert.open_issues, null, 'NoOpenIssues', 'ShowOpenIssues') as open_issue_Switcher,
+        process.standard_process_flag as standard_process_flag,
+        fndlookup.meaning as standard_process_flag_meaning,         
+        decode(evalopinion.audit_result_code, null, 'NoEvalHistory', 'ShowEvalHistory'),
+        process.process_org_rev_id,
+decode(certopinion.audit_result_image_name,null,'false','true') as cert_image_exists, 
+
+decode(evalopinion.audit_result_image_name,null,'false','true') as eval_image_exists
+FROM amw_proc_cert_eval_sum  proccert,
+     amw_opinions_v  certopinion,
+     amw_opinions_log_v  evalopinion,
+     amw_process_organization_vl process,   
+     fnd_lookups fndlookup,
+     amw_audit_units_v auditv     
+WHERE proccert.certification_id = :4
+  AND proccert.process_org_rev_id = process.process_org_rev_id
+  AND process.standard_variation IN 
+	      (select process_rev_id 
+	         from amw_process 
+                where process_id = :5)
+  AND proccert.organization_id IN
+	        (SELECT object_id 
+		   FROM amw_entity_hierarchies
+ 	     START WITH parent_object_id = :6
+	     	    AND object_type = 'ORG'
+		    AND entity_id = proccert.certification_id  
+	            AND entity_type='BUSIPROC_CERTIFICATION'
+	     CONNECT BY parent_object_id = PRIOR object_id
+	            AND parent_object_type = PRIOR object_type
+	            AND entity_id = PRIOR entity_id
+	            AND entity_type = PRIOR entity_type)
+  AND proccert.certification_id = certopinion.pk2_value(+)
+  AND proccert.organization_id = certopinion.pk3_value(+)
+  AND proccert.process_id = certopinion.pk1_value(+)
+  AND certopinion.opinion_type_code(+) = 'CERTIFICATION' 
+  AND certopinion.object_name(+) = 'AMW_ORG_PROCESS'
+  AND proccert.evaluation_opinion_log_id = evalopinion.opinion_log_id(+)  
+  AND fndlookup.lookup_type='YES_NO'
+  AND fndlookup.lookup_code=process.standard_process_flag
+  AND auditv.organization_id = process.organization_id
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.14.00" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CertificationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CERTIFICATION_ID"
+      Expression="CERTIFICATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORGANIZATION_ID"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORGANIZATION_NAME"
+      Expression="ORGANIZATION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessOrganizationId"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROCESS_ORGANIZATION_ID"
+      Expression="PROCESS_ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROCESS_ID"
+      Expression="PROCESS_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PROCESS_NAME"
+      Expression="PROCESS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SubProcCertified"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="81"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="SUB_PROC_CERTIFIED"
+      Expression="SUB_PROC_CERTIFIED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="81" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgProcCertified"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="81"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_PROC_CERTIFIED"
+      Expression="ORG_PROC_CERTIFIED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="81" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResult"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT"
+      Expression="CERT_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResultBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT_BY"
+      Expression="CERT_RESULT_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResultOn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT_ON"
+      Expression="CERT_RESULT_ON"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEvalResult"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_EVAL_RESULT"
+      Expression="LAST_EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEvalResultProj"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_EVAL_RESULT_PROJ"
+      Expression="LAST_EVAL_RESULT_PROJ"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEvalBy"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_EVAL_BY"
+      Expression="LAST_EVAL_BY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEvalOn"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_EVAL_ON"
+      Expression="LAST_EVAL_ON"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisks"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="UNMITIGATED_RISKS"
+      Expression="UNMITIGATED_RISKS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControls"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INEFFECTIVE_CONTROLS"
+      Expression="INEFFECTIVE_CONTROLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenFindings"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OPEN_FINDINGS"
+      Expression="OPEN_FINDINGS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenIssues"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OPEN_ISSUES"
+      Expression="OPEN_ISSUES"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResultCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT_CODE"
+      Expression="CERT_RESULT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResultCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_RESULT_CODE"
+      Expression="EVAL_RESULT_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResultImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT_IMAGE"
+      Expression="CERT_RESULT_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResultImage"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_RESULT_IMAGE"
+      Expression="EVAL_RESULT_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResultSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_RESULT_SWITCHER"
+      Expression="EVAL_RESULT_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertResultSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_RESULT_SWITCHER"
+      Expression="CERT_RESULT_SWITCHER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="14" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenIssueSwitcher"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="14"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Open_Issue_Switcher"
+      Expression="Open_Issue_Switcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StandardProcessFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STANDARD_PROCESS_FLAG"
+      Expression="STANDARD_PROCESS_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StandardProcessFlagMeaning"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="StandardProcessFlagMeaning"
+      Expression="Standard_Process_Flag_Meaning"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SelectedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalHistorySwitcher"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EvalHistorySwitcher"
+      Expression="EvalHistorySwitcher"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProcessOrgRevId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ProcessOrgRevId"
+      Expression="ProcessOrgRevId"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CertImageExists"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CERT_IMAGE_EXISTS"
+      Expression="CERT_IMAGE_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalImageExists"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EVAL_IMAGE_EXISTS"
+      Expression="EVAL_IMAGE_EXISTS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

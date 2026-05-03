@@ -1,0 +1,505 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: FlexSummGrdStatMgrVO.xml 120.4 2006/05/12 08:53:08 ddeb noship $ -->
+
+<ViewObject
+   Name="FlexSummGrdStatMgrVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ben.selfservice.cwb.server.FlexSummGrdStatMgrVORowImpl"
+   ComponentClass="oracle.apps.ben.selfservice.cwb.server.FlexSummGrdStatMgrVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select 
+        decode(Name2, null, :1, '-', :2, Name2) Name,
+        sum(decode(old_grd_quar, 'BLW',1, 0)) blw_old,
+        sum(decode(new_grd_quar, 'BLW',1, 0)) blw_new,
+        sum(decode(old_grd_quar, '1',1, 0)) v1_old,
+        sum(decode(new_grd_quar, '1',1, 0)) v1_new,
+        sum(decode(old_grd_quar, '2',1, 0)) v2_old,
+        sum(decode(new_grd_quar, '2',1, 0)) v2_new,
+        sum(decode(old_grd_quar, '3',1, 0)) v3_old,
+        sum(decode(new_grd_quar, '3',1, 0)) v3_new,
+        sum(decode(old_grd_quar, '4',1, 0)) v4_old,
+        sum(decode(new_grd_quar, '4',1, 0)) v4_new,
+        sum(decode(old_grd_quar, 'ABV',1, 0)) abv_old,
+        sum(decode(new_grd_quar, 'ABV',1, 0)) abv_new,
+        abs(sum(decode(old_grd_quar, 'BLW',1, 0)) - sum(decode(new_grd_quar, 'BLW',1, 0)))
+        +abs(sum(decode(new_grd_quar, '1',1, 0)) - sum(decode(old_grd_quar, '1',1, 0)))
+        +abs(sum(decode(new_grd_quar, '2',1, 0)) - sum(decode(old_grd_quar, '2',1, 0)))
+        +abs(sum(decode(new_grd_quar, '3',1, 0)) - sum(decode(old_grd_quar, '3',1, 0)))
+        +abs(sum(decode(new_grd_quar, '4',1, 0)) - sum(decode(old_grd_quar, '4',1, 0)))
+        +abs(sum(decode(new_grd_quar, 'ABV',1, 0)) - sum(decode(old_grd_quar, 'ABV',1, 0))) crossing_quar,
+        round(percentile_cont(0.5) within
+        group( order by ( num_old_quar )), 2) Med_quar_old,
+        round(percentile_cont(0.5) within
+        group( order by ( num_new_quar )), 2) Med_quar_new,
+        round(percentile_cont(0.5) within
+        group( order by ( old_compr )), 2) Med_compr_old,
+        round(percentile_cont(0.5) within
+        group( order by ( new_compr )), 2) Med_compr_new,
+        round(percentile_cont(0.5) within
+        group( order by ( pos_in_rng_old )), 2) Med_PosinRng_Old,
+        round(percentile_cont(0.5) within
+        group( order by ( pos_in_rng_new )), 2) Med_PosinRng_New,
+		Name2 link_attr,
+		'Y' display_attr,
+		max(Temp.GrpPlId) Grp_Pl_Id,
+        max(Temp.oipl_id) oipl_id,
+        'OraFieldText' CssClass   
+from(
+   SELECT
+        Rates.group_pl_id       GrpPlId,
+		Rates.group_oiPl_id     oipl_id,
+		People.grd_quartile     old_grd_quar,
+        decode(People.grd_quartile
+        , 'BLW', 0, '1', 1, '2', 2, '3', 3, '4', 4, 'ABV', 5, to_number(null))  num_old_quar,
+        decode(Txn2.attribute7, null,
+        People.grd_quartile,
+        ben_cwb_person_info_pkg.get_grd_quartile(
+        to_number(decode(People.base_salary_frequency,
+        'HOURLY', People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor+nvl(Rates.ws_val, 0),
+        to_number((People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0))
+             /ben_cwb_person_info_pkg.get_fte_factor(People.assignment_id,People.effective_date))),
+        (ben_cwb_person_info_pkg.get_grd_min_val(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor),
+        (ben_cwb_person_info_pkg.get_grd_max_val(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor),
+        (ben_cwb_person_info_pkg.get_grd_mid_point(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor)
+        ))                                                                        new_grd_quar,
+        decode(
+        decode(Txn2.attribute7, null,
+        People.grd_quartile,
+        ben_cwb_person_info_pkg.get_grd_quartile(
+        to_number(decode(People.base_salary_frequency,
+        'HOURLY', People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor+nvl(Rates.ws_val, 0),
+        to_number((People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0))
+             /ben_cwb_person_info_pkg.get_fte_factor(People.assignment_id,People.effective_date))),
+        (ben_cwb_person_info_pkg.get_grd_min_val(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor),
+        (ben_cwb_person_info_pkg.get_grd_max_val(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor),
+        (ben_cwb_person_info_pkg.get_grd_mid_point(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor)))
+        , 'BLW', 0, '1', 1, '2', 2, '3', 3, '4', 4, 'ABV', 5, to_number(null))  num_new_quar,
+        People.grd_comparatio                                                   old_compr,
+        decode(Txn2.attribute7, null,
+        People.grd_comparatio,
+        round((decode(People.base_salary_frequency, 'HOURLY',to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0), (to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0))/ben_cwb_person_info_pkg.get_fte_factor(People.assignment_id,People.effective_date)))
+        /(ben_cwb_person_info_pkg.get_grd_mid_point(Txn2.attribute7, People.pay_rate_id, sysdate)*(People.grade_annulization_factor/pl.pl_annulization_factor))*100, 3)) 
+                                                                                new_compr,
+        to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor),
+        People.grd_Max_val *(People.grade_annulization_factor/pl.pl_annulization_factor),
+        People.grd_min_val *(People.grade_annulization_factor/pl.pl_annulization_factor),
+        round(((to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor) 
+             - to_number(People.grd_min_val*People.grade_annulization_factor/pl.pl_annulization_factor))/
+        to_number(People.grd_Max_val*(People.grade_annulization_factor/pl.pl_annulization_factor) - People.grd_min_val
+        *(People.grade_annulization_factor/pl.pl_annulization_factor))) * 100 , 3)                    
+                                                                                pos_in_rng_old,
+        decode(Txn2.attribute7, null,
+        round( ((to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor) 
+             - to_number(People.grd_min_val*People.grade_annulization_factor/pl.pl_annulization_factor))/
+        (People.grd_Max_val*(People.grade_annulization_factor/pl.pl_annulization_factor) - People.grd_min_val
+        *(People.grade_annulization_factor/pl.pl_annulization_factor))) * 100 , 3),        
+        round((decode(People.base_salary_frequency, 
+             'HOURLY',to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0)
+             , (to_number(People.base_salary*People.pay_annulization_factor/pl.pl_annulization_factor)+nvl(Rates.ws_val, 0))
+             /ben_cwb_person_info_pkg.get_fte_factor(People.assignment_id,People.effective_date))
+             -ben_cwb_person_info_pkg.get_grd_min_val(Txn2.attribute7, People.pay_rate_id, sysdate)
+             *(People.grade_annulization_factor/pl.pl_annulization_factor))
+        /((ben_cwb_person_info_pkg.get_grd_max_val(Txn2.attribute7, People.pay_rate_id, sysdate)
+           - ben_cwb_person_info_pkg.get_grd_min_val(Txn2.attribute7, People.pay_rate_id, sysdate))*(People.grade_annulization_factor/pl.pl_annulization_factor))*100, 3))
+                                                                                pos_in_rng_new,
+        decode(:3, 'DIRREP', decode(:4,  'FN', People2.full_name,
+                                         'BN', People2.brief_name,
+                                         'CN', People2.custom_name,
+                                          People2.full_name), 'JOB', JobTl.name, 'POS', PosTl.name, 'GRD', GrdTl.name, 'GQ', GrdQrtLkp.meaning
+        , 'LOS', ((floor(People.years_employed)-mod(floor(People.years_employed),:5)))
+          ||'-'||((floor(People.years_employed)-mod(floor(People.years_employed),:6)) + :7)
+        , 'LOC', nvl(Loc.description, Loc.location_code)
+        , 'COM', ((floor(People.grd_comparatio)-mod(floor(People.grd_comparatio),:8)))
+        ||'-'||((floor(People.grd_comparatio)-mod(floor(People.grd_comparatio),:9)) + :10) , 'PFR', OldPerfLkp.meaning, 'NPFR', NewPerfLkp.meaning, 'JF1', JobDef.segment1, 'JF2', JobDef.segment2, 'JF3', JobDef.segment3, 'JF4', JobDef.segment4, 'JF5', JobDef.segment5, 'EOF1', People.cpi_attribute1, 'EOF2', People.cpi_attribute2, 'EOF3', People.cpi_attribute3, 'EOF4', People.cpi_attribute4, 'EOF5', People.cpi_attribute5, 'EOF6', People.cpi_attribute6, 'CS1', People.custom_segment1, 'CS2', People.custom_segment2, 'CS3', People.custom_segment3, 'CS4', People.custom_segment4, 'CS5', People.custom_segment5, 'CS6', People.custom_segment6, 'CS7', People.custom_segment7, 'CS8', People.custom_segment8, 'CS9', People.custom_segment9, 'CS10', People.custom_segment10, 'CS11', People.custom_segment11, 'CS12', People.custom_segment12, 'CS13', People.custom_segment13, 'CS14', People.custom_segment14, 'CS15', People.custom_segment15, 'CS16', People.custom_segment16, 'CS17', People.custom_segment17, 'CS18', People.custom_segment18, 'CS19', People.custom_segment19, 'CS20', People.custom_segment20, 'ORG', OrgTl.name, 'BG', OrgTl2.name, terr.territory_short_name) 
+        Name2 
+    FROM ben_cwb_person_info People ,
+        ben_cwb_person_info People2,
+        ben_cwb_group_hrchy Hrchy ,
+        ben_cwb_group_hrchy Hrchy2,
+        ben_cwb_pl_dsgn pl,
+        ben_transaction Txn ,
+        ben_transaction Txn2,
+        per_jobs Job ,
+        per_jobs_tl JobTl ,
+        per_job_definitions JobDef ,
+        per_grades_tl GrdTl ,
+        hr_all_positions_f_tl PosTl ,
+        hr_all_organization_units_tl OrgTl ,
+        hr_all_organization_units_tl OrgTl2 ,
+        hr_locations_all Loc ,
+        hr_lookups GrdQrtLkp ,
+        hr_lookups OldPerfLkp ,
+        hr_lookups NewPerfLkp ,
+        fnd_territories_tl terr,
+        ben_cwb_person_rates Rates 
+    WHERE Hrchy.mgr_per_in_ler_id = :11
+        AND Hrchy2.lvl_num = decode(Hrchy.lvl_num, 1, 1, Hrchy.lvl_num - 1)
+        AND Hrchy2.emp_per_in_ler_id = Hrchy.emp_per_in_ler_id
+        AND People2.group_per_in_ler_id = Hrchy2.mgr_per_in_ler_id
+        AND decode(:12, 'DIRREP', Hrchy.lvl_num , Hrchy.lvl_num) =  Hrchy.lvl_num
+        AND Txn2.transaction_id(+)  = People.assignment_id
+        AND Txn2.transaction_type (+) = 'CWBASG'||:13
+        AND Rates.group_pl_id = :14
+        AND Rates.group_oipl_id = :15
+        AND Rates.lf_evt_ocrd_dt = :16
+        AND Rates.group_per_in_ler_id = People.group_per_in_ler_id
+        AND upper(Rates.elig_flag) = 'Y'
+        AND pl.group_pl_id = Rates.group_pl_id
+        AND pl.lf_evt_ocrd_dt = Rates.lf_evt_ocrd_dt
+        AND pl.group_pl_id = pl.pl_id
+        AND pl.oipl_id = -1
+        AND People.group_per_in_ler_id = Hrchy.emp_per_in_ler_id 
+        AND Job.job_id (+) = People.job_id 
+        AND JobTl.job_id (+) = People.job_id 
+        AND JobTl.language (+) = userenv('LANG') 
+        AND JobDef.job_definition_id (+) = Job.job_definition_id 
+        AND PosTl.position_id (+) = People.position_id 
+        AND PosTl.language (+) = userenv('LANG') 
+        AND OrgTl.organization_id (+) = People.organization_id 
+        AND OrgTl.language (+) = userenv('LANG') 
+        AND OrgTl2.organization_id (+) = People.business_group_id 
+        AND OrgTl2.language (+) = userenv('LANG') 
+        AND GrdTl.grade_id (+) = People.grade_id 
+        AND GrdTl.language (+) = userenv('LANG') 
+        AND GrdQrtLkp.lookup_code (+) = People.grd_quartile 
+        AND GrdQrtLkp.lookup_type (+) = 'BEN_CWB_QUAR_IN_GRD' 
+        AND Loc.location_id (+) = People.location_id 
+        AND OldPerfLkp.lookup_code (+) = People.performance_rating 
+        AND OldPerfLkp.lookup_type (+) = 'PERFORMANCE_RATING' 
+        AND Txn.transaction_id (+) = People.assignment_id 
+        AND Txn.transaction_type (+) = 'CWBPERF'||:17
+        AND NewPerfLkp.lookup_code (+) = Txn.attribute3 
+        AND NewPerfLkp.lookup_type (+) = 'PERFORMANCE_RATING' 
+        AND people.legislation_code = terr.territory_code (+) 
+        AND terr.language (+) = userenv('LANG')
+		AND people.legislation_code = decode(:18, 'A', people.legislation_code, 'N', :19, people.legislation_code)
+) Temp
+group By Temp.Name2
+order by decode(:20, 'LOS', to_number(substr(Temp.Name2, 0, instr(Temp.Name2, '-')-1)), 'COM', to_number(substr(Temp.Name2, 0, instr(Temp.Name2, '-')-1)), 'CS11',to_number(Temp.Name2), 'CS12',to_number(Temp.Name2), 'CS13',to_number(Temp.Name2), 'CS14',to_number(Temp.Name2), 'CS15',to_number(Temp.Name2), 'CS16',to_number(Temp.Name2), 'CS17',to_number(Temp.Name2), 'CS18',to_number(Temp.Name2), 'CS19',to_number(Temp.Name2), 'CS20',to_number(Temp.Name2),null), 
+         decode(:21, 'LOS', null, 'COM', null, 'CS11',null, 'CS12',null, 'CS13',null, 'CS14',null, 'CS15',null, 'CS16',null, 'CS17',null, 'CS18',null, 'CS19',null, 'CS20',null,Temp.Name2)         
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.13.88" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="Name"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NAME"
+      Expression="NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BlwOld"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BLW_OLD"
+      Expression="BLW_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BlwNew"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="BLW_NEW"
+      Expression="BLW_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V1Old"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V1_OLD"
+      Expression="V1_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V1New"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V1_NEW"
+      Expression="V1_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V2Old"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V2_OLD"
+      Expression="V2_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V2New"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V2_NEW"
+      Expression="V2_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V3Old"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V3_OLD"
+      Expression="V3_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V3New"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V3_NEW"
+      Expression="V3_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V4Old"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V4_OLD"
+      Expression="V4_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="V4New"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="V4_NEW"
+      Expression="V4_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbvOld"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABV_OLD"
+      Expression="ABV_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AbvNew"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="ABV_NEW"
+      Expression="ABV_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CrossingQuar"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="CROSSING_QUAR"
+      Expression="CROSSING_QUAR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedQuarOld"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_QUAR_OLD"
+      Expression="MED_QUAR_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedQuarNew"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_QUAR_NEW"
+      Expression="MED_QUAR_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedComprOld"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_COMPR_OLD"
+      Expression="MED_COMPR_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedComprNew"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_COMPR_NEW"
+      Expression="MED_COMPR_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedPosinrngOld"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_POSINRNG_OLD"
+      Expression="MED_POSINRNG_OLD"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MedPosinrngNew"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="MED_POSINRNG_NEW"
+      Expression="MED_POSINRNG_NEW"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LinkAttr"
+      IsPersistent="false"
+      Precision="700"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LINK_ATTR"
+      Expression="LINK_ATTR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="700" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisplayAttr"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="DISPLAY_ATTR"
+      Expression="DISPLAY_ATTR"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GrpPlId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="GRP_PL_ID"
+      Expression="GRP_PL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OiplId"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="OIPL_ID"
+      Expression="OIPL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Cssclass"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CSSCLASS"
+      Expression="CSSCLASS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="LinkAttr" />
+   </AttrArray>
+   <ViewLinkAccessor
+      Name="FlexSummGrdStatCntyVO"
+      ViewLink="oracle.apps.ben.selfservice.cwb.server.FlexSummGrdStatMgrCntyVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!--$Header: OpiProcJobDetailsVO.xml 120.2 2005/06/12 03:00:44 appldev  $-->
+
+<ViewObject
+   Name="OpiProcJobDetailsVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.opi.jobinfo.process.server.OpiProcJobDetailsVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+Select v1,
+       n1,
+       decode(:1,1,n2,0) as n2,
+       decode(:2,1,n1-n2,null) as n3,
+       decode(:3,2,n1,null) as n4
+from(
+SELECT  
+  elem.cost_element v1,
+  decode(elem.cost_element,'Material',0,'Resource',1,'Overhead',2) v2,
+  sum(decode(elem.cost_element,'Material',
+             decode(acct_ttl_type,1530,
+                   decode(sub_event_type,50010,amount_base,
+                                         50030,amount_base,
+                                         50040,decode(line_type,2,amount_base,0),
+                         0),
+                   0),'Resource',
+             decode(acct_ttl_type,5400,
+	           decode(sub_event_type,50050,-amount_base,
+			 0), 
+		   0),'Overhead',
+	     decode(acct_ttl_type,5400,
+		   decode(sub_event_type,50040,-amount_base,
+			 0),
+		   0)
+             )
+      ) n1,
+-sum(decode(elem.cost_element,'Resource',
+            decode(acct_ttl_type,5400,
+		   decode(sub_event_type,50050,amount_base,0),
+				 6750,
+		   decode(sub_event_type,50060,amount_base,0),
+		                 6600,
+                   decode(sub_event_type,50060,amount_base,0),	
+				 6700,
+                   decode(sub_event_type,50060,amount_base,0),
+				 6850,
+		   decode(sub_event_type,50060,amount_base,0),
+	           0
+	    ),  	      'Material',
+	    decode(acct_ttl_type,1530,
+		   decode(sub_event_type,50040,decode(line_type,2,0,amount_base),0),
+		    		 5400,
+		   decode(sub_event_type,50050,-amount_base,0),
+				 6750,
+		   decode(sub_event_type,50060,-amount_base,0),
+		                 6600,
+                   decode(sub_event_type,50060,-amount_base,0),	
+				 6700,
+		   decode(sub_event_type,50060,-amount_base,0),
+				 6850,
+		   decode(sub_event_type,50060,-amount_base,0),
+		   0
+            ),               'Overhead',
+	    decode(acct_ttl_type,5400,
+	          decode(sub_event_type,50040,amount_base,0),
+	           0
+	    )
+	    )
+    )n2								  
+  FROM 
+    (
+	 select 
+	   tst.doc_id,
+	   tst.line_id,
+	   tst.gl_trans_date,
+	   tst.acct_ttl_type,
+	   tst.sub_event_type,
+	   0 line_type,
+	   sum(tst.amount_base*tst.debit_credit_sign) amount_base
+	 from
+	   gme_batch_header gbh,
+	   gl_subr_tst tst
+	 where
+	   gbh.batch_id = :4 and
+	   gbh.gl_posted_ind = 0 and
+	   gbh.batch_id = tst.doc_id and
+	   tst.doc_type = 'PROD' and
+	   tst.line_id = 0 and
+	   tst.acct_ttl_type in (6750,6700,6850,6600) and
+	   tst.sub_event_type in (50060)
+	 group by
+	   tst.doc_id, 
+           tst.line_id, 
+           tst.doc_type, 
+           tst.gl_trans_date, 
+           tst.acct_ttl_type, 
+           tst.sub_event_type
+         union all
+         select 
+	   led.doc_id,
+	   led.line_id,
+	   led.gl_trans_date,
+	   led.acct_ttl_type,
+	   led.sub_event_type,
+	   0 line_type,
+	   sum(led.amount_base*led.debit_credit_sign) amount_base
+	 from
+	    gme_batch_header gbh,
+	    gl_subr_led led
+	 where
+	    gbh.batch_id = :5 and
+	    gbh.gl_posted_ind = 1 and
+	    gbh.batch_id = led.doc_id and
+	    led.doc_type = 'PROD' and
+	    led.line_id = 0 and
+	    led.acct_ttl_type in (6750,6700,6850,6600) and
+	    led.sub_event_type in (50060)
+	  group by
+	    led.doc_id, 
+	    led.line_id, 
+	    led.doc_type, 
+	    led.gl_trans_date, 
+	    led.acct_ttl_type, 
+            led.sub_event_type
+	 union all
+	 Select 
+       tst.doc_id doc_id, 
+       tst.line_id, 
+       tst.gl_trans_date, 
+       tst.acct_ttl_type, 
+       tst.sub_event_type, 
+       itp.line_type line_type,
+       avg(tst.amount_base) amount_base 
+     from 
+       ic_tran_pnd itp, 
+      (select 
+         tst.doc_id doc_id, 
+         tst.line_id line_id, 
+         tst.doc_type doc_type, 
+         tst.gl_trans_date gl_trans_date, 
+         tst.acct_ttl_type, 
+         tst.sub_event_type,
+         sum(debit_credit_sign*amount_base)  
+                                    amount_base 
+       from 
+         gl_subr_tst tst 
+       where 
+         tst.doc_id = :6  and 
+         tst.doc_type = 'PROD' and 
+         tst.acct_ttl_type in (1530, 5400, 6700,  
+                               6750, 6850) and 
+         tst.sub_event_type in 
+		 (50010,50030,50040,50050,50060) 
+       group by 
+         tst.doc_id, 
+         tst.line_id, 
+         tst.doc_type, 
+         tst.gl_trans_date, 
+         tst.acct_ttl_type, 
+         tst.sub_event_type)tst 
+    where 
+      itp.doc_id = tst.doc_id and 
+      itp.doc_type = tst.doc_type and 
+      itp.line_id = tst.line_id and 
+      itp.trans_date = tst.gl_trans_date and 
+      itp.gl_posted_ind = 0 and 
+      itp.completed_ind = 1 
+    group by 
+      tst.doc_id, 
+      tst.line_id, 
+      tst.gl_trans_date, 
+      tst.acct_ttl_type, 
+      tst.sub_event_type,
+      itp.line_type
+    union all 
+    select 
+      led.doc_id doc_id, 
+      led.line_id, 
+      led.gl_trans_date, 
+      led.acct_ttl_type, 
+      led.sub_event_type,
+      itp.line_type line_type,
+      avg(led.amount_base) amount_base 
+    from 
+      ic_tran_pnd itp, 
+      (select 
+         led.doc_id doc_id, 
+         led.line_id line_id, 
+         led.doc_type doc_type, 
+         led.gl_trans_date gl_trans_date, 
+         led.acct_ttl_type, 
+         led.sub_event_type, 
+         sum(led.debit_credit_sign*led.amount_base) 
+         				amount_base 
+       from 
+         gl_subr_led led 
+       where 
+         led.doc_id = :7 and 
+         led.doc_type = 'PROD' and 
+         led.acct_ttl_type in  
+                    (1530, 5400, 6700, 6750,6850) and 
+         led.sub_event_type in     
+                    (50010,50030,50040,50050,50060) 
+       group by 
+         led.doc_id, 
+         led.line_id, 
+         led.doc_type, 
+         led.acct_ttl_type, 
+       	 led.sub_event_type, 
+         led.gl_trans_date)led 
+     where 
+       itp.doc_id = led.doc_id and 
+       itp.line_id = led.line_id and 
+       itp.doc_type = led.doc_type and 
+       itp.trans_date = led.gl_trans_date and 
+       itp.gl_posted_ind = 1 and 
+       itp.completed_ind = 1 
+     group by 
+       led.doc_id, 
+       led.line_id, 
+       led.acct_ttl_type, 
+       led.sub_event_type, 
+       led.gl_trans_date,
+       itp.line_type
+     union all 
+     select 
+       led.doc_id doc_id, 
+       led.line_id, 
+       led.gl_trans_date, 
+       led.acct_ttl_type, 
+       led.sub_event_type,
+       grt.line_type,
+       avg(led.amount_base) amount_base 
+     from 
+       gme_resource_txns grt, 
+       (select 
+          led.doc_id doc_id, 
+          led.line_id line_id, 
+          led.doc_type doc_type, 
+          led.gl_trans_date gl_trans_date, 
+          led.acct_ttl_type, 
+       	  led.sub_event_type, 
+          sum(led.debit_credit_sign*led.amount_base)  
+                                         amount_base 
+        from 
+	  gl_subr_led led 
+   	where 
+	  led.doc_id = :8 and               
+	  led.doc_type = 'PROD' and 
+	  led.acct_ttl_type in  
+	           (1530, 5400, 6700, 6750, 6850) and 
+	  led.sub_event_type in  
+	           (50010,50030,50040,50050,50060) 
+   	group by 
+	  led.doc_id, 
+	  led.line_id, 
+	  led.doc_type, 
+	  led.acct_ttl_type, 
+       	  led.sub_event_type, 
+	  led.gl_trans_date)led 
+      where 
+	grt.doc_id = led.doc_id and 
+	grt.line_id = led.line_id and 
+	grt.doc_type = led.doc_type and 
+	grt.trans_date = led.gl_trans_date and 
+	grt.posted_ind = 1 and 
+	grt.completed_ind = 1 
+      group by 
+	led.doc_id, 
+        led.line_id, 
+	led.acct_ttl_type, 
+        led.sub_event_type, 
+	led.gl_trans_date,
+	grt.line_type
+      union all 
+      select 
+	tst.doc_id doc_id, 
+	tst.line_id, 
+	tst.gl_trans_date, 
+	tst.acct_ttl_type, 
+       	tst.sub_event_type,
+       	grt.line_type,
+	avg(tst.amount_base) amount_base 
+      from 
+	gme_resource_txns grt, 
+	(select 
+	   tst.doc_id doc_id, 
+	   tst.line_id line_id, 
+  	   tst.doc_type doc_type, 
+ 	   tst.gl_trans_date gl_trans_date, 
+	   tst.acct_ttl_type, 
+       	   tst.sub_event_type, 
+	   sum(tst.debit_credit_sign*tst.amount_base)  
+	   			amount_base 
+	 from 
+	   gl_subr_tst tst 
+	 where 
+	   tst.doc_id = :9 and 
+           tst.doc_type = 'PROD' and 
+	   tst.acct_ttl_type in  
+	   		(1530, 5400, 6700, 6750, 6850) and 
+	   tst.sub_event_type in  
+	   		(50010,50030,50040,50050,50060) 
+	 group by 
+	   tst.doc_id, 
+           tst.line_id, 
+  	   tst.doc_type, 
+	   tst.acct_ttl_type, 
+       	   tst.sub_event_type, 
+	   tst.gl_trans_date)tst 
+       where 
+	 grt.doc_id = tst.doc_id and 
+	 grt.line_id = tst.line_id and 
+	 grt.doc_type = tst.doc_type and 
+	 grt.trans_date = tst.gl_trans_date and 
+	 grt.posted_ind = 0 and 
+	 grt.completed_ind = 1 
+       group by 
+	 tst.doc_id, 
+	 tst.line_id, 
+	 tst.acct_ttl_type, 
+       	 tst.sub_event_type, 
+	 tst.gl_trans_date,
+	 grt.line_type) subr, 
+      cst_cost_elements elem 
+    where 
+	elem.cost_element in ('Material', 'Resource','Overhead')
+	group by
+	elem.cost_element	
+	order by
+	v2
+	)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="CostElement"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="50"
+      Type="java.lang.String"
+      AliasName="COST_ELEMENT"
+      ColumnType="VARCHAR2"
+      Expression="COST_ELEMENT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostIncurred"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COST_INCURRED"
+      ColumnType="VARCHAR2"
+      Expression="COST_INCURRED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CostRelieved"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="COST_RELIEVED"
+      ColumnType="VARCHAR2"
+      Expression="COST_RELIEVED"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="N3"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="N3"
+      ColumnType="VARCHAR2"
+      Expression="N3"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="N4"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      AliasName="N4"
+      ColumnType="VARCHAR2"
+      Expression="N4"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

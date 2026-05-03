@@ -1,0 +1,1190 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: AuditReportHeadersVO.xml 120.27.12010000.4 2010/06/09 12:13:40 rveliche ship $ -->
+
+<ViewObject
+   Name="AuditReportHeadersVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.ap.oie.audit.server.AuditReportHeadersVORowImpl"
+   ComponentClass="oracle.apps.ap.oie.audit.server.AuditReportHeadersVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   FetchSize="15"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT aerh.REPORT_HEADER_ID,
+       aerh.EMPLOYEE_ID,
+       aerh.WEEK_END_DATE,
+       aerh.CREATION_DATE,
+       aerh.CREATED_BY,
+       aerh.LAST_UPDATE_DATE,
+       aerh.LAST_UPDATED_BY,
+       aerh.VOUCHNO,
+       aerh.TOTAL,
+       aerh.VENDOR_ID,
+       aerh.VENDOR_SITE_ID,
+       aerh.REFERENCE_1,
+       aerh.REFERENCE_2,
+       aerh.INVOICE_NUM,
+       aerh.EXPENSE_REPORT_ID,
+       aerh.SET_OF_BOOKS_ID,
+       aerh.SOURCE,
+       aerh.EMPLOYEE_CCID,
+       aerh.DESCRIPTION,
+       aerh.REJECT_CODE,
+       aerh.HOLD_LOOKUP_CODE,
+       aerh.DEFAULT_CURRENCY_CODE,
+       aerh.LAST_UPDATE_LOGIN,
+       aerh.VOUCHER_NUM,
+       aerh.AWT_GROUP_ID,
+       aerh.ORG_ID,
+       aerh.WORKFLOW_APPROVED_FLAG,
+       aerh.CORE_WF_STATUS_FLAG,
+       aerh.BOTHPAY_PARENT_ID,
+       aerh.SHORTPAY_PARENT_ID,
+       aerh.PAID_ON_BEHALF_EMPLOYEE_ID,
+       aerh.AMT_DUE_CCARD_COMPANY,
+       aerh.AMT_DUE_EMPLOYEE,
+       aerh.DEFAULT_RECEIPT_CURRENCY_CODE,
+       aerh.MULTIPLE_CURRENCIES_FLAG,
+       aerh.REPORT_FILING_NUMBER,
+       aerh.RECEIPTS_RECEIVED_DATE,
+       aerh.AUDIT_CODE,
+       aerh.REPORT_SUBMITTED_DATE,
+       aerh.LAST_AUDITED_BY,
+       aerh.RETURN_REASON_CODE,
+       aerh.RETURN_INSTRUCTION,
+       wf.full_name employee_name,
+       decode(wf.current_npw_flag, 'Y', wf.npw_number, wf.employee_number) employee_number,
+       decode(AERH.WORKFLOW_APPROVED_FLAG, 'Y','Y', 'A','Y', 'M','Y', 'N') mgmt_reviewed_flag,
+       decode(AERH.WORKFLOW_APPROVED_FLAG,
+              'Y','Y',
+              'A','Y',
+              'P','Y',
+              DECODE(aerh.AUDIT_CODE,
+                     'AUTO_APPROVE', 'Y',
+                     'N')) ap_reviewed_flag,
+       AP_WEB_AUDIT_UTILS.get_audit_reason(aerh.REPORT_HEADER_ID) AUDIT_REASON,
+       ou.name ORG_NAME,
+       ap_web_expense_form.get_num_total_violations(aerh.report_header_id) num_total_violations,
+       ap_web_expense_form.get_num_violation_lines(aerh.report_header_id) num_violation_lines,
+       DECODE(AI.Payment_status_flag,'Y', 'Y', 'N') status_paid,
+       DECODE(AI.INVOICE_NUM,null, 'N', 'Y') status_invoice_created,
+       DECODE(AI.Payment_status_flag,'P', 'Y', 'N') status_partially_paid,
+       AP_WEB_POLICY_UTILS.get_lookup_meaning('EXPENSE REPORT STATUS', decode( AI.cancelled_date, NULL, aerh.expense_status_code, 'CANCELLED' )) report_status,
+       decode( AI.cancelled_date, NULL, aerh.expense_status_code, 'CANCELLED' ) report_status_code,
+     AP_WEB_AUDIT_UTILS.get_flex_structure_code(aerh.org_id) key_flex_structure_code,
+     DECODE(aerh.AUDIT_CODE,'AUTO_APPROVE', 'Y', DECODE(aerh.workflow_approved_flag,'A','Y','N')) auto_approved_flag,
+     wf.email_address email_address,
+     q.auditor_id orig_auditor_id,
+     AP_WEB_AUDIT_UTILS.get_auditor_name(q.auditor_id) auditor_name,
+     q.auditor_id auditor_id,
+     AP_WEB_POLICY_UTILS.get_lookup_meaning('OIE_AUDIT_TYPES',NVL(aerh.AUDIT_CODE,'AUDIT')) audit_type,
+     aerh.RECEIPTS_RECEIVED_DATE ORIG_RECEIPTS_RECEIVED_DATE,
+     AP_WEB_AUDIT_UTILS.get_audit_rule_info(aerh.org_id,'AUDIT_LIST','receipt_delay_days','NUMBER') receipt_delay_days,
+     aerh.REPORT_SUBMITTED_DATE + to_number(AP_WEB_AUDIT_UTILS.get_audit_rule_info(aerh.org_id,'AUDIT_LIST','receipt_delay_days','NUMBER')) receipt_delay_date,
+     NVL(aerh.AUDIT_CODE,'AUDIT') audit_code_disp,
+     decode(aerh.AUDIT_CODE,
+            'PAPERLESS_AUDIT', DECODE(AERH.WORKFLOW_APPROVED_FLAG,
+                                      'N','Y',
+                                      'M','Y',
+                                       NULL,'Y',
+                                      'N'),
+            'RECEIPT_BASED',
+DECODE(AERH.WORKFLOW_APPROVED_FLAG,
+                                      'N','Y',
+                                      'M','Y',
+                                       NULL,'Y',
+                                      'N'),           
+            'N') requires_paperless_audit,
+     AP_WEB_AUDIT_UTILS.is_employee_active(aerh.employee_id, aerh.org_id) employee_active,
+     AP_WEB_AUDIT_UTILS.get_user_name(aerh.LAST_AUDITED_BY) last_audited_by_name,
+     AP_WEB_AUDIT_UTILS.get_user_name(aerh.LAST_UPDATED_BY) last_updated_by_name,
+ap_web_audit_utils.get_lookup_description('OIE_AUD_RETURN_REASONS', aerh.return_reason_code) return_reason,
+     ep.note_language_code,
+     last_auditor.user_name last_auditor_user_name,
+     DECODE(usr.employee_id,
+            aerh.employee_id, 'Y',
+            'N') auditor_own_report,
+AP_WEB_POLICY_UTILS.get_lookup_meaning('RECEIPT_STATUS', aerh.RECEIPTS_STATUS) receipt_package_status,
+  DECODE(aerh.HOLDING_REPORT_HEADER_ID, null, 'N','Y') hold_status,
+  aerh.RECEIPTS_STATUS,
+  aerh.attribute_category,
+  aerh.attribute1,
+  aerh.attribute2,
+  aerh.attribute3,
+  aerh.attribute4,
+  aerh.attribute5,
+  aerh.attribute6,
+  aerh.attribute7,
+  aerh.attribute8,
+  aerh.attribute9,
+  aerh.attribute10,
+  aerh.attribute11,
+  aerh.attribute12,
+  aerh.attribute13,
+  aerh.attribute14,
+  aerh.attribute15,
+  aerh.expense_status_code,
+  aerh.expense_last_status_date,
+  aerh.holding_report_header_id,
+  decode(aerh.source,'Both Pay',pv.vendor_name,
+         decode(aerh.source,'CREDIT CARD',pv.vendor_name,null)) CREDIT_CARD_PROVIDER_NAME,
+  aerh.prepay_num,
+  aerh.advances_justification,
+  aerh.MAXIMUM_AMOUNT_TO_APPLY,
+  aerh.ADVANCE_INVOICE_TO_APPLY,
+  aerh.PREPAY_GL_DATE,
+  aerh.PREPAY_DIST_NUM,
+  aerh.PAYMENT_CURRENCY_CODE,
+  aerh.FLEX_CONCATENATED,
+  aerh.apply_advances_default,
+  aerh.image_receipts_status, 
+  aerh.image_receipts_received_date,
+  aerh.MISSING_IMG_JUST,
+  DECODE(q.auditor_id, null, 'N', 'Y') auditor_assigned  
+FROM AP_EXPENSE_REPORT_HEADERS aerh,
+     AP_INVOICES_ALL AI,
+     HR_ORGANIZATION_UNITS ou,
+     AP_AUD_QUEUES q,
+     FND_USER usr,
+     AP_EXPENSE_PARAMS_ALL ep,
+     PER_PEOPLE_F wf,
+     FND_USER last_auditor,
+     PO_VENDORS PV
+WHERE AI.INVOICE_ID(+) = AERH.VOUCHNO
+and   ou.organization_id = aerh.org_id
+and q.expense_report_id(+) = aerh.report_header_id
+and aerh.source in ('NonValidatedWebExpense', 'WebExpense', 'SelfService', 'CREDIT CARD', 'Both Pay')
+and (aerh.Source <> 'NonValidatedWebExpense'
+       OR aerh.Workflow_approved_flag IS NULL
+       OR aerh.Workflow_approved_flag in ('R','W','T'))
+and usr.user_id(+) = fnd_global.user_id
+and ep.org_id(+) = aerh.org_id
+and wf.person_id = aerh.employee_id
+and trunc(sysdate) between wf.effective_start_date and wf.effective_end_date
+and last_auditor.user_id(+) = aerh.LAST_AUDITED_BY
+and aerh.vendor_id = pv.vendor_id(+)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="aerh"
+      Entity="oracle.apps.ap.oie.server.ExpenseReportHeaderEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="ReportHeaderId"
+      IsNotNull="true"
+      EntityAttrName="ReportHeaderId"
+      EntityUsage="aerh"
+      AliasName="REPORT_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeId"
+      EntityAttrName="EmployeeId"
+      EntityUsage="aerh"
+      AliasName="EMPLOYEE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WeekEndDate"
+      IsNotNull="true"
+      EntityAttrName="WeekEndDate"
+      EntityUsage="aerh"
+      AliasName="WEEK_END_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      IsNotNull="true"
+      EntityAttrName="CreationDate"
+      EntityUsage="aerh"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreatedBy"
+      IsNotNull="true"
+      EntityAttrName="CreatedBy"
+      EntityUsage="aerh"
+      AliasName="CREATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      IsNotNull="true"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="aerh"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsNotNull="true"
+      EntityAttrName="LastUpdatedBy"
+      EntityUsage="aerh"
+      AliasName="LAST_UPDATED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Vouchno"
+      IsNotNull="true"
+      EntityAttrName="Vouchno"
+      EntityUsage="aerh"
+      AliasName="VOUCHNO" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Total"
+      IsNotNull="true"
+      EntityAttrName="Total"
+      EntityUsage="aerh"
+      AliasName="TOTAL" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorId"
+      EntityAttrName="VendorId"
+      EntityUsage="aerh"
+      AliasName="VENDOR_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VendorSiteId"
+      EntityAttrName="VendorSiteId"
+      EntityUsage="aerh"
+      AliasName="VENDOR_SITE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reference1"
+      EntityAttrName="Reference1"
+      EntityUsage="aerh"
+      AliasName="REFERENCE_1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Reference2"
+      EntityAttrName="Reference2"
+      EntityUsage="aerh"
+      AliasName="REFERENCE_2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InvoiceNum"
+      EntityAttrName="InvoiceNum"
+      EntityUsage="aerh"
+      AliasName="INVOICE_NUM" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseReportId"
+      EntityAttrName="ExpenseReportId"
+      EntityUsage="aerh"
+      AliasName="EXPENSE_REPORT_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SetOfBooksId"
+      EntityAttrName="SetOfBooksId"
+      EntityUsage="aerh"
+      AliasName="SET_OF_BOOKS_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Source"
+      EntityAttrName="Source"
+      EntityUsage="aerh"
+      AliasName="SOURCE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeCcid"
+      EntityAttrName="EmployeeCcid"
+      EntityUsage="aerh"
+      AliasName="EMPLOYEE_CCID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      EntityAttrName="Description"
+      EntityUsage="aerh"
+      AliasName="DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RejectCode"
+      EntityAttrName="RejectCode"
+      EntityUsage="aerh"
+      AliasName="REJECT_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoldLookupCode"
+      EntityAttrName="HoldLookupCode"
+      EntityUsage="aerh"
+      AliasName="HOLD_LOOKUP_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultCurrencyCode"
+      IsNotNull="true"
+      EntityAttrName="DefaultCurrencyCode"
+      EntityUsage="aerh"
+      AliasName="DEFAULT_CURRENCY_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateLogin"
+      EntityAttrName="LastUpdateLogin"
+      EntityUsage="aerh"
+      AliasName="LAST_UPDATE_LOGIN" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VoucherNum"
+      EntityAttrName="VoucherNum"
+      EntityUsage="aerh"
+      AliasName="VOUCHER_NUM" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AwtGroupId"
+      EntityAttrName="AwtGroupId"
+      EntityUsage="aerh"
+      AliasName="AWT_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgId"
+      EntityAttrName="OrgId"
+      EntityUsage="aerh"
+      AliasName="ORG_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="WorkflowApprovedFlag"
+      EntityAttrName="WorkflowApprovedFlag"
+      EntityUsage="aerh"
+      AliasName="WORKFLOW_APPROVED_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CoreWfStatusFlag"
+      EntityAttrName="CoreWfStatusFlag"
+      EntityUsage="aerh"
+      AliasName="CORE_WF_STATUS_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BothpayParentId"
+      EntityAttrName="BothpayParentId"
+      EntityUsage="aerh"
+      AliasName="BOTHPAY_PARENT_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ShortpayParentId"
+      EntityAttrName="ShortpayParentId"
+      EntityUsage="aerh"
+      AliasName="SHORTPAY_PARENT_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaidOnBehalfEmployeeId"
+      EntityAttrName="PaidOnBehalfEmployeeId"
+      EntityUsage="aerh"
+      AliasName="PAID_ON_BEHALF_EMPLOYEE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmtDueCcardCompany"
+      EntityAttrName="AmtDueCcardCompany"
+      EntityUsage="aerh"
+      AliasName="AMT_DUE_CCARD_COMPANY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AmtDueEmployee"
+      EntityAttrName="AmtDueEmployee"
+      EntityUsage="aerh"
+      AliasName="AMT_DUE_EMPLOYEE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DefaultReceiptCurrencyCode"
+      EntityAttrName="DefaultReceiptCurrencyCode"
+      EntityUsage="aerh"
+      AliasName="DEFAULT_RECEIPT_CURRENCY_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MultipleCurrenciesFlag"
+      EntityAttrName="MultipleCurrenciesFlag"
+      EntityUsage="aerh"
+      AliasName="MULTIPLE_CURRENCIES_FLAG" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportFilingNumber"
+      EntityAttrName="ReportFilingNumber"
+      EntityUsage="aerh"
+      AliasName="REPORT_FILING_NUMBER" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptsReceivedDate"
+      EntityAttrName="ReceiptsReceivedDate"
+      EntityUsage="aerh"
+      AliasName="RECEIPTS_RECEIVED_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditCode"
+      EntityAttrName="AuditCode"
+      EntityUsage="aerh"
+      AliasName="AUDIT_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportSubmittedDate"
+      EntityAttrName="ReportSubmittedDate"
+      EntityUsage="aerh"
+      AliasName="REPORT_SUBMITTED_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastAuditedBy"
+      EntityAttrName="LastAuditedBy"
+      EntityUsage="aerh"
+      AliasName="LAST_AUDITED_BY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnReasonCode"
+      EntityAttrName="ReturnReasonCode"
+      EntityUsage="aerh"
+      AliasName="RETURN_REASON_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnInstruction"
+      EntityAttrName="ReturnInstruction"
+      EntityUsage="aerh"
+      AliasName="RETURN_INSTRUCTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_NAME"
+      Expression="EMPLOYEE_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_NUMBER"
+      Expression="EMPLOYEE_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MgmtReviewedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MGMT_REVIEWED_FLAG"
+      Expression="MGMT_REVIEWED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApReviewedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AP_REVIEWED_FLAG"
+      Expression="AP_REVIEWED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_REASON"
+      Expression="AUDIT_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsQueriable="false"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="60"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ORG_NAME"
+      Expression="ORG_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumTotalViolations"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUM_TOTAL_VIOLATIONS"
+      Expression="NUM_TOTAL_VIOLATIONS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumViolationLines"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="NUM_VIOLATION_LINES"
+      Expression="NUM_VIOLATION_LINES"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusPaid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_PAID"
+      Expression="STATUS_PAID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusInvoiceCreated"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_INVOICE_CREATED"
+      Expression="STATUS_INVOICE_CREATED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StatusPartiallyPaid"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="STATUS_PARTIALLY_PAID"
+      Expression="STATUS_PARTIALLY_PAID"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPORT_STATUS"
+      Expression="REPORT_STATUS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportStatusCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REPORT_STATUS_CODE"
+      Expression="REPORT_STATUS_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="KeyFlexStructureCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="KEY_FLEX_STRUCTURE_CODE"
+      Expression="KEY_FLEX_STRUCTURE_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AutoApprovedFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUTO_APPROVED_FLAG"
+      Expression="AUTO_APPROVED_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMAIL_ADDRESS"
+      Expression="EMAIL_ADDRESS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigAuditorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ORIG_AUDITOR_ID"
+      Expression="ORIG_AUDITOR_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditorName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="2000"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDITOR_NAME"
+      Expression="AUDITOR_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="2000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditorId"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="AUDITOR_ID"
+      Expression="AUDITOR_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditType"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_TYPE"
+      Expression="AUDIT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrigReceiptsReceivedDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="ORIG_RECEIPTS_RECEIVED_DATE"
+      Expression="ORIG_RECEIPTS_RECEIVED_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptDelayDays"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="40"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECEIPT_DELAY_DAYS"
+      Expression="RECEIPT_DELAY_DAYS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="40" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptDelayDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="RECEIPT_DELAY_DATE"
+      Expression="RECEIPT_DELAY_DATE"
+      SQLType="DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditCodeDisp"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDIT_CODE_DISP"
+      Expression="AUDIT_CODE_DISP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequiresPaperlessAudit"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="REQUIRES_PAPERLESS_AUDIT"
+      Expression="REQUIRES_PAPERLESS_AUDIT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmployeeActive"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="10"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="EMPLOYEE_ACTIVE"
+      Expression="EMPLOYEE_ACTIVE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="10" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportRoMode"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="$none$"
+      AliasName="REPORTROMODE"
+      SQLType="BIT" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastAuditedByName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_AUDITED_BY_NAME"
+      Expression="LAST_AUDITED_BY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedByName"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATED_BY_NAME"
+      Expression="LAST_UPDATED_BY_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReturnReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ReturnReason"
+      Expression="ReturnReason"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NoteLanguageCode"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="NoteLanguageCode"
+      Expression="NoteLanguageCode"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastAuditorUserName"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_AUDITOR_USER_NAME"
+      Expression="LAST_AUDITOR_USER_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditorOwnReport"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDITOR_OWN_REPORT"
+      Expression="AUDITOR_OWN_REPORT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptPackageStatus"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="RECEIPT_PACKAGE_STATUS"
+      Expression="RECEIPT_PACKAGE_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoldStatus"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="HoldStatus"
+      Expression="HoldStatus"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReceiptsStatus"
+      EntityAttrName="ReceiptsStatus"
+      EntityUsage="aerh"
+      AliasName="RECEIPTS_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AttributeCategory"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE_CATEGORY"
+      Expression="ATTRIBUTE_CATEGORY"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute1"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE1"
+      Expression="Attribute1"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute2"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE2"
+      Expression="Attribute2"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute3"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE3"
+      Expression="Attribute3"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute4"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ATTRIBUTE4"
+      Expression="Attribute4"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute5"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute5"
+      Expression="Attribute5"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute6"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute6"
+      Expression="Attribute6"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute7"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute7"
+      Expression="Attribute7"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute8"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute8"
+      Expression="Attribute8"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute9"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute9"
+      Expression="Attribute9"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute10"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute10"
+      Expression="Attribute10"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute11"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute11"
+      Expression="Attribute11"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute12"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute12"
+      Expression="Attribute12"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute13"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute13"
+      Expression="Attribute13"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute14"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute14"
+      Expression="Attribute14"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Attribute15"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="Attribute15"
+      Expression="Attribute15"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseStatusCode"
+      EntityAttrName="ExpenseStatusCode"
+      EntityUsage="aerh"
+      AliasName="EXPENSE_STATUS_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExpenseLastStatusDate"
+      EntityAttrName="ExpenseLastStatusDate"
+      EntityUsage="aerh"
+      AliasName="EXPENSE_LAST_STATUS_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="HoldingReportHeaderId"
+      EntityAttrName="HoldingReportHeaderId"
+      EntityUsage="aerh"
+      AliasName="HOLDING_REPORT_HEADER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ReportStatusSwitcher"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreditCardProviderName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CREDIT_CARD_PROVIDER_NAME"
+      Expression="CREDIT_CARD_PROVIDER_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepayNum"
+      EntityAttrName="PrepayNum"
+      EntityUsage="aerh"
+      AliasName="PrepayNum" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdvancesJustification"
+      EntityAttrName="AdvancesJustification"
+      EntityUsage="aerh"
+      AliasName="AdvancesJustification" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MaximumAmountToApply"
+      EntityAttrName="MaximumAmountToApply"
+      EntityUsage="aerh"
+      AliasName="MaximumAmountToApply" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdvanceInvoiceToApply"
+      EntityAttrName="AdvanceInvoiceToApply"
+      EntityUsage="aerh"
+      AliasName="AdvanceInvoiceToApply" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepayGlDate"
+      EntityAttrName="PrepayGlDate"
+      EntityUsage="aerh"
+      AliasName="PrepayGlDate" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrepayDistNum"
+      EntityAttrName="PrepayDistNum"
+      EntityUsage="aerh"
+      AliasName="PrepayDistNum" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PaymentCurrencyCode"
+      EntityAttrName="PaymentCurrencyCode"
+      EntityUsage="aerh"
+      AliasName="PaymentCurrencyCode" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AdvanceBalance"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EligibleAdvAmt"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      Passivate="true"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="FlexConcatenated"
+      EntityAttrName="FlexConcatenated"
+      EntityUsage="aerh"
+      AliasName="FlexConcatenated" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplyAdvancesDefault"
+      EntityAttrName="ApplyAdvancesDefault"
+      EntityUsage="aerh"
+      AliasName="ApplyAdvancesDefault" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageReceiptsStatus"
+      EntityAttrName="ImageReceiptsStatus"
+      EntityUsage="aerh"
+      AliasName="IMAGE_RECEIPTS_STATUS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ImageReceiptsReceivedDate"
+      EntityAttrName="ImageReceiptsReceivedDate"
+      EntityUsage="aerh"
+      AliasName="IMAGE_RECEIPTS_RECEIVED_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MissingImgJust"
+      EntityAttrName="MissingImgJust"
+      EntityUsage="aerh"
+      AliasName="MISSING_IMG_JUST" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AuditorAssigned"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="AUDITOR_ASSIGNED"
+      Expression="AUDITOR_ASSIGNED"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+</ViewObject>

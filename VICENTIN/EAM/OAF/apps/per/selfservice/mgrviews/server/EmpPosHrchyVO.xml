@@ -1,0 +1,651 @@
+<?xml version="1.0" encoding='US-ASCII'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: EmpPosHrchyVO.xml 120.11 2007/10/26 06:36:59 rachakra noship $ -->
+
+<ViewObject
+   Name="EmpPosHrchyVO"
+   OrderBy="FULL_NAME"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.per.selfservice.mgrviews.server.EmpPosHrchyVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="None"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select /*+ INDEX(paf per_assignments_f_fk4) */ 
+ppf.list_name full_name, hr_person_type_usage_info.get_user_person_type(ppf.effective_end_date, ppf.person_id) person_type, 
+       Decode(paf.assignment_type,
+        		'C', hr_general.decode_lookup('CWK_ASG_CATEGORY', paf.employment_category),
+                         hr_general.decode_lookup('EMP_CAT', paf.employment_category)
+               )employment_category, 
+       ppf.start_date, ppf.original_date_of_hire,
+       decode(paf.period_of_service_id, null, pop.date_start, pos.date_start) date_start,
+       decode(paf.period_of_service_id, null, pop.actual_termination_date, pos.actual_termination_date) actual_termination_date,
+       Decode(paf.assignment_type,
+        		'C', hr_general.decode_lookup('HR_CWK_TERMINATION_REASONS', pop.termination_reason),
+                         hr_general.decode_lookup('LEAV_REAS', pos.leaving_reason)
+               ) leaving_reason,
+       paf.effective_start_date, 
+       hr_util_misc_ss.getObjectName('JOB', paf.job_id, ppf.business_group_id, jtl.name) job, 
+       hr_util_misc_ss.getObjectName('POSITION', paf.position_id, ppf.business_group_id, ptl.name) position,
+       orgtl.name organization, bgtl.name business_group, lvl.location_code, 
+       hr_util_misc_ss.getObjectName('GRADE', paf.grade_id, ppf.business_group_id, gtl.name) grade,
+       paf.supervisor_id, ppf.person_id, paf.assignment_id, paf.primary_flag,
+       ppse.pos_structure_version_id, ppse.parent_position_id, paf.position_id,
+       ppf.npw_number cwk_number,
+        nvl(paf.effective_start_date, ppf.effective_start_date) Assg_start_date,
+        decode(nvl(paf.effective_end_date, ppf.effective_end_date), to_date('31/12/4712','DD/MM/RRRR'), to_date(null), nvl(paf.effective_end_date, ppf.effective_end_date) ) Assg_end_date,
+        hr_general.decode_lookup('YES_NO', paf.primary_flag) Prim_Flag,
+        lvl.derived_locale,
+        v.vendor_name Supplier,
+        VENDOR_ASSIGNMENT_NUMBER Supplier_id_assignment,
+        VENDOR_EMPLOYEE_NUMBER Supplier_id_worker,
+        Decode(paf.assignment_type,
+        		'C', hr_general.decode_lookup('HR_CWK_TERMINATION_REASONS', pop.termination_reason),
+                         hr_general.decode_lookup('LEAV_REAS', pos.leaving_reason)
+               )term_reason,
+        decode(ppf.rehire_recommendation, 'N', null, hr_general.decode_lookup('YES_NO', ppf.rehire_recommendation)) rehire,
+        ast.user_status assignment_status, ppf.rehire_reason, fs.effective_date, paf.assignment_number,
+org_info.org_information9 LegislationCode ,
+        'Y' Manager_Enabled
+ from per_assignments_f2 paf, fnd_sessions fs, per_assignment_status_types_tl ast,
+      per_people_f ppf,
+      hr_all_organization_units_tl orgtl, hr_all_organization_units_tl bgtl,
+      per_jobs_tl jtl, hr_all_positions_f_tl ptl, hr_locations_all_vl lvl, po_vendors v,
+      per_grades_tl gtl, per_periods_of_service pos, per_periods_of_placement pop,
+      per_pos_structure_elements ppse,
+hr_organization_information org_info 
+where fs.session_id = userenv('sessionid')
+and (ppf.current_employee_flag = 'Y' or ppf.current_npw_flag = 'Y')
+and fs.effective_date between paf.effective_start_date and paf.effective_end_date
+and fs.effective_date between ppf.effective_start_date and ppf.effective_end_date
+and paf.primary_flag = decode(fnd_profile.value('HR_ALLOW_MULTIPLE_ASSIGNMENTS') 
+                                ,'Y', paf.primary_flag, 'Y')
+and paf.assignment_type in ('E','C')
+and paf.person_id = ppf.person_id
+and paf.vendor_id = v.vendor_id(+)
+and paf.assignment_status_type_id = ast.assignment_status_type_id
+and ast.language = userenv('LANG')
+and paf.position_id = ppse.subordinate_position_id
+and paf.period_of_service_id = pos.period_of_service_id(+)
+and paf.period_of_placement_date_start = pop.date_start(+)
+and paf.person_id = pop.person_id(+)
+and paf.job_id = jtl.job_id(+)
+and jtl.language(+) = userenv('LANG')
+and paf.position_id = ptl.position_id(+)
+and ptl.language(+) = userenv('LANG')
+and paf.organization_id = orgtl.organization_id
+and orgtl.language = userenv('LANG')
+and ppf.business_group_id = bgtl.organization_id
+and bgtl.language = userenv('LANG')
+and paf.location_id = lvl.location_id(+)
+and paf.grade_id = gtl.grade_id(+)
+and gtl.language(+) =  userenv('LANG')
+and org_info.organization_id = ppf.business_group_id 
+and org_information_context = 'Business Group Information'
+union
+select decode(pos.AVAILABILITY_STATUS_ID,5,fnd_message.get_string('PER','HR_VACANT_SS')||fnd_message.get_string('PER','HR_34899_ELIMINATED_VACANT_SS'),fnd_message.get_string('PER','HR_VACANT_SS')) full_name, null person_type, 
+       null employment_category, 
+       null start_date, null original_date_of_hire,
+       null date_start,
+       null actual_termination_date,
+       null leaving_reason,
+       null effective_start_date, 
+       hr_util_misc_ss.getObjectName('JOB', pos.job_id, pos.business_group_id, jtl.name) job,
+       hr_util_misc_ss.getObjectName('POSITION', pos.position_id, pos.business_group_id, pos.name) position,
+       orgtl.name organization,
+       bgtl.name business_group,
+       lvl.location_code, 
+       hr_util_misc_ss.getObjectName('GRADE', pos.entry_grade_id, pos.business_group_id, gtl.name) grade,
+       null supervisor_id, null person_id, null assignment_id, null primary_flag,
+       ppse.pos_structure_version_id, ppse.parent_position_id, pos.position_id,
+       null cwk_number,
+       null Assg_start_date,
+       null Assg_end_date,
+       null Prim_Flag,
+       lvl.derived_locale,
+       null Supplier,
+       null Supplier_id_assignment,
+       null Supplier_id_worker,
+       null term_reason,
+       null rehire,
+       null assignment_status, null rehire_reason, null Effective_date, null assignment_number,
+       null LegislationCode,
+       'N' Manager_Enabled
+ from hr_all_organization_units_tl orgtl, hr_all_organization_units_tl bgtl,
+      per_jobs_tl jtl, per_grades_tl gtl, hr_all_positions_f_vl pos, hr_locations_all_vl lvl,
+      per_pos_structure_elements ppse,fnd_sessions fs
+where ppse.subordinate_position_id = pos.position_id
+and fs.session_id = userenv('sessionid')
+and fs.effective_date between pos.effective_start_date and pos.effective_end_date
+and pos.job_id = jtl.job_id(+)
+and jtl.language(+) = userenv('LANG')
+and pos.entry_grade_id = gtl.grade_id(+)
+and gtl.language(+) = userenv('LANG')
+and pos.organization_id = orgtl.organization_id(+)
+and orgtl.language(+) = userenv('LANG')
+and pos.business_group_id = bgtl.organization_id
+and bgtl.language = userenv('LANG')
+and pos.location_id = lvl.location_id(+)
+and not exists (select 'e' from per_assignments_f2 paf, per_people_f ppf, fnd_sessions fs
+                where (ppf.current_employee_flag = 'Y' or ppf.current_npw_flag = 'Y')
+                and fs.session_id = userenv('sessionid')
+                and fs.effective_date between paf.effective_start_date and paf.effective_end_date
+                and fs.effective_date between ppf.effective_start_date and ppf.effective_end_date
+                and paf.primary_flag = decode(fnd_profile.value('HR_ALLOW_MULTIPLE_ASSIGNMENTS') 
+                                                    ,'Y', paf.primary_flag, 'Y')
+                and paf.assignment_type in ('E','C')
+                and paf.person_id = ppf.person_id
+                and paf.position_id = ppse.subordinate_position_id)
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_version" Value="9.0.3.13.75" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="FullName"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="FULL_NAME"
+      ColumnType="VARCHAR2"
+      Expression="FULL_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonType"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PERSON_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmploymentCategory"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="EMPLOYMENT_CATEGORY"
+      ColumnType="VARCHAR2"
+      Expression="EMPLOYMENT_CATEGORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="StartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="START_DATE"
+      ColumnType="DATE"
+      Expression="START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OriginalDateOfHire"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ORIGINAL_DATE_OF_HIRE"
+      ColumnType="DATE"
+      Expression="ORIGINAL_DATE_OF_HIRE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateStart"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="DATE_START"
+      ColumnType="DATE"
+      Expression="DATE_START"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ActualTerminationDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ACTUAL_TERMINATION_DATE"
+      ColumnType="DATE"
+      Expression="ACTUAL_TERMINATION_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LeavingReason"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="LEAVING_REASON"
+      ColumnType="VARCHAR2"
+      Expression="LEAVING_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveStartDate"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EFFECTIVE_START_DATE"
+      ColumnType="DATE"
+      Expression="EFFECTIVE_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Job"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="JOB"
+      ColumnType="VARCHAR2"
+      Expression="JOB"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Position"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="POSITION"
+      ColumnType="VARCHAR2"
+      Expression="POSITION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Organization"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="ORGANIZATION"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroup"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="BUSINESS_GROUP"
+      ColumnType="VARCHAR2"
+      Expression="BUSINESS_GROUP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="LOCATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Grade"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="GRADE"
+      ColumnType="VARCHAR2"
+      Expression="GRADE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupervisorId"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="SUPERVISOR_ID"
+      ColumnType="VARCHAR2"
+      Expression="SUPERVISOR_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PersonId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PERSON_ID"
+      ColumnType="VARCHAR2"
+      Expression="PERSON_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ASSIGNMENT_ID"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimaryFlag"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PRIMARY_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PRIMARY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PosStructureVersionId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POS_STRUCTURE_VERSION_ID"
+      ColumnType="VARCHAR2"
+      Expression="POS_STRUCTURE_VERSION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentPositionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_POSITION_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_POSITION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      AliasName="POSITION_ID"
+      ColumnType="VARCHAR2"
+      Expression="POSITION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CwkNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="CWK_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="CWK_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssgStartDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ASSG_START_DATE"
+      ColumnType="DATE"
+      Expression="ASSG_START_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssgEndDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="9"
+      Type="oracle.jbo.domain.Date"
+      AliasName="ASSG_END_DATE"
+      ColumnType="DATE"
+      Expression="ASSG_END_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PrimFlag"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="PRIM_FLAG"
+      ColumnType="VARCHAR2"
+      Expression="PRIM_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="4000" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DerivedLocale"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="DERIVED_LOCALE"
+      ColumnType="VARCHAR2"
+      Expression="DERIVED_LOCALE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Supplier"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="SUPPLIER"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierIdAssignment"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SUPPLIER_ID_ASSIGNMENT"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER_ID_ASSIGNMENT"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SupplierIdWorker"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="SUPPLIER_ID_WORKER"
+      ColumnType="VARCHAR2"
+      Expression="SUPPLIER_ID_WORKER"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TermReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="4000"
+      Type="java.lang.String"
+      AliasName="TERM_REASON"
+      ColumnType="VARCHAR2"
+      Expression="TERM_REASON"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Rehire"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="REHIRE"
+      ColumnType="VARCHAR2"
+      Expression="REHIRE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentStatus"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_STATUS"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_STATUS"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RehireReason"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="REHIRE_REASON"
+      ColumnType="VARCHAR2"
+      Expression="REHIRE_REASON"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      AliasName="EFFECTIVE_DATE"
+      ColumnType="DATE"
+      Expression="EFFECTIVE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AssignmentNumber"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="ASSIGNMENT_NUMBER"
+      ColumnType="VARCHAR2"
+      Expression="ASSIGNMENT_NUMBER"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Legislationcode"
+      IsPersistent="false"
+      Precision="150"
+      Type="java.lang.String"
+      AliasName="LEGISLATIONCODE"
+      ColumnType="VARCHAR2"
+      Expression="LEGISLATIONCODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="150" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerEnabled"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      AliasName="MANAGER_ENABLED"
+      ColumnType="VARCHAR2"
+      Expression="MANAGER_ENABLED"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewLinkAccessor
+      Name="EmpPosChildVO"
+      ViewLink="oracle.apps.per.selfservice.mgrviews.server.EmpPosChildVL"
+      Type="oracle.jbo.RowIterator"
+      IsUpdateable="false" >
+   </ViewLinkAccessor>
+</ViewObject>

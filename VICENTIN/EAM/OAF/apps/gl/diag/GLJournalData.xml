@@ -1,0 +1,358 @@
+<!--
+/*=============================================================================+
+|      Copyright (c) 2007 Oracle Corporation, Redwood Shores, CA, USA          |
+|                         All rights reserved.                                 |
++==============================================================================+
+|  GLJournalData.xml                                                           |
+|                                                                              |
+| HISTORY                                                                      |
+| 120.0 03-Apr-2007 avmulroy Created.                                          |
+|       23-Jul-2007 bsrikant Migrated the file from izu_top to gl_top          |
++=============================================================================*/
+$Header: GLJournalData.xml 120.1 2007/08/20 11:58:08 dthakker noship $
+-->
+<XMLTest
+  xmlns="http://oracle.com/support/diag/XMLDiagTest"
+  file-name="GLJournalData" file-version="120.0" compatible-with="XMLEngine"
+  compatible-with-version="3.1">
+
+  <header>
+    <groupname>Journal</groupname>
+    <testName>Journal Data</testName>
+    <validApplications>
+      <application appId="101"/>
+      <application appId="7000"/>
+      <application appId="7002"/>
+      <application appId="7003"/>
+      <application appId="7004"/>
+    </validApplications>
+    <classNames>
+      <className name="oracle.apps.gl.diag.GLUtility"/>
+      <className name="oracle.apps.gl.diag.GLJournalBatchIdLov"/>
+      <className name="oracle.apps.gl.diag.GLLedgerIdLov"/>
+    </classNames>
+    <description>This data collection test will gather relevant data for a journal batch.</description>
+    <usageDescription>This test should be used to collect all relevant data regarding
+      a particular journal batch to assist with helping to resolve an issue.</usageDescription>
+    <parameterDescription>Responsibility Id - Required.  Use the list of values
+      to select a valid responsibility. &lt;br/>
+      Ledger Id - Required.  Choose a ledger from the list of values provided.  You can
+      enter a partial or full ledger name/short name in the field and click the list
+      of values to retrieve the ledger id from the list of ledgers matching the name provided.
+      Alternatively, click the list of values and provide a partial or full ledger
+      name/short name in the filter.  &lt;br/>
+      Batch Id - Required.  Enter a full or partial batch name
+      or period name  in the field and click on lov.  Alternative click on lov and enter a
+      full or partial batch name or period name in the filter.  Choose the batch id
+      from the list of values provided. &lt;br/>
+      Number of Journal Lines to Display - Optional.  Indicate to the test
+      the number of journal lines to display.  If the journal batch contains
+      a large number of journal lines then you may wish to limit the number
+      of rows displayed in the test&lt;br/></parameterDescription>
+    <inputParameters>
+      <inputParam name="ledgerId" dataType="String" lovClass="oracle.apps.gl.diag.GLLedgerIdLov"
+        displayName="Ledger Id" nullAllowed="false">
+        <sql name="SQL_IP_LEDGER_ID" fatalResult="0">
+          <statement>
+            SELECT ledger_id
+            FROM   GL_LEDGERS
+            WHERE  ledger_id = :1
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+      </inputParam>
+      <inputParam name="batchId" dataType="String" lovClass="oracle.apps.gl.diag.GLJournalBatchIdLov"
+        displayName="Batch Id" nullAllowed="false">
+        <sql name="SQL_IP_BATCH_ID" fatalResult="0">
+          <statement>
+            SELECT je_batch_id
+            FROM   GL_JE_HEADERS header
+            WHERE  je_batch_id = :1
+            AND    ledger_id = :2
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$batchId"/>
+          <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+      </inputParam>
+      <inputParam name="noJournalLines" dataType="BigDecimal"
+        displayName="Number of Journal Lines to Display" nullAllowed="true">
+        <sql name="SQL_IP_JOURNAL_LINES" fatalResult="0">
+          <statement>
+            SELECT 1
+            FROM   DUAL
+          </statement>
+        </sql>
+      </inputParam>
+    </inputParameters>
+  </header>
+
+  <api name="API_PRODUCT_STATUS">
+    <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductStatus</method>
+    <apiParam paramNumber="1" dataType="Report">report</apiParam>
+    <apiParam paramNumber="2" dataType="int[]">275,140,101,200,222</apiParam>
+  </api>
+
+  <section title="Journal Batch">
+    <sql name="SQL_BATCH" actionType="display">
+      <statement>SELECT *
+        FROM   GL_JE_BATCHES
+        WHERE  je_batch_id = :1
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$batchId"/>
+      <storeColumn dataType="String" name="default_period_name"/>
+      <tableHeading>GL_JE_BATCHES</tableHeading>
+    </sql>
+  </section>
+
+  <section title="Journal Headers">
+    <sql name="SQL_HEADER" actionType="display" saveAllColumns="true" maxStoreRows="1000">
+      <statement>
+      SELECT *
+      FROM   GL_JE_HEADERS
+      WHERE  je_batch_id = :1
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$batchId"/>
+      <tableHeading>GL_JE_HEADERS</tableHeading>
+    </sql>
+  </section>
+
+ <section title="Journal Lines">
+    <forEach items="$SQL_HEADER" var="row">
+      <sql name="SQL_LINES" maxDisplayRows="$noJournalLines">
+        <statement>SELECT *
+          FROM   GL_JE_LINES
+          WHERE  je_header_id = :1
+        </statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$row.je_header_id"/>
+        <tableHeading>GL_JE_LINES je_header_id = <get value="$row.je_header_id"/></tableHeading>
+      </sql>
+    </forEach>
+  </section>
+
+  <section title="Balance Details">
+    <sql name="SQL_BALANCES">
+      <statement>SELECT *
+       FROM   GL_BALANCES
+       WHERE  code_combination_id in
+              (SELECT code_combination_id
+               FROM   GL_JE_LINES
+               WHERE  je_header_id in
+                      (SELECT je_header_id
+                       FROM   gl_je_headers
+                       WHERE  je_batch_id = :1 )
+              )
+       AND    period_name =
+              (SELECT distinct period_name
+               FROM   GL_JE_HEADERS
+               WHERE  je_batch_id = :2
+               AND    status = 'P')
+       AND    template_id is null
+       ORDER BY code_combination_id, currency_code
+      </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$batchId"/>
+      <sqlParam bindTo="2" dataType="BigDecimal" value="$batchId"/>
+      <tableHeading>GL_BALANCES</tableHeading>
+    </sql>
+  </section>
+
+  <sql name="SQL_LEDGER" actionType="storeOnly" maxStoreRows="1">
+    <statement>
+      SELECT latest_opened_period_name
+      ,      currency_code
+      ,      enable_budgetary_control_flag
+      FROM   GL_LEDGERS
+      WHERE  ledger_id = :1
+    </statement>
+    <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    <storeColumn dataType="String" name="latest_opened_period_name"/>
+    <storeColumn dataType="String" name="currency_code"/>
+    <storeColumn dataType="String" name="enable_budgetary_control_flag"/>
+  </sql>
+
+  <store name="STORE_SQL_BALANCE_BREAKDOWN">
+    <sqlStatementSet>
+      <sqlStatement name="SELECT">
+       SELECT lines.code_combination_id
+       ,      batch.name "Batch Name"
+       ,      headers.je_batch_id
+       ,      headers.period_name
+       ,      lines.je_header_id
+       ,      sum(lines.accounted_dr) "Accounted Debit"
+       ,      sum(lines.accounted_cr) "Accounted Credit"
+       FROM   GL_JE_LINES lines
+       ,      GL_JE_HEADERS headers
+       ,      GL_JE_BATCHES batch
+       WHERE  lines.je_header_id = headers.je_header_id
+       AND    headers.je_batch_id = batch.je_batch_id
+       AND    lines.status = 'P'
+       AND     lines.code_combination_id in
+              (SELECT distinct code_combination_id
+               FROM gl_je_lines
+     </sqlStatement>
+     <sqlStatement name="WHERE">
+       WHERE je_header_id in (
+     </sqlStatement>
+     <sqlStatement name="WHERE2">
+       )) AND    lines.period_name =
+              (SELECT distinct period_name
+              FROM gl_je_headers
+     </sqlStatement>
+     <sqlStatement name="WHERE3">
+       WHERE je_header_id in (
+     </sqlStatement>
+     <sqlStatement name="GROUP">)) group by batch.name
+       ,        headers.je_batch_id
+       ,        headers.period_name
+       ,        lines.je_header_id
+       ,        lines.code_combination_id
+       order by lines.code_combination_id
+     </sqlStatement>
+   </sqlStatementSet>
+  </store>
+
+  <section title="Balance Breakdown Details">
+    <message type="attention">This table provides summary information of all
+      journals that make up the balances listed previously for the period
+      '<get value="$SQL_BATCH.default_period_name"/>'.  The amounts are displayed in
+      the functional currency '<get value="$SQL_LEDGER.currency_code"/>'
+    </message>
+    <sql name="SQL_LINES" maxDisplayRows="$noJournalLines">
+      <statement>
+        <get value="$STORE_SQL_BALANCE_BREAKDOWN.SELECT"/>
+        <get value="$STORE_SQL_BALANCE_BREAKDOWN.WHERE"/>
+        <get value="$SQL_HEADER._ALL.je_header_id"/>
+        <get value="$STORE_SQL_BALANCE_BREAKDOWN.WHERE2"/>
+        <get value="$STORE_SQL_BALANCE_BREAKDOWN.WHERE3"/>
+        <get value="$SQL_HEADER._ALL.je_header_id"/>
+        <get value="$STORE_SQL_BALANCE_BREAKDOWN.GROUP"/>
+      </statement>
+      <tableHeading>Balances Breakdown</tableHeading>
+    </sql>
+  </section>
+
+  <if test="$SQL_LEDGER.enable_budgetary_control_flag = 'N'">
+    <then>
+      <section title="Encumbrance Details">
+      <forEach items="$SQL_HEADER" var="row">
+        <sql name="SQL_BC_PACKETS">
+          <statement>SELECT *
+            FROM   GL_BC_PACKETS
+            WHERE  je_header_id = :1
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$row.je_header_id"/>
+          <tableHeading>GL_BC_PACKETS je_header_id = <get value="$row.je_header_id"/></tableHeading>
+        </sql>
+      </forEach>
+      </section>
+
+      <section title="Encumbrance Arrival Order Details">
+        <sql name="SQL_PACKET_ORDER" actionType="display">
+          <statement>
+          SELECT *
+          FROM   GL_BC_PACKET_ARRIVAL_ORDER
+          WHERE  packet_id in
+                 (SELECT packet_id
+                  FROM   GL_JE_BATCHES
+                  WHERE  je_batch_id = :1 )
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$batchId"/>
+          <tableHeading>GL_BC_PACKET_ARRIVAL_ORDER</tableHeading>
+        </sql>
+      </section>
+    </then>
+  </if>
+
+  <section title="Import Reference Details">
+    <forEach items="$SQL_HEADER" var="row">
+      <sql name="SQL_IMPORT_REFERENCES">
+        <statement>SELECT *
+          FROM   GL_IMPORT_REFERENCES
+          WHERE  je_header_id = :1
+        </statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$row.je_header_id"/>
+        <tableHeading>GL_IMPORT_REFERENCES je_header_id = <get value="$row.je_header_id"/></tableHeading>
+      </sql>
+    </forEach>
+  </section>
+
+  <section title="Ledger">
+    <sql name="SQL_LEDGER2">
+      <statement>
+        SELECT *
+        FROM   GL_LEDGERS
+        WHERE  ledger_id = :1
+      </statement>
+    <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+    <tableHeading>GL_LEDGERS</tableHeading>
+    </sql>
+  </section>
+
+  <api name="GL_SECONDARY_LEDGERS">
+    <method>oracle.apps.gl.diag.GLUtility.displaySecondaryLedgers</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="BigDecimal" paramNumber="2" value="$ledgerId"/>
+    <apiParam dataType="boolean" paramNumber="3">true</apiParam>
+  </api>
+
+  <api name="API_ACCOUNTING_SETUPS">
+    <method>oracle.apps.gl.diag.GLUtility.displayAccountingSetups</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="BigDecimal" paramNumber="2" value="$ledgerId"/>
+  </api>
+
+  <sql name="SQL_SYSDATE" saveAllColumns="true" actionType="storeOnly">
+    <statement>SELECT sysdate FROM DUAL</statement>
+  </sql>
+  <api name="API_CALENDAR_PERIODS">
+    <method>oracle.apps.gl.diag.GLUtility.displayCalendarPeriods</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="int" paramNumber="2">101</apiParam>
+    <apiParam dataType="BigDecimal" paramNumber="3" value="$ledgerId"/>
+    <apiParam dataType="Date" paramNumber="4" value="$SQL_SYSDATE.sysdate"/>
+    <apiParam dataType="boolean" paramNumber="5">true</apiParam>
+  </api>
+
+<!-- Not used as too many rows are returned.  Api needs to be narrowed to only
+     return profile options setting relevant for the user/resp entered.
+  <api name="API_PRODUCT_PROFILES">
+    <method>oracle.apps.jtf.regress.qatool.fnd.FNDUtility.displayProductProfiles</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="int" paramNumber="2">101</apiParam>
+    <apiParam dataType="String" paramNumber="3">General Ledger Profile Options</apiParam>
+    <apiParam dataType="String" paramNumber="4">General Ledger Profile Options</apiParam>
+  </api>
+-->
+  <section title="General Ledger Invalid Objects">
+    <api name="API_INVALID_OBJECTS">
+      <method>oracle.apps.jtf.regress.qatool.base.DBUtility.displayInvalidObjects</method>
+      <apiParam dataType="Report" paramNumber="1">report</apiParam>
+      <apiParam dataType="String" paramNumber="2">GL_</apiParam>
+      <apiParam dataType="String" paramNumber="3">Invalid Objects</apiParam>
+    </api>
+  </section>
+
+  <store name="PACKAGES_SQL">
+    <sqlStatement>SELECT object_name
+      FROM   ALL_OBJECTS
+      WHERE  object_name like 'GL~_JE%' escape '~'
+      AND    object_type = 'PACKAGE BODY'
+      AND    owner = :1
+      ORDER BY object_name
+    </sqlStatement>
+  </store>
+  <section title="General Ledger Package Versions">
+  <api name="API_PACKAGE_VERSIONS">
+    <method>oracle.apps.gl.diag.GLUtility.displayPackageVersions</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+    <apiParam dataType="String" paramNumber="2" value="$PACKAGES_SQL"/>
+  </api>
+  </section>
+
+  <section title="References">
+     <reference noteId="107066.1">Oracle General Ledger Posting - FAQ</reference>
+     <reference noteId="136719.1">Oracle General Ledger Journal Entry FAQ</reference>
+     <reference noteId="137413.1">Oracle General Ledger Balances Troubleshooting Guide</reference>
+  </section>
+
+</XMLTest>
+

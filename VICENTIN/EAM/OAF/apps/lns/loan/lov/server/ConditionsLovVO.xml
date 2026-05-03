@@ -1,0 +1,269 @@
+<?xml version='1.0' encoding='windows-1252' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ConditionsLovVO.xml 120.7.12010000.4 2010/03/18 09:43:45 gparuchu ship $ -->
+
+<ViewObject
+   Name="ConditionsLovVO"
+   OrderBy="condition_name"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.fnd.framework.server.OAViewRowImpl"
+   ComponentClass="oracle.apps.lns.loan.lov.server.ConditionsLovVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select b.loan_id, to_number(NULL) DISB_HEADER_ID , c.condition_id, c.condition_name, 
+c.condition_description, c.condition_type, l.meaning condition_type_meaning, c.custom_procedure, c.Mandatory_Flag mandatory_flag, 
+LKPS.MEANING mandatory_flag_meaning, to_number(NULL) OWNER_OBJECT_ID, 
+null OWNER_TABLE,decode(c.CUSTOM_PROCEDURE,null,0,1) VALIDATE_CONDITION_FLAG
+from lns_conditions_vl c,
+lns_loan_headers b,
+lns_lookups l,
+FND_LOOKUPS LKPS
+where /*LOAN_ID*/ :1 is not null
+and b.loan_id = :2
+--AND c.CONDITION_TYPE <> 'DISBURSEMENT'  /* Disbursement condition not allowed at loan level */ /*Commented by avepati: To allow disbursement */
+/* Conversion condition can only be assigned to loan with Permanent conversion flag set */
+AND ( ( b.OPEN_TO_TERM_FLAG = 'Y' and b.MULTIPLE_FUNDING_FLAG = 'Y' )
+      OR c.CONDITION_TYPE <> 'CONVERSION'
+    )
+and l.lookup_type = 'CONDITION_TYPE'
+and l.lookup_code = c.condition_type
+AND LKPS.LOOKUP_TYPE = 'YES_NO'
+AND LKPS.LOOKUP_CODE = c.Mandatory_Flag
+and not exists (
+select 1
+from lns_cond_assignments_vl a
+where a.loan_id = b.loan_id
+and a.condition_id = c.condition_id
+and (a.end_date_active is null or trunc(a.end_date_active) > trunc(sysdate))
+and (a.start_date_active is null or
+trunc(a.start_date_active) <= trunc(sysdate))
+--added by GPARUCHU, this was required otherwise Non-EndDated conditions that were assigned against disbursements,
+--adjustments and additional receivables from Funding page wont appear if tried to add from 
+--Origination->Conditions tab.
+and a.disb_header_id is null and a.owner_object_id is null)
+
+UNION ALL
+
+select to_number(:3) loan_id, to_number(:4) disb_header_id ,c.condition_id, c.condition_name, 
+c.condition_description, c.condition_type, l.meaning condition_type_meaning, c.custom_procedure,c.Mandatory_Flag Mandatory_Flag,
+LKPS.MEANING mandatory_flag_meaning, to_number(NULL) OWNER_OBJECT_ID, 'LNS_DISB_HEADERS' OWNER_TABLE,
+decode(c.CUSTOM_PROCEDURE,null,0,1) VALIDATE_CONDITION_FLAG
+from lns_conditions_vl c,
+lns_lookups l,
+FND_LOOKUPS LKPS
+where /*DISB_ID*/ :5 is not null
+and c.condition_type = 'DISBURSEMENT' /*only disbursement conditions can be assigned at disb level */
+and l.lookup_type = 'CONDITION_TYPE'
+and l.lookup_code = c.condition_type
+AND LKPS.LOOKUP_TYPE = 'YES_NO'
+AND LKPS.LOOKUP_CODE = c.Mandatory_Flag
+and not exists (
+select 1
+from lns_cond_assignments_vl a
+where a.disb_header_id = :6
+and a.condition_id = c.condition_id
+and (a.end_date_active is null or trunc(a.end_date_active) > trunc(sysdate))
+and (a.start_date_active is null or
+trunc(a.start_date_active) <= trunc(sysdate)))
+
+UNION ALL
+
+--below query will be used for Adjustments and Additional Receivables, need to pass appropriate parameters
+
+select to_number(:7) loan_id, to_number(NULL) disb_header_id ,c.condition_id, c.condition_name, 
+c.condition_description, c.condition_type, l.meaning condition_type_meaning, c.custom_procedure,c.Mandatory_Flag Mandatory_Flag,
+LKPS.MEANING mandatory_flag_meaning, to_number(:8) OWNER_OBJECT_ID, upper(:9) OWNER_TABLE,
+decode(c.CUSTOM_PROCEDURE,null,0,1) VALIDATE_CONDITION_FLAG
+from lns_conditions_vl c,
+lns_lookups l,
+FND_LOOKUPS LKPS
+where /*OWNER_OBJECT_ID*/ :10 is not null
+and c.condition_type = :11 /*conditions can be related to Adjustments or Additional Receivables */
+and l.lookup_type = 'CONDITION_TYPE'
+and l.lookup_code = c.condition_type
+AND LKPS.LOOKUP_TYPE = 'YES_NO'
+AND LKPS.LOOKUP_CODE = c.Mandatory_Flag
+and not exists (
+select 1
+from lns_cond_assignments_vl a
+where a.owner_object_id = :12
+and a.condition_id = c.condition_id
+and (a.end_date_active is null or trunc(a.end_date_active) > trunc(sysdate))
+and (a.start_date_active is null or
+trunc(a.start_date_active) <= trunc(sysdate)))
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <ViewAttribute
+      Name="LoanId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="LOAN_ID"
+      Expression="LOAN_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DisbHeaderId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="DISB_HEADER_ID"
+      Expression="DISB_HEADER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="CONDITION_ID"
+      Expression="CONDITION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionName"
+      IsPersistent="false"
+      Precision="50"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION_NAME"
+      Expression="CONDITION_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="50" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionDescription"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION_DESCRIPTION"
+      Expression="CONDITION_DESCRIPTION"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION_TYPE"
+      Expression="CONDITION_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConditionTypeMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CONDITION_TYPE_MEANING"
+      Expression="CONDITION_TYPE_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CustomProcedure"
+      IsPersistent="false"
+      Precision="250"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="CUSTOM_PROCEDURE"
+      Expression="CUSTOM_PROCEDURE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="250" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MandatoryFlag"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MANDATORY_FLAG"
+      Expression="MANDATORY_FLAG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="MandatoryFlagMeaning"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="MANDATORY_FLAG_MEANING"
+      Expression="MANDATORY_FLAG_MEANING"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="OWNER_OBJECT_ID"
+      Expression="OWNER_OBJECT_ID"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerTable"
+      IsPersistent="false"
+      Precision="16"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="OWNER_TABLE"
+      Expression="OWNER_TABLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="16" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ValidateConditionFlag"
+      IsPersistent="false"
+      Type="java.lang.Boolean"
+      ColumnType="NUMBER"
+      AliasName="VALIDATE_CONDITION_FLAG"
+      Expression="VALIDATE_CONDITION_FLAG"
+      SQLType="BIT" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="ConditionId" />
+   </AttrArray>
+</ViewObject>

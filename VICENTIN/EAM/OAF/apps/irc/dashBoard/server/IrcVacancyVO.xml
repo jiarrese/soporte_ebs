@@ -1,0 +1,907 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: IrcVacancyVO.xml 120.2.12010000.4 2009/10/29 12:13:59 mkjayara ship $ -->
+
+<ViewObject
+   Name="IrcVacancyVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.irc.dashBoard.server.IrcVacancyVORowImpl"
+   ComponentClass="oracle.apps.irc.dashBoard.server.IrcVacancyVOImpl"
+   FetchMode="FETCH_AS_NEEDED"
+   Passivate="All"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT vac.vacancy_id,
+  vac.date_from,
+  vac.name,
+  vac.date_to,
+  vac.description,
+  vac.number_of_openings,
+  vac.last_update_date,
+  vac.creation_date,
+  job.name AS jobname,
+  job.job_id,
+  grade.name AS gradename,
+  grade.grade_id,
+  org.name AS orgname,
+  org.organization_id,
+  loc.location_code,
+  loc.location_id,
+  recruiter.full_name AS recruiter_name,
+  recruiter.person_id AS recruiter_id,
+  recruiter.effective_start_date,
+  recruiter.effective_end_date,
+  recruiter.email_address,
+  manager.full_name AS manager_name,
+  manager.person_id AS manager_id,
+  manager.effective_start_date AS man_effective_start_date,
+  manager.effective_end_date AS man_effective_end_date,
+  manager.email_address AS email_address1,
+  status.meaning,
+  status.lookup_type,
+  status.lookup_code,
+  vac.requisition_id,
+  (SELECT COUNT(assignment_type) FROM per_all_assignments_f paaf WHERE paaf.vacancy_id = vac.vacancy_id AND paaf.assignment_type = 'A' AND :1 BETWEEN paaf.effective_start_date AND paaf.effective_end_date ) AS applicants,
+  (SELECT COUNT(DISTINCT assignment_id) FROM per_all_assignments_f paaf WHERE paaf.vacancy_id = vac.vacancy_id AND assignment_type = 'E') AS filled,
+  vac.budget_measurement_type,
+  vac.budget_measurement_value,
+  poseo.name AS name1,
+  poseo.position_id,
+  poseo.effective_start_date AS effective_start_date2,
+  poseo.effective_end_date AS effective_end_date2,
+  NULL AS access_flags,
+  vac.status AS vacancy_status,
+  bg.name AS name2,
+  bg.organization_id AS organization_id1,
+  vac.business_group_id,
+  vac.attribute_category AS vac_attribute_category,
+  vac.attribute1 AS vac_attribute1,
+  vac.attribute2 AS vac_attribute2,
+  vac.attribute3 AS vac_attribute3,
+  vac.attribute4 AS vac_attribute4,
+  vac.attribute5 AS vac_attribute5,
+  vac.attribute6 AS vac_attribute6,
+  vac.attribute7 AS vac_attribute7,
+  vac.attribute8 AS vac_attribute8,
+  vac.attribute9 AS vac_attribute9,
+  vac.attribute10 AS vac_attribute10,
+  vac.attribute11 AS vac_attribute11,
+  vac.attribute12 AS vac_attribute12,
+  vac.attribute13 AS vac_attribute13,
+  vac.attribute14 AS vac_attribute14,
+  vac.attribute15 AS vac_attribute15,
+  vac.attribute16 AS vac_attribute16,
+  vac.attribute17 AS vac_attribute17,
+  vac.attribute18 AS vac_attribute18,
+  vac.attribute19 AS vac_attribute19,
+  vac.attribute20 AS vac_attribute20,
+--need to evaluate if team access is required
+  decode( (SELECT update_allowed || delete_allowed FROM irc_rec_team_members rec WHERE rec.vacancy_id = vac.vacancy_id AND rec.person_id = :2), 'NN', 'VIEW', 'UPDATE') AS team_access,
+  (SELECT COUNT(*) FROM hr_api_transactions WHERE transaction_ref_table = 'PER_ALL_VACANCIES' AND transaction_ref_id = vac.vacancy_id AND creator_person_id = :3 AND status = 'S') AS saveforlaterlocks,
+  (SELECT COUNT(*) FROM hr_api_transactions WHERE transaction_ref_table = 'PER_ALL_VACANCIES' AND transaction_ref_id = vac.vacancy_id AND status != 'D' AND(creator_person_id != :4 OR transaction_state != NULL OR status != 'S')) AS transaction_locks,
+  (SELECT decode( (SELECT COUNT(pav1.vacancy_id) FROM per_all_vacancies pav1 WHERE pav1.vacancy_id = vac.vacancy_id AND(pav1.status = 'CLOSED' OR(pav1.date_to IS NOT NULL AND NOT :5 BETWEEN pav1.date_from AND pav1.date_to))), 0, 'Y', 'N') FROM dual) AS apply_flag,
+(SELECT nvl(pp.full_name,fu.user_name) from per_all_people_f pp,fnd_user fu where fu.user_id = vac.last_updated_by and fu.employee_id = pp.person_id(+) and :6 between pp.effective_start_date and pp.effective_end_date) AS LAST_UPDATED_BY,
+
+vac.manager_id as vac_manager_id,
+vac.recruiter_id as vac_recruiter_id
+
+FROM per_all_vacancies vac,
+  per_jobs_vl job,
+  per_grades_vl grade,
+  hr_all_organization_units_vl org,
+  hr_locations_all_vl loc,
+  per_all_people_f recruiter,
+  per_all_people_f manager,
+  hr_lookups status,
+  hr_all_positions_f_vl poseo,
+  hr_all_organization_units_vl bg
+WHERE vac.job_id = job.job_id(+)
+ AND vac.grade_id = grade.grade_id(+)
+ AND vac.organization_id = org.organization_id(+)
+ AND vac.location_id = loc.location_id(+)
+ AND vac.recruiter_id = recruiter.person_id(+)
+ AND :7 BETWEEN nvl(recruiter.effective_start_date,   :8)
+ AND nvl(recruiter.effective_end_date,   :9)
+ AND vac.manager_id = manager.person_id(+)
+ AND :10 BETWEEN nvl(manager.effective_start_date,   :11)
+ AND nvl(manager.effective_end_date,   :12)
+ AND(vac.manager_id = :13 OR vac.recruiter_id = :14)
+ AND status.lookup_type(+) = 'VACANCY_STATUS'
+ AND vac.status = status.lookup_code(+)
+ AND vac.position_id = poseo.position_id(+)
+ AND :15 BETWEEN nvl(poseo.effective_start_date,   :16)
+ AND nvl(poseo.effective_end_date,   :17)
+ AND vac.business_group_id = bg.organization_id
+ --included sysdate instead of IrcEffectiveDate
+ --Might need to evaluate if effective date is supported.
+ AND (trunc(sysdate)-vac.last_update_date <= :18)
+ AND EXISTS
+  (SELECT NULL
+   FROM per_vacancies pv
+   WHERE pv.vacancy_id = vac.vacancy_id)
+--This clause is not required as per current requirement
+--included for future purpouse
+AND(EXISTS
+  (SELECT NULL
+   FROM irc_agency_vacancies iav
+   WHERE iav.agency_id = fnd_profile.VALUE('IRC_AGENCY_NAME')
+   AND iav.vacancy_id = vac.vacancy_id
+   AND :19 BETWEEN nvl(start_date,    :20)
+   AND nvl(end_date,    :21)) OR fnd_profile.VALUE('IRC_AGENCY_NAME') IS
+  NULL)
+AND (('MGR'=:22 and vac.manager_id=:23) or ('REC'=:24 and vac.recruiter_id=:25))
+order by VAC.LAST_UPDATE_DATE desc
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_rowSuperClassName" Value="oracle.apps.irc.common.server.IrcOAViewRowImpl" />
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.39.81" />
+      <Attr Name="_objectSuperClassName" Value="oracle.apps.irc.common.server.IrcOAViewObjectImpl" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll" />
+   </DesignTime>
+   <EntityUsage
+      Name="Vac"
+      Entity="oracle.apps.per.schema.server.PerAllVacanciesEO" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="true" />
+         <Attr Name="_queryWhere" Value="VAC.vacancy_id = VSC.object_ID(+) AND VSC.object_type(+) = &#39;VACANCY&#39; and Vac.Job_id = Job.JOB_ID(+) and Vac.Grade_id = Grade.GRADE_ID(+) and Vac.Organization_id   =   Org.ORGANIZATION_ID(+) and Vac.Location_id = Loc.LOCATION_ID(+) and Vac.Recruiter_id = Recruiter.PERSON_ID(+) and :6 between nvl(Recruiter.EFFECTIVE_START_DATE,:7) and nvl(Recruiter.EFFECTIVE_END_DATE, :8) and Vac.Manager_id = Manager.PERSON_ID(+) and   :9 between nvl(Manager.EFFECTIVE_START_DATE,:10) and nvl(Manager.EFFECTIVE_END_DATE,:11) and Status.LOOKUP_TYPE(+) = &#39;VACANCY_STATUS&#39; and    Vac.Status = Status.LOOKUP_CODE(+) AND vac.position_id = posEO.position_id(+) AND :12 between   nvl(posEO.EFFECTIVE_START_DATE, :13) AND nvl(posEO.EFFECTIVE_END_DATE, :14) AND  VAC.business_group_id = BG.Organization_id and EXISTS (select  null from PER_VACANCIES PV  where PV.vacancy_id = VAC.vacancy_id)  AND (exists (select null from irc_agency_vacancies iav where iav.agency_id = FND_PROFILE.VALUE(&#39;IRC_AGENCY_NAME&#39;) and iav.vacancy_id = vac.vacancy_id  AND :15 between nvl(START_DATE,:16)    AND nvl(END_DATE,    :17))   or FND_PROFILE.VALUE(&#39;IRC_AGENCY_NAME&#39;) is null)" />
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Job"
+      Entity="oracle.apps.per.schema.server.PerJobsEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Vac"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerJobsEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.PerJobsEO.JobId" />
+            <Item Value="oracle.apps.per.schema.server.PerJobsEO.DateFrom" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.JobId" />
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.DateFrom" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Grade"
+      Entity="oracle.apps.per.schema.server.PerGradesEO"
+      Association="oracle.apps.per.schema.server.PerAllVacanciesPerGradesEA"
+      AssociationEnd="oracle.apps.per.schema.server.PerAllVacanciesPerGradesEA.PerGradesEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Vac"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerGradesEO.GradeId" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.GradeId" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Org"
+      Entity="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Grade"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.DateFrom" />
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.Comments" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerGradesEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.PerGradesEO.DateFrom" />
+            <Item Value="oracle.apps.per.schema.server.PerGradesEO.Comments" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Loc"
+      Entity="oracle.apps.per.schema.server.HrLocationsAllEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Org"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.LocationId" />
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.AttributeCategory" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.LocationId" />
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.AttributeCategory" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Recruiter"
+      Entity="oracle.apps.per.schema.server.PerAllPeopleFEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Loc"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.AttributeCategory" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.Attribute1" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.BusinessGroupId" />
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.AttributeCategory" />
+            <Item Value="oracle.apps.per.schema.server.HrLocationsAllEO.Attribute1" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Manager"
+      Entity="oracle.apps.per.schema.server.PerAllPeopleFEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Recruiter"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.PersonId" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.EffectiveStartDate" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.EffectiveEndDate" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.PersonId" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.EffectiveStartDate" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.EffectiveEndDate" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Status"
+      Entity="oracle.apps.per.schema.server.HrLookupsEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Recruiter"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrLookupsEO.LastUpdateDate" />
+            <Item Value="oracle.apps.per.schema.server.HrLookupsEO.LastUpdatedBy" />
+            <Item Value="oracle.apps.per.schema.server.HrLookupsEO.LastUpdateLogin" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.LastUpdateDate" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.LastUpdatedBy" />
+            <Item Value="oracle.apps.per.schema.server.PerAllPeopleFEO.LastUpdateLogin" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="posEO"
+      Entity="oracle.apps.per.schema.server.HrAllPositionsFEO"
+      Association="oracle.apps.per.schema.server.PerAllVacanciesHrAllPositionsFEA"
+      AssociationEnd="oracle.apps.per.schema.server.PerAllVacanciesHrAllPositionsFEA.HrAllPositionsFEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Vac"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrAllPositionsFEO.PositionId" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.PositionId" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <EntityUsage
+      Name="Bg"
+      Entity="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO"
+      Association="oracle.apps.per.schema.server.PerAllVacanciesHrAllOrganizationUnitsBGEA"
+      AssociationEnd="oracle.apps.per.schema.server.PerAllVacanciesHrAllOrganizationUnitsBGEA.HrAllOrganizationUnitsVlEO"
+      SourceUsage="oracle.apps.irc.vacancy.server.IrcVacancyVO.Vac"
+      ReadOnly="true"
+      Reference="true" >
+      <DesignTime>
+         <Attr Name="_queryClause" Value="false" />
+         <AttrArray Name="_dstAttributes">
+            <Item Value="oracle.apps.per.schema.server.HrAllOrganizationUnitsVlEO.OrganizationId" />
+         </AttrArray>
+         <AttrArray Name="_srcAttributes">
+            <Item Value="oracle.apps.per.schema.server.PerAllVacanciesEO.BusinessGroupId" />
+         </AttrArray>
+      </DesignTime>
+   </EntityUsage>
+   <ViewAttribute
+      Name="VacancyId"
+      EntityAttrName="VacancyId"
+      EntityUsage="Vac"
+      AliasName="VACANCY_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateFrom"
+      EntityAttrName="DateFrom"
+      EntityUsage="Vac"
+      AliasName="DATE_FROM" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Name"
+      EntityAttrName="Name"
+      EntityUsage="Vac"
+      AliasName="NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="DateTo"
+      EntityAttrName="DateTo"
+      EntityUsage="Vac"
+      AliasName="DATE_TO" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Description"
+      EntityAttrName="Description"
+      EntityUsage="Vac"
+      AliasName="DESCRIPTION" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="NumberOfOpenings"
+      EntityAttrName="NumberOfOpenings"
+      EntityUsage="Vac"
+      AliasName="NUMBER_OF_OPENINGS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdateDate"
+      EntityAttrName="LastUpdateDate"
+      EntityUsage="Vac"
+      AliasName="LAST_UPDATE_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="CreationDate"
+      EntityAttrName="CreationDate"
+      EntityUsage="Vac"
+      AliasName="CREATION_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobName"
+      IsUpdateable="false"
+      EntityAttrName="Name"
+      EntityUsage="Job"
+      AliasName="JobName" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="JobId"
+      IsUpdateable="false"
+      EntityAttrName="JobId"
+      EntityUsage="Job"
+      AliasName="JOB_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradeName"
+      IsUpdateable="false"
+      EntityAttrName="Name"
+      EntityUsage="Grade"
+      AliasName="GradeName" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="GradeId"
+      IsUpdateable="false"
+      EntityAttrName="GradeId"
+      EntityUsage="Grade"
+      AliasName="GRADE_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgName"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="Name"
+      EntityUsage="Org"
+      AliasName="OrgName" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="OrganizationId"
+      EntityUsage="Org"
+      AliasName="ORGANIZATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsUpdateable="false"
+      EntityAttrName="LocationCode"
+      EntityUsage="Loc"
+      AliasName="LOCATION_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationId"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="LocationId"
+      EntityUsage="Loc"
+      AliasName="LOCATION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecruiterName"
+      IsUpdateable="false"
+      EntityAttrName="FullName"
+      EntityUsage="Recruiter"
+      AliasName="RECRUITER_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecruiterId"
+      IsUpdateable="false"
+      EntityAttrName="PersonId"
+      EntityUsage="Recruiter"
+      AliasName="RECRUITER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveStartDate"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveStartDate"
+      EntityUsage="Recruiter"
+      AliasName="EFFECTIVE_START_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveEndDate"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveEndDate"
+      EntityUsage="Recruiter"
+      AliasName="EFFECTIVE_END_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress"
+      IsUpdateable="false"
+      EntityAttrName="EmailAddress"
+      EntityUsage="Recruiter"
+      AliasName="EMAIL_ADDRESS" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerName"
+      IsUpdateable="false"
+      EntityAttrName="FullName"
+      EntityUsage="Manager"
+      AliasName="MANAGER_NAME" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManagerId"
+      IsUpdateable="false"
+      EntityAttrName="PersonId"
+      EntityUsage="Manager"
+      AliasName="MANAGER_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManEffectiveStartDate"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveStartDate"
+      EntityUsage="Manager"
+      AliasName="MAN_EFFECTIVE_START_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ManEffectiveEndDate"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveEndDate"
+      EntityUsage="Manager"
+      AliasName="MAN_EFFECTIVE_END_DATE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EmailAddress1"
+      IsUpdateable="false"
+      EntityAttrName="EmailAddress"
+      EntityUsage="Manager"
+      AliasName="EMAIL_ADDRESS1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Meaning"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="Meaning"
+      EntityUsage="Status"
+      AliasName="MEANING" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LookupType"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="LookupType"
+      EntityUsage="Status"
+      AliasName="LOOKUP_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LookupCode"
+      IsUpdateable="false"
+      IsNotNull="true"
+      EntityAttrName="LookupCode"
+      EntityUsage="Status"
+      AliasName="LOOKUP_CODE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RequisitionId"
+      EntityAttrName="RequisitionId"
+      EntityUsage="Vac"
+      AliasName="REQUISITION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Applicants"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="APPLICANTS"
+      Expression="(select count(assignment_type)   from per_all_assignments_f paaf
+                                                            
+                                                where       paaf.vacancy_id
+                               =     Vac.vacancy_id         
+                                      and            paaf.assignment_type
+                                                            
+  =         &#39;A&#39;         and              :1     between     
+                     PAAF.EFFECTIVE_START_DATE              
+                               AND                          
+   PAAF.EFFECTIVE_END_DATE                                  
+                             and            (fnd_profile.value(&#39;IRC_AGENCY_NAME&#39;)
+                                                            
+                           is       null      or    exists  
+             (select                           1    from    
+        irc_agency_vacancies                                
+                                          iav1         ,per_all_people_f
+                                   per1             ,irc_notification_preferences
+                                                            
+                           inp1     where       iav1.vacancy_id=vac.vacancy_id
+                                                            
+            and          iav1.agency_id=fnd_profile.value(&#39;IRC_AGENCY_NAME&#39;)
+                                                            
+                                    and               per1.person_id=paaf.person_id
+                                                       and  
+        per1.party_id=inp1.party_id                         
+                                                            
+ and          (inp1.agency_id=iav1.agency_id                
+                                  or  iav1.manage_applicants_allowed=&#39;Y&#39;))
+                                                            
+                                       )    )"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Filled"
+      IsQueriable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FILLED"
+      Expression="(select count(distinct assignment_id)    from per_all_assignments_f paaf   where paaf.vacancy_id   = Vac.vacancy_id         and  assignment_type  = &#39;E&#39;   )"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetMeasurementType"
+      EntityAttrName="BudgetMeasurementType"
+      EntityUsage="Vac"
+      AliasName="BUDGET_MEASUREMENT_TYPE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BudgetMeasurementValue"
+      EntityAttrName="BudgetMeasurementValue"
+      EntityUsage="Vac"
+      AliasName="BUDGET_MEASUREMENT_VALUE" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionName"
+      IsUpdateable="false"
+      EntityAttrName="Name"
+      EntityUsage="posEO"
+      AliasName="NAME1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PositionId"
+      IsUpdateable="false"
+      EntityAttrName="PositionId"
+      EntityUsage="posEO"
+      AliasName="POSITION_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveStartDate2"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveStartDate"
+      EntityUsage="posEO"
+      AliasName="EFFECTIVE_START_DATE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveEndDate2"
+      IsUpdateable="false"
+      EntityAttrName="EffectiveEndDate"
+      EntityUsage="posEO"
+      AliasName="EFFECTIVE_END_DATE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AccessFlags"
+      IsUpdateable="false"
+      IsQueriable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="ACCESS_FLAGS"
+      Expression="NULL"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VacancyStatus"
+      EntityAttrName="Status"
+      EntityUsage="Vac"
+      AliasName="VACANCY_STATUS"
+      Passivate="true" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupName"
+      IsNotNull="true"
+      EntityAttrName="Name"
+      EntityUsage="Bg"
+      AliasName="NAME2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId1"
+      IsNotNull="true"
+      EntityAttrName="OrganizationId"
+      EntityUsage="Bg"
+      AliasName="ORGANIZATION_ID1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      EntityAttrName="BusinessGroupId"
+      EntityUsage="Vac"
+      AliasName="BUSINESS_GROUP_ID" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttributeCategory1"
+      EntityAttrName="AttributeCategory"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE_CATEGORY" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute1"
+      EntityAttrName="Attribute1"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE1" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute2"
+      EntityAttrName="Attribute2"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE2" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute3"
+      EntityAttrName="Attribute3"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE3" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute4"
+      EntityAttrName="Attribute4"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE4" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute5"
+      EntityAttrName="Attribute5"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE5" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute6"
+      EntityAttrName="Attribute6"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE6" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute7"
+      EntityAttrName="Attribute7"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE7" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute8"
+      EntityAttrName="Attribute8"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE8" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute9"
+      EntityAttrName="Attribute9"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE9" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute10"
+      EntityAttrName="Attribute10"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE10" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute11"
+      EntityAttrName="Attribute11"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE11" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute12"
+      EntityAttrName="Attribute12"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE12" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute13"
+      EntityAttrName="Attribute13"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE13" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute14"
+      EntityAttrName="Attribute14"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE14" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute15"
+      EntityAttrName="Attribute15"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE15" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute16"
+      EntityAttrName="Attribute16"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE16" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute17"
+      EntityAttrName="Attribute17"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE17" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute18"
+      EntityAttrName="Attribute18"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE18" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute19"
+      EntityAttrName="Attribute19"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE19" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VACAttribute20"
+      EntityAttrName="Attribute20"
+      EntityUsage="Vac"
+      AliasName="VAC_ATTRIBUTE20" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="RecTeamAccess"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="TEAM_ACCESS"
+      Expression="decode((select update_allowed||delete_allowed from irc_rec_team_members rec  where rec.vacancy_id = VAC.vacancy_id and rec.person_id = :3), &#39;NN&#39;, &#39;VIEW&#39;,  &#39;UPDATE&#39;)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SaveForLaterTransactions"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="SaveForLaterLocks"
+      Expression="(select count(*) from hr_api_transactions where transaction_ref_table = &#39;PER_ALL_VACANCIES&#39; and transaction_ref_id = Vac.vacancy_id and creator_person_id = :4 and status = &#39;S&#39;)"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TransactionLocks"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TRANSACTION_LOCKS"
+      Expression="(select count(*) from hr_api_transactions  where transaction_ref_table  = &#39;PER_ALL_VACANCIES&#39; and transaction_ref_id = Vac.vacancy_id and status != &#39;D&#39; and (creator_person_id != :5  or transaction_state != null or status != &#39;S&#39; ))"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ApplyFlag"
+      IsUpdateable="false"
+      IsPersistent="false"
+      Precision="2"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="APPLY_FLAG"
+      Expression="(select decode((SELECT count(pav1.vacancy_id)   FROM  per_all_vacancies
+                            pav1     WHERE pav1.vacancy_id =vac.VACANCY_ID
+                AND(pav1.status              =&#39;CLOSED&#39;    OR
+  (pav1.date_to               is not null    and NOT :18    
+     BETWEEN  pav1.date_from             AND   pav1.date_to))),0,&#39;Y&#39;,&#39;N&#39;)
+      from       dual)"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastUpdatedBy"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="LAST_UPDATED_BY"
+      Expression="SELECT nvl(pp.full_name,fu.user_name) from per_all_people_f pp,fnd_user fu where fu.user_id = vac.last_updated_by and fu.employee_id = pp.person_id(+) and :21 between pp.effective_start_date and pp.effective_end_date"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VacManagerId"
+      IsPersistent="false"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VAC_MANAGER_ID"
+      Expression="VAC_MANAGER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="VacRecruiterId"
+      IsPersistent="false"
+      Precision="10"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="VAC_RECRUITER_ID"
+      Expression="VAC_RECRUITER_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnlockEnable"
+      IsUpdateable="false"
+      IsSelected="false"
+      IsPersistent="false"
+      Precision="255"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="VIEW_ATTR"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TotalApplicants"
+      IsSelected="false"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TOTAL_APPLICANTS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="TerminatedApplicants"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="TERM_APPLICANTS"
+      SQLType="NUMERIC" >
+   </ViewAttribute>
+   <AttrArray Name="KeyAttributes">
+      <Item Value="VacancyId" />
+   </AttrArray>
+</ViewObject>

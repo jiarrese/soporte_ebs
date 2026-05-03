@@ -1,0 +1,373 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: APSuborgVO.xml 120.5 2007/07/03 10:32:01 srbalasu ship $ -->
+
+<ViewObject
+   Name="APSuborgVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.execution.project.server.APSuborgVORowImpl"
+   ComponentClass="oracle.apps.amw.execution.project.server.APSuborgVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   FetchMode="FETCH_AS_NEEDED"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+SELECT DISTINCT hier.object_id,	
+	hier.object_type,
+	hier.parent_object_id,
+	hier.parent_object_type,
+	hier.object_id as organization_id,
+	auv.name as object_name,
+	auv.org_type as org_type,	
+	null as owner_name,
+     (select case when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF'
+     then decode(aso.total_sub_orgs,0,null,null,null,aso.INEFFECTIVE_SUB_ORGS)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL'
+     then decode(aso.total_sub_orgs, null, null,0,null, aso.INEFFECTIVE_SUB_ORGS||' / '||aso.total_sub_orgs)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED'
+     then decode(aso.total_sub_orgs, null, null,0,null, aso.INEFFECTIVE_SUB_ORGS||' / '||aso.SUB_ORGS_EVALUATED)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL'
+     then decode(aso.total_sub_orgs, null, null,0,null, aso.INEFFECTIVE_SUB_ORGS||' / '||aso.SUB_ORGS_EVALUATED||' / '||aso.total_sub_orgs)
+     else decode(aso.total_sub_orgs,0,null,null,null,round(( aso.INEFFECTIVE_SUB_ORGS / aso.total_sub_orgs ) * 100 ,2) || '%') end from dual) ineffective_suborg,
+     
+     (select case when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF'
+     then decode(aso.TOTAL_PROCESSES,0,null,null,null,aso.INEFFECTIVE_PROCESSES)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL'
+     then decode(aso.TOTAL_PROCESSES, null, null,0,null, aso.INEFFECTIVE_PROCESSES||' / '||aso.TOTAL_PROCESSES)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED'
+     then decode(aso.TOTAL_PROCESSES, null, null,0,null, aso.INEFFECTIVE_PROCESSES||' / '||aso.PROCESSES_EVALUATED)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL'
+     then decode(aso.TOTAL_PROCESSES, null, null,0,null, aso.INEFFECTIVE_PROCESSES||' / '||aso.PROCESSES_EVALUATED||' / '||aso.TOTAL_PROCESSES)
+     else decode( aso.TOTAL_PROCESSES,0,null,null,null,round(( aso.INEFFECTIVE_PROCESSES / aso.TOTAL_PROCESSES ) * 100 ,2) || '%') end from dual) ineffective_processes,
+
+	aov.audit_result as last_eval_result,
+     (select case when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF'
+     then decode(aso.TOTAL_RISKS,0,null,null,null,aso.UNMITIGATED_RISKS)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL'
+     then decode(aso.TOTAL_RISKS, null, null,0,null, aso.UNMITIGATED_RISKS||' / '||aso.TOTAL_RISKS)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED'
+     then decode(aso.TOTAL_RISKS, null, null, 0,null,aso.UNMITIGATED_RISKS||' / '||aso.RISKS_EVALUATED)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL'
+     then decode(aso.TOTAL_RISKS, null, null, 0,null,aso.UNMITIGATED_RISKS||' / '||aso.RISKS_EVALUATED||' / '||aso.TOTAL_RISKS)
+     else decode(aso.TOTAL_RISKS,0,null,null,null,round(( aso.UNMITIGATED_RISKS / aso.TOTAL_RISKS ) * 100 ,2) || '%') end from dual) unmitigated_risks,
+
+     (select case when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF'
+     then decode(aso.TOTAL_CONTROLS,0,null,null,null,aso.INEFFECTIVE_CONTROLS)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_TOTAL'
+     then decode(aso.TOTAL_CONTROLS, null, null, 0,null,aso.INEFFECTIVE_CONTROLS||' / '||aso.TOTAL_CONTROLS)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED'
+     then decode(aso.TOTAL_CONTROLS, null, null,0,null, aso.INEFFECTIVE_CONTROLS||' / '||aso.CONTROLS_EVALUATED)
+     when fnd_profile.value('AMW_OPINION_NUMBERS_OPTION') = 'INEFF_VERIFIED_TOTAL'
+     then decode(aso.TOTAL_CONTROLS, null, null,0,null, aso.INEFFECTIVE_CONTROLS||' / '||aso.CONTROLS_EVALUATED||' / '||aso.TOTAL_CONTROLS)
+     else decode(aso.TOTAL_CONTROLS,0,null,null,null,round(( aso.INEFFECTIVE_CONTROLS / aso.TOTAL_CONTROLS ) * 100 ,2)|| '%') end from dual) ineffective_controls,
+
+	hier.entity_id as entity_id,
+	hrloc.location_code	as location_code,
+	nvl(aso.OPEN_FINDINGS,0) open_findings,
+	'EvalEnabled' as evaluate,
+	'ShowHistory' as eval_history,
+	aov.audit_result_image_name eval_image,
+	decode( aov.audit_result, null, 'NoEval','ShowEval') eval_result,
+    decode(aov.AUDIT_RESULT_IMAGE_NAME, null, 'false', 'true') 	opinion_exists
+FROM 	AMW_ENTITY_HIERARCHIES hier,
+	AMW_AUDIT_UNITS_V_all auv, hr_locations_all hrloc,
+	AMW_AUDIT_SCOPE_ORGANIZATIONS aso,
+	amw_opinions_v aov
+WHERE hier.entity_type = 'PROJECT'
+AND hier.object_type in ('ORGANIZATION','ORG')
+AND hier.object_id =  auv.organization_id
+AND auv.location_id = hrloc.location_id(+)
+AND hier.entity_id = aso.audit_project_id (+)
+AND hier.OBJECT_ID = aso.organization_id (+)
+AND aov.object_name(+) = 'AMW_ORGANIZATION' 
+AND aov.opinion_type_code(+) = 'EVALUATION'
+AND aov.pk1_value (+) = hier.OBJECT_ID 
+AND aov.pk2_value (+) = hier.entity_id
+AND parent_object_type in ('ORGANIZATION','ORG')
+and hier.object_id in (
+	                SELECT distinct object_id
+        	        FROM AMW_ENTITY_HIERARCHIES
+                	START WITH object_id = :1
+                	AND entity_id = hier.entity_id
+                	AND entity_type = hier.entity_type
+                
+                	CONNECT BY PRIOR object_id = parent_object_id 
+                	AND entity_id = PRIOR entity_id 
+                	AND entity_type = PRIOR entity_type 
+
+		)
+AND hier.entity_id = :2
+and hier.object_id <> :3
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="OBJECT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentObjectId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="PARENT_OBJECT_ID"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_OBJECT_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ParentObjectType"
+      IsPersistent="false"
+      Precision="30"
+      Type="java.lang.String"
+      AliasName="PARENT_OBJECT_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="PARENT_OBJECT_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrganizationId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ORGANIZATION_ID"
+      ColumnType="VARCHAR2"
+      Expression="ORGANIZATION_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ObjectName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="OBJECT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="OBJECT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OrgType"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="ORG_TYPE"
+      ColumnType="VARCHAR2"
+      Expression="ORG_TYPE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OwnerName"
+      IsPersistent="false"
+      Type="java.lang.String"
+      AliasName="OWNER_NAME"
+      ColumnType="VARCHAR2"
+      Expression="OWNER_NAME"
+      SQLType="VARCHAR" >
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveSuborg"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      AliasName="INEFFECTIVE_SUBORG"
+      ColumnType="VARCHAR2"
+      Expression="INEFFECTIVE_SUBORG"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveProcesses"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      AliasName="INEFFECTIVE_PROCESSES"
+      ColumnType="VARCHAR2"
+      Expression="INEFFECTIVE_PROCESSES"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LastEvalResult"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="LAST_EVAL_RESULT"
+      ColumnType="VARCHAR2"
+      Expression="LAST_EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="UnmitigatedRisks"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      AliasName="UNMITIGATED_RISKS"
+      ColumnType="VARCHAR2"
+      Expression="UNMITIGATED_RISKS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="IneffectiveControls"
+      IsPersistent="false"
+      Precision="122"
+      Type="java.lang.String"
+      AliasName="INEFFECTIVE_CONTROLS"
+      ColumnType="VARCHAR2"
+      Expression="INEFFECTIVE_CONTROLS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="122" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EntityId"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="ENTITY_ID"
+      ColumnType="VARCHAR2"
+      Expression="ENTITY_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="LocationCode"
+      IsPersistent="false"
+      Precision="60"
+      Type="java.lang.String"
+      AliasName="LOCATION_CODE"
+      ColumnType="VARCHAR2"
+      Expression="LOCATION_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="60" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpenFindings"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      AliasName="OPEN_FINDINGS"
+      ColumnType="VARCHAR2"
+      Expression="OPEN_FINDINGS"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Evaluate"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="EVALUATE"
+      ColumnType="VARCHAR2"
+      Expression="EVALUATE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalHistory"
+      IsPersistent="false"
+      Precision="11"
+      Type="java.lang.String"
+      AliasName="EVAL_HISTORY"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_HISTORY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="11" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalImage"
+      IsPersistent="false"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="EVAL_IMAGE"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_IMAGE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EvalResult"
+      IsPersistent="false"
+      Precision="8"
+      Type="java.lang.String"
+      AliasName="EVAL_RESULT"
+      ColumnType="VARCHAR2"
+      Expression="EVAL_RESULT"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="8" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="OpinionExists"
+      IsPersistent="false"
+      Precision="5"
+      Type="java.lang.String"
+      AliasName="OPINION_EXISTS"
+      ColumnType="VARCHAR2"
+      Expression="OPINION_EXISTS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="5" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

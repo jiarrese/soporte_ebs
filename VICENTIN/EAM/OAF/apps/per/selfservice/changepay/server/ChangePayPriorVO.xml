@@ -1,0 +1,241 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: ChangePayPriorVO.xml 120.1.12010000.3 2010/01/06 06:27:20 vkodedal ship $ -->
+
+<ViewObject
+   Name="ChangePayPriorVO"
+   BindingStyle="OracleName"
+   CustomQuery="true"
+   RowClass="oracle.apps.per.selfservice.changepay.server.ChangePayPriorVORowImpl"
+   ComponentClass="oracle.apps.per.selfservice.changepay.server.ChangePayPriorVOImpl"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+   pay.pay_proposal_id,
+   pay.CHANGE_DATE effective_date,
+   pay.PROPOSED_SALARY_N,
+   ppb.PAY_BASIS,
+   ppb.PAY_ANNUALIZATION_FACTOR,
+   pet.INPUT_CURRENCY_CODE,
+   paaf.business_group_id,
+   pay.PROPOSED_SALARY_N * CASE WHEN (ppb.PAY_ANNUALIZATION_FACTOR = null AND ppb.PAY_BASIS = 'PERIOD') 
+                             THEN
+                             per_saladmin_utility.get_pay_annualization_factor(pay.assignment_id,pay.CHANGE_DATE,
+                                                  ppb.PAY_ANNUALIZATION_FACTOR,ppb.PAY_BASIS)
+                             ELSE ppb.PAY_ANNUALIZATION_FACTOR END
+                             * decode(NVL(fnd_profile.value('PER_ANNUAL_SALARY_ON_FTE'),'Y'),'N',1,
+                                        decode(ppb.PAY_BASIS,'HOURLY',PER_SALADMIN_UTILITY.get_fte_factor(pay.assignment_id,pay.CHANGE_DATE),1)) 
+                                        AS annual_equiv,                                
+  PER_SALADMIN_UTILITY.get_fte_factor(pay.assignment_id, pay.change_date) fte,
+    ppb.name basis_name,
+    CASE WHEN (pet.input_currency_code =  LEAD(pet.input_currency_code ,1, null )
+                                           OVER (PARTITION BY paaf.assignment_id
+                                                ORDER BY pay.change_date desc) ) 
+         THEN 'Y' 
+         ELSE 'N' END as Same_currency,
+    CASE WHEN (ppb.pay_basis_id =  LEAD(ppb.pay_basis_id ,1, null )
+                                           OVER (PARTITION BY paaf.assignment_id
+                                                ORDER BY pay.change_date desc) )
+         THEN 'Y' 
+         ELSE 'N' END as Same_basis,
+   LEAD(pay.PROPOSED_SALARY_N,1, null )
+   OVER (PARTITION BY paaf.assignment_id
+   ORDER BY pay.change_date desc) as prior_proposed_amount    
+from per_pay_proposals pay,
+     per_pay_proposals p,
+     per_all_assignments_f paaf,
+     per_pay_bases ppb,
+     pay_input_values_f piv,
+     pay_element_types_f pet
+where p.pay_proposal_id = :1
+  and p.change_date >= pay.change_date
+  AND pay.assignment_id =  paaf.assignment_id
+  AND pay.assignment_id =  p.assignment_id
+  AND pay.change_date  BETWEEN paaf.effective_start_date 
+                   AND paaf.effective_end_date
+  AND ppb.pay_basis_id = paaf.pay_basis_id 
+  AND ppb.input_value_id = piv.input_value_id
+  AND pay.change_date  BETWEEN piv.effective_start_date 
+                   AND piv.effective_end_date
+  AND piv.element_type_id = pet.element_type_id
+  AND pay.change_date BETWEEN pet.effective_start_date 
+                  AND pet.effective_end_date
+order by pay.change_date desc
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_isExpertMode" Value="true" />
+      <Attr Name="_version" Value="10.1.3.41.57" />
+      <Attr Name="_codeGenFlag2" Value="Access|Coll|VarAccess" />
+   </DesignTime>
+   <ViewAttribute
+      Name="PayProposalId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAY_PROPOSAL_ID"
+      Expression="PAY_PROPOSAL_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="EffectiveDate"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Date"
+      ColumnType="DATE"
+      AliasName="EFFECTIVE_DATE"
+      Expression="EFFECTIVE_DATE"
+      SQLType="DATE" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="7" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ProposedSalaryN"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PROPOSED_SALARY_N"
+      Expression="PROPOSED_SALARY_N"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayBasis"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="PAY_BASIS"
+      Expression="PAY_BASIS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PayAnnualizationFactor"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PAY_ANNUALIZATION_FACTOR"
+      Expression="PAY_ANNUALIZATION_FACTOR"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="InputCurrencyCode"
+      IsPersistent="false"
+      Precision="15"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="INPUT_CURRENCY_CODE"
+      Expression="INPUT_CURRENCY_CODE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="15" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BusinessGroupId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="15"
+      Scale="0"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="BUSINESS_GROUP_ID"
+      Expression="BUSINESS_GROUP_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="AnnualEquiv"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="ANNUAL_EQUIV"
+      Expression="ANNUAL_EQUIV"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="Fte"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="FTE"
+      Expression="FTE"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="BasisName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="30"
+      Type="java.lang.String"
+      ColumnType="VARCHAR2"
+      AliasName="BASIS_NAME"
+      Expression="BASIS_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="30" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SameCurrency"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SAME_CURRENCY"
+      Expression="SAME_CURRENCY"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="SameBasis"
+      IsPersistent="false"
+      Precision="1"
+      Type="java.lang.String"
+      ColumnType="CHAR"
+      AliasName="SAME_BASIS"
+      Expression="SAME_BASIS"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="1" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="PriorProposedAmount"
+      IsPersistent="false"
+      Type="oracle.jbo.domain.Number"
+      ColumnType="NUMBER"
+      AliasName="PRIOR_PROPOSED_AMOUNT"
+      Expression="PRIOR_PROPOSED_AMOUNT"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

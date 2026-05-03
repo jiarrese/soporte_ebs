@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding='windows-1252'?>
+<!DOCTYPE ViewObject SYSTEM "jbo_03_01.dtd">
+
+<!-- $Header: RoleAssignViolationApprovalVO.xml 120.5 2006/09/22 18:34:56 dliao noship $ -->
+
+<ViewObject
+   Name="RoleAssignViolationApprovalVO"
+   BindingStyle="Oracle"
+   CustomQuery="true"
+   RowClass="oracle.apps.amw.audit.duty.server.RoleAssignViolationApprovalVORowImpl"
+   ComponentClass="oracle.apps.amw.audit.duty.server.RoleAssignViolationApprovalVOImpl"
+   MsgBundleClass="oracle.jbo.common.JboResourceBundle"
+   UseGlueCode="false" >
+   <SQLQuery><![CDATA[
+select
+  distinct rv.display_name Existing_Role
+ ,resp.responsibility_name Existing_Resp
+ ,menu.user_menu_name Existing_Menu
+ ,cstv.constraint_name
+ ,cstv.constraint_rev_id
+from
+  amw_constraints_vl cstv
+ ,fnd_menus_vl menu
+ ,fnd_responsibility_vl resp
+ ,WF_ALL_ROLES_VL rv
+ ,(select rcd.constraint_rev_id, rcd.role_name, rcd.responsibility_id, rcd.menu_id
+     from amw_role_constraint_denorm rcd
+         ,WF_USER_ROLES  ur
+         ,FND_user  u
+     where u.user_id = :1
+       and u.user_name = ur.user_name
+       and ur.role_name = rcd.role_name
+       and ur.role_orig_system = 'UMX'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.role_name, rcd.responsibility_id, rcd.menu_id
+     from amw_role_constraint_denorm rcd
+         ,WF_USER_ROLES  ur
+         ,FND_user  u
+     where u.user_id = :2
+       and u.user_name = ur.user_name
+       and ur.role_orig_system_id = rcd.responsibility_id
+       and ur.role_orig_system = 'FND_RESP'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.role_name, rcd.responsibility_id, rcd.menu_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+         ,FND_USER  u
+     where u.user_id =  :3
+       and u.user_name = gra.grantee_key
+       and gra.grantee_type = 'USER'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.role_name, rcd.responsibility_id, rcd.menu_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+     where gra.grantee_key = 'GLOBAL'
+       and gra.grantee_type = 'GLOBAL'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+  --added by dliao
+      UNION ALL
+     select cst.constraint_rev_id, ur.role_name, ur.role_orig_system_id, null menu_id
+     FROM amw_constraint_entries cst,
+          wf_user_role_assignments_v uar,
+          fnd_user u,
+          wf_user_roles ur
+     WHERE u.user_id = :4
+     and u.user_name = ur.user_name
+     and cst.function_id = ur.role_orig_system_id
+     and ur.role_orig_system = 'FND_RESP'
+     and uar.user_name = ur.user_name
+     and uar.role_name = ur.role_name
+     and uar.start_date <= sysdate
+     and (uar.end_date is null or uar.end_date >= sysdate) 
+) violatCst
+where
+      violatCst.constraint_rev_id = cstv.constraint_rev_id
+  and violatCst.role_name = rv.name (+)
+  and violatCst.responsibility_id = resp.responsibility_id (+)
+  and violatCst.menu_id = menu.menu_id (+)
+  and cstv.constraint_rev_id in
+(select uacr.constraint_rev_id from
+    (
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd 
+         ,WF_USER_ROLES  ur 
+         ,FND_user  u 
+     where u.user_id = :5
+       and u.user_name = ur.user_name
+       and ur.role_name = rcd.role_name
+       and ur.role_orig_system = 'UMX'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,WF_USER_ROLES  ur
+         ,FND_user  u
+     where u.user_id = :6
+       and u.user_name = ur.user_name
+       and ur.role_orig_system_id = rcd.responsibility_id
+       and ur.role_orig_system = 'FND_RESP'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+         ,FND_USER  u
+     where u.user_id = :7
+       and u.user_name = gra.grantee_key
+       and gra.grantee_type = 'USER'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+     where gra.grantee_key = 'GLOBAL'
+       and gra.grantee_type = 'GLOBAL'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+     where rcd.role_name = :8
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id   
+  and cstb.type_code = 'ALL'
+   and uacr.constraint_rev_id in (
+  select dnm.constraint_rev_id
+     from amw_role_constraint_denorm dnm
+     where dnm.role_name = :9)
+group by uacr.constraint_rev_id
+having count(distinct uacr.function_id) = (select count(*) from amw_constraint_entries etr where etr.constraint_rev_id = uacr.constraint_rev_id)
+
+UNION ALL
+
+
+select uacr.constraint_rev_id from 
+    (
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd 
+         ,WF_USER_ROLES  ur 
+         ,FND_user  u 
+     where u.user_id = :10
+       and u.user_name = ur.user_name
+       and ur.role_name = rcd.role_name
+       and ur.role_orig_system = 'UMX'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,WF_USER_ROLES  ur
+         ,FND_user  u
+     where u.user_id = :11
+       and u.user_name = ur.user_name
+       and ur.role_orig_system_id = rcd.responsibility_id
+       and ur.role_orig_system = 'FND_RESP'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+         ,FND_USER  u
+     where u.user_id = :12
+       and u.user_name = gra.grantee_key
+       and gra.grantee_type = 'USER'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+     where gra.grantee_key = 'GLOBAL'
+       and gra.grantee_type = 'GLOBAL'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.function_id
+     from amw_role_constraint_denorm rcd
+     where rcd.role_name = :13
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id   
+  and cstb.type_code = 'ME'
+  and uacr.constraint_rev_id in (
+  select dnm.constraint_rev_id
+     from amw_role_constraint_denorm dnm
+     where dnm.role_name = :14)
+group by uacr.constraint_rev_id
+having count(distinct uacr.function_id) >= 2
+
+UNION ALL
+
+
+select uacr.constraint_rev_id from 
+    (
+     select rcd.constraint_rev_id, rcd.group_code
+     from amw_role_constraint_denorm rcd 
+         ,WF_USER_ROLES  ur 
+         ,FND_user  u 
+     where u.user_id = :15
+       and u.user_name = ur.user_name
+       and ur.role_name = rcd.role_name
+       and ur.role_orig_system = 'UMX'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.group_code
+     from amw_role_constraint_denorm rcd
+         ,WF_USER_ROLES  ur
+         ,FND_user  u
+     where u.user_id = :16
+       and u.user_name = ur.user_name
+       and ur.role_orig_system_id = rcd.responsibility_id
+       and ur.role_orig_system = 'FND_RESP'
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.group_code
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+         ,FND_USER  u
+     where u.user_id = :17
+       and u.user_name = gra.grantee_key
+       and gra.grantee_type = 'USER'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.group_code
+     from amw_role_constraint_denorm rcd
+         ,FND_GRANTS  gra
+     where gra.grantee_key = 'GLOBAL'
+       and gra.grantee_type = 'GLOBAL'
+       and gra.menu_id = rcd.menu_id
+       and gra.instance_type = 'GLOBAL'
+       and gra.object_id = -1
+     UNION ALL
+     select rcd.constraint_rev_id, rcd.group_code
+     from amw_role_constraint_denorm rcd
+     where rcd.role_name = :18
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id
+  and cstb.type_code = 'SET'
+  and uacr.constraint_rev_id in (
+  select dnm.constraint_rev_id
+     from amw_role_constraint_denorm dnm
+     where dnm.role_name = :19)
+group by uacr.constraint_rev_id
+having count(distinct uacr.group_code) >= 2
+
+
+UNION ALL
+select uacr.constraint_rev_id from
+    (
+     select cst.constraint_rev_id, ur.role_name, ur.role_orig_system_id
+     FROM amw_constraint_entries cst,
+          wf_user_role_assignments_v uar,
+          fnd_user u,
+          wf_user_roles ur
+     WHERE u.user_id = :20
+     and u.user_name = ur.user_name
+     and cst.function_id = ur.role_orig_system_id
+     and ur.role_orig_system = 'FND_RESP'
+     and uar.user_name = ur.user_name
+     and uar.role_name = ur.role_name
+     and uar.start_date <= sysdate
+     and (uar.end_date is null or uar.end_date >= sysdate) 
+     UNION ALL
+    select cst.constraint_rev_id, rle.name, rle.orig_system_id as role_orig_system_id
+    from  WF_ALL_ROLES_VL rle,
+          amw_constraint_entries cst 
+   where rle.orig_system = 'FND_RESP'
+and cst.function_id = rle.orig_system_id 
+and rle.name in (:21)
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id   
+  and cstb.type_code = 'RESPALL'
+  and uacr.constraint_rev_id in (
+    select entr.constraint_rev_id
+  from    WF_ALL_ROLES_VL rle,
+          amw_constraint_entries entr
+   where rle.orig_system = 'FND_RESP'
+and entr.function_id = rle.orig_system_id 
+and rle.name in (:22) 
+     )
+group by uacr.constraint_rev_id
+having count(distinct uacr.role_orig_system_id) = (select count(*) from amw_constraint_entries etr where etr.constraint_rev_id = uacr.constraint_rev_id)
+
+UNION ALL
+select uacr.constraint_rev_id from
+    (
+     select cst.constraint_rev_id, ur.role_name, ur.role_orig_system_id
+     FROM amw_constraint_entries cst,
+          wf_user_role_assignments_v uar,
+          fnd_user u,
+          wf_user_roles ur
+     WHERE u.user_id = :23
+     and u.user_name = ur.user_name
+     and cst.function_id = ur.role_orig_system_id
+     and ur.role_orig_system = 'FND_RESP'
+     and uar.user_name = ur.user_name
+     and uar.role_name = ur.role_name
+     and uar.start_date <= sysdate
+     and (uar.end_date is null or uar.end_date >= sysdate) 
+     UNION ALL
+    select cst.constraint_rev_id, rle.name, rle.orig_system_id as role_orig_system_id
+    from  WF_ALL_ROLES_VL rle,
+          amw_constraint_entries cst 
+   where rle.orig_system = 'FND_RESP'
+and cst.function_id = rle.orig_system_id 
+and rle.name in (:24)
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id   
+  and cstb.type_code = 'RESPME'
+  and uacr.constraint_rev_id in (
+  select entr.constraint_rev_id
+  from    WF_ALL_ROLES_VL rle,
+          amw_constraint_entries entr
+   where rle.orig_system = 'FND_RESP'
+and entr.function_id = rle.orig_system_id 
+and rle.name in (:25) 
+     )
+group by uacr.constraint_rev_id
+having count(distinct uacr.role_orig_system_id) >= 2
+
+UNION ALL
+select uacr.constraint_rev_id from
+    (
+     select cst.group_code, cst.constraint_rev_id
+     FROM amw_constraint_entries cst,
+          wf_user_role_assignments_v uar,
+          fnd_user u,
+          wf_user_roles ur
+     WHERE u.user_id = :26
+     and u.user_name = ur.user_name
+     and cst.function_id = ur.role_orig_system_id
+     and ur.role_orig_system = 'FND_RESP'
+     and uar.user_name = ur.user_name
+     and uar.role_name = ur.role_name
+     and uar.start_date <= sysdate
+     and (uar.end_date is null or uar.end_date >= sysdate) 
+     UNION ALL
+    select cst.group_code, cst.constraint_rev_id
+    from  WF_ALL_ROLES_VL rle,
+          amw_constraint_entries cst 
+   where rle.orig_system = 'FND_RESP'
+and cst.function_id = rle.orig_system_id 
+and rle.name in (:27)
+   ) uacr
+  ,amw_constraints_b cstb
+where uacr.constraint_rev_id = cstb.constraint_rev_id
+  and cstb.type_code = 'RESPSET'
+  and uacr.constraint_rev_id in (
+    select entr.constraint_rev_id
+  from    WF_ALL_ROLES_VL rle,
+          amw_constraint_entries entr
+   where rle.orig_system = 'FND_RESP'
+and entr.function_id = rle.orig_system_id 
+and rle.name in (:28) 
+     )
+group by uacr.constraint_rev_id
+having count(distinct uacr.group_code) >= 2
+
+
+)
+order by constraint_name
+   ]]></SQLQuery>
+   <DesignTime>
+      <Attr Name="_isCodegen" Value="true" />
+      <Attr Name="_version" Value="9.0.3.12.53" />
+      <Attr Name="_CodeGenFlagNew" Value="36" />
+   </DesignTime>
+   <ViewAttribute
+      Name="ExistingRole"
+      IsPersistent="false"
+      Precision="360"
+      Type="java.lang.String"
+      AliasName="EXISTING_ROLE"
+      ColumnType="VARCHAR2"
+      Expression="EXISTING_ROLE"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="360" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExistingResp"
+      IsPersistent="false"
+      Precision="100"
+      Type="java.lang.String"
+      AliasName="EXISTING_RESP"
+      ColumnType="VARCHAR2"
+      Expression="EXISTING_RESP"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="100" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ExistingMenu"
+      IsPersistent="false"
+      Precision="80"
+      Type="java.lang.String"
+      AliasName="EXISTING_MENU"
+      ColumnType="VARCHAR2"
+      Expression="EXISTING_MENU"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="80" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConstraintName"
+      IsPersistent="false"
+      IsNotNull="true"
+      Precision="240"
+      Type="java.lang.String"
+      AliasName="CONSTRAINT_NAME"
+      ColumnType="VARCHAR2"
+      Expression="CONSTRAINT_NAME"
+      SQLType="VARCHAR" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="240" />
+      </DesignTime>
+   </ViewAttribute>
+   <ViewAttribute
+      Name="ConstraintRevId"
+      IsPersistent="false"
+      IsNotNull="true"
+      Type="oracle.jbo.domain.Number"
+      AliasName="CONSTRAINT_REV_ID"
+      ColumnType="VARCHAR2"
+      Expression="CONSTRAINT_REV_ID"
+      SQLType="NUMERIC" >
+      <DesignTime>
+         <Attr Name="_DisplaySize" Value="22" />
+      </DesignTime>
+   </ViewAttribute>
+</ViewObject>

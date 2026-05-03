@@ -1,0 +1,733 @@
+<?xml version = '1.0' encoding = 'utf-8'?>
+<!--
+/*=============================================================================+
+|      Copyright (c) 2006 Oracle Corporation, Redwood Shores, CA, USA          |
+|                         All rights reserved.                                 |
++==============================================================================+
+|  GLDuplicatesDiag.xml                                                        |
+|                                                                              |
+| HISTORY                                                                      |
+| 120.0 07-Aug-2007 bsrikant Created                                           |
++=============================================================================*/
+$Header: GLDuplicatesDiag.xml 120.1 2007/08/20 11:52:53 dthakker noship $
+-->
+
+<XMLTest
+  xmlns="http://oracle.com/support/diag/XMLDiagTest"
+  file-name="GLDuplicatesDiag.xml" file-version="115.0" compatible-with="XMLEngine"
+  compatible-with-version="3.1" logging="false">
+
+  <header>
+    <groupname>Setup</groupname>
+    <testName>Duplicate Rows</testName>
+    <validApplications>
+      <application appId="101"/>
+      <application appId="7000"/>
+      <application appId="7002"/>
+      <application appId="7003"/>
+      <application appId="7004"/>
+    </validApplications>
+    <classNames>
+      <className name="oracle.apps.gl.diag.GLUtility"/>
+      <className name="oracle.apps.gl.diag.GLLedgerIdLov"/>
+    </classNames>
+    <description>This diagnostic test checks for duplicate rows in General Ledger tables.
+      It also checks whether the next transaction to be generated will cause duplication.</description>
+    <usageDescription>This diagnostic test should be used when ORA-0001 unique constraint errors
+      occur against General Ledger tables</usageDescription>
+    <parameterDescription>Responsibility Id - Required.
+      Use the list of values to select a valid responsibility. &lt;br/>
+      Ledger Id - Required. Use the list of values to select a valid ledgerId. &lt;br/></parameterDescription>
+    <inputParameters>
+      <inputParam name="ledgerId" dataType="String" lovClass="oracle.apps.gl.diag.GLLedgerIdLov"
+        displayName="Ledger Id" nullAllowed="false">
+        <sql name="SQL_IP_LEDGER_ID" fatalResult="0">
+          <statement>
+            SELECT ledger_id
+            FROM   GL_LEDGERS
+            WHERE  ledger_id = :1
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        </sql>
+      </inputParam>
+    </inputParameters>
+  </header>
+
+  <sql name="SQL_LEDGER" actionType="storeOnly" saveAllColumns="true">
+    <statement>SELECT chart_of_accounts_id from GL_LEDGERS where ledger_id = :1</statement>
+    <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+  </sql>
+
+  <api name="API_DISPLAY_FLEXOVERLAP">
+    <method>oracle.apps.gl.diag.GLUtility.checkOverlapChildRanges</method>
+    <apiParam dataType="Report" paramNumber="1">report</apiParam>
+  </api>
+
+  <section>
+    <title>GL_CODE_COMBINATIONS</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_CODE_COMBINATIONS" actionType="display" showSql="false">
+        <statement>SELECT segment1, segment2, segment3, segment4
+        ,      segment5, segment6, segment7, segment8
+        ,      segment9, segment10, segment11, segment12
+        ,      segment13, segment14, segment15, segment16
+        ,      segment17, segment18, segment19, segment20
+        ,      segment21, segment22, segment23, segment24
+        ,      segment25, segment26, segment27, segment28
+        ,      segment29, segment30
+        ,      template_id
+        ,      count(*)
+        from   GL_CODE_COMBINATIONS
+        where  chart_of_accounts_id = :1
+        and    nvl(start_date_active, sysdate) &lt;= sysdate
+        and    nvl(end_date_active, sysdate) >= sysdate
+        and    enabled_flag = 'Y'
+        group by segment1, segment2, segment3, segment4
+        ,        segment5, segment6, segment7, segment8
+        ,        segment9, segment10, segment11, segment12
+        ,        segment13, segment14, segment15, segment16
+        ,        segment17, segment18, segment19, segment20
+        ,        segment21, segment22, segment23, segment24
+        ,        segment25, segment26, segment27, segment28
+        ,        segment29, segment30
+        ,        template_id
+        having count(*) > 1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$SQL_LEDGER.chart_of_accounts_id"/>
+      <tableHeading>GL_CODE_COMBINATIONS</tableHeading>
+      </sql>
+      <if test="$SQL_GL_CODE_COMBINATIONS._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_CODE_COMBINATIONS table,
+              please review the duplicate rows in the GL_CODE_COMBINATIONS table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>No duplicate rows found in the GL_CODE_COMBINATIONS table</message>
+        </else>
+      </if>
+    </section>
+    <section>
+      <title>GL_CODE_COMBINATIONS_S Sequence</title>
+      <sql name="SQL_GL_CODE_COMBINATIONS_S" actionType="storeOnly">
+        <statement>SELECT sequence_name
+         FROM   dba_sequences
+         WHERE  sequence_name = 'GL_CODE_COMBINATIONS_S'</statement>
+      </sql>
+      <if test="$SQL_GL_CODE_COMBINATIONS_S._RowCount > 0">
+        <then>
+          <sql name="SQL_GL_CODE_COMBINATIONS_S_LAST" actionType="storeOnly">
+            <statement>SELECT last_number
+            FROM   dba_sequences
+            WHERE  sequence_name = 'GL_CODE_COMBINATIONS_S'</statement>
+          </sql>
+          <sql name="SQL_GL_CODE_COMBINATIONS_S_MAX" actionType="storeOnly">
+            <statement>select max(CODE_COMBINATION_ID) max_number from GL_CODE_COMBINATIONS</statement>
+          </sql>
+          <message>Last sequence number written to disk = <get value="$SQL_GL_CODE_COMBINATIONS_S_LAST.last_number"/></message>
+          <message>Last sequence number used in GL_CODE_COMBINATIONS.CODE_COMBINATION_ID = <get value="$SQL_GL_CODE_COMBINATIONS_S_MAX.max_number"/></message>
+          <if test="$SQL_GL_CODE_COMBINATIONS_S_LAST.last_number > $SQL_GL_CODE_COMBINATIONS_S_MAX.max_number">
+            <then>
+              <message>GL_CODE_COMBINATIONS_S sequence is valid because the last sequence number used in GL_CODE_COMBINATIONS is less than the last number for the sequence</message>
+            </then>
+            <else>
+              <message type="error"><issue>The GL_CODE_COMBINATIONS_S sequence will attempt to create a duplicate CODE_COMBINATION_ID record the next time it
+                is executed</issue>
+                <action>Please log this issue with Oracle Support Services providing the output of this report</action>
+                </message>
+            </else>
+          </if>
+        </then>
+        <else>
+          <message type="error">
+            <issue>GL_CODE_COMBINATIONS_S database sequence does not exist in the database</issue>
+            <action>Please log this issue with Oracle Support services providing the output of this report</action>
+          </message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_BALANCES</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_BALANCES" actionType="display" showSql="false">
+        <statement>select CODE_COMBINATION_ID,CURRENCY_CODE,PERIOD_NAME,ACTUAL_FLAG,
+        BUDGET_VERSION_ID,ENCUMBRANCE_TYPE_ID,TEMPLATE_ID,
+        decode(TRANSLATED_FLAG,'Y','Y','N','Y','R','R','X'),count(*)
+        from GL_BALANCES
+        where LEDGER_ID = :1
+        group by CODE_COMBINATION_ID,CURRENCY_CODE,PERIOD_NAME,
+        ACTUAL_FLAG,BUDGET_VERSION_ID,ENCUMBRANCE_TYPE_ID,TEMPLATE_ID,
+        decode(TRANSLATED_FLAG,'Y','Y','N','Y','R','R','X')
+        having count(*)>1</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+        <tableHeading>GL_BALANCES</tableHeading>
+      </sql>
+      <if test="$SQL_GL_BALANCES._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_BALANCES table,
+              please review the duplicate rows in the GL_BALANCES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>No duplicate rows found in the GL_BALANCES table</message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_JE_BATCHES</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_JE_BATCHES" actionType="display" showSql="false">
+        <statement>select NAME,DEFAULT_PERIOD_NAME,CHART_OF_ACCOUNTS_ID,
+            PERIOD_SET_NAME,ACCOUNTED_PERIOD_TYPE,count(*)
+            from GL_JE_BATCHES
+            where CHART_OF_ACCOUNTS_ID=(select CHART_OF_ACCOUNTS_ID FROM GL_LEDGERS where LEDGER_ID=:1)
+            and PERIOD_SET_NAME=(select PERIOD_SET_NAME from GL_LEDGERS where LEDGER_ID=:2)
+            and ACCOUNTED_PERIOD_TYPE=(select ACCOUNTED_PERIOD_TYPE from GL_LEDGERS where LEDGER_ID=:3)
+            group by  NAME,DEFAULT_PERIOD_NAME,CHART_OF_ACCOUNTS_ID,PERIOD_SET_NAME,
+            ACCOUNTED_PERIOD_TYPE
+            having count(*)>1</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="3" dataType="BigDecimal" value="$ledgerId"/>
+        <tableHeading>GL_JE_BATCHES</tableHeading>
+      </sql>
+      <if test="$SQL_GL_JE_BATCHES._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_JE_BATCHES table,
+              please review the duplicate rows in the GL_JE_BATCHES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>No duplicates rows found in GL_JE_BATAHES table.</message>
+        </else>
+      </if>
+    </section>
+    <section>
+      <title>SQL_GL_JE_BATCHES_S Sequence</title>
+      <sql name="SQL_GL_JE_BATCHES_S" actionType="storeOnly">
+        <statement>select SEQUENCE_NAME from dba_sequences where
+            SEQUENCE_NAME='GL_JE_BATCHES_S'</statement>
+      </sql>
+      <if test="$SQL_GL_JE_BATCHES_S._RowCount > 0">
+        <then>
+          <sql name="SQL_GL_JE_BATCHES_S_LAST" actionType="storeOnly">
+            <statement>select last_number from dba_sequences where
+              SEQUENCE_NAME='GL_JE_BATCHES_S'</statement>
+          </sql>
+          <sql name="SQL_GL_JE_BATCHES_S_MAX" actionType="storeOnly">
+            <statement>select max(JE_BATCH_ID) max_number from GL_JE_BATCHES</statement>
+          </sql>
+          <message>Last Sequence number written to disk =
+            <get value="$SQL_GL_JE_BATCHES_S_LAST.last_number"/>
+          </message>
+          <message>Last sequence number used in GL_JE_BATCHES.JEBATCH_ID=
+            <get value="$SQL_GL_JE_BATCHES_S_MAX.max_number"/>
+          </message>
+          <if test="$SQL_GL_JE_BATCHES_S_LAST.last_number > $SQL_GL_JE_BATCHES_S_MAX.max_number">
+            <then>
+              <message>GL_JE_BATCHES_S sequence is valid
+                       because the last sequence number used in GL_JE_BATCHES is less than the
+                       last number for the sequence</message>
+            </then>
+            <else>
+              <message type="error">
+                <issue>The GL_JE_BATCHES_S sequence will attempt to create a
+                       duplicate JE_BATCH_ID record the next time it is executed</issue>
+                <action>Please log this issue with Oracle Support Services providing the output of this report</action>
+              </message>
+            </else>
+          </if>
+        </then>
+        <else>
+          <message type="error">
+            <issue>GL_JE_BATCHES_S database sequence does not exist in the database</issue>
+            <action>Please log this issue with Oracle Support Services
+                    providing the output of this report</action>
+          </message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_JE_HEADERS</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_JE_HEADERS" actionType="display" showSql="false">
+        <statement>SELECT JE_BATCH_ID,name,count(*) from GL_JE_HEADERS where ledger_id=:1
+        group by je_batch_id,name having count(*) > 1 </statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+        <tableHeading>GL_JE_HEADERS</tableHeading>
+      </sql>
+      <if test="$SQL_GL_JE_HEADERS._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_JE_HEADERS table,
+              please review the duplicate rows in the GL_JE_HEADERS table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>No Duplicates rows found in GL_JE_HEADERS</message>
+        </else>
+      </if>
+    </section>
+    <section>
+      <title>GL_JE_HEADERS_S Sequence</title>
+      <sql name="SQL_GL_JE_HEADERS_S" actionType="storeOnly">
+        <statement>select sequence_name from dba_sequences where sequence_name=
+        'GL_JE_HEADERS_S'</statement>
+      </sql>
+      <if test="$SQL_GL_JE_HEADERS_S._RowCount > 0">
+        <then>
+          <sql name="SQL_GL_JE_HEADERS_S_LAST" actionType="storeOnly">
+            <statement>select last_number from dba_sequences where sequence_name=
+                'GL_JE_HEADERS_S'</statement>
+          </sql>
+          <sql name="SQL_GL_JE_HEADERS_S_MAX" actionType="storeOnly">
+            <statement>select max(JE_HEADER_ID)max_number from GL_JE_HEADERS</statement>
+          </sql>
+          <message>Last Sequence written to disk = <get value="$SQL_GL_JE_HEADERS_S_LAST.last_number"/></message>
+          <message>Last sequence number used in GL_JE_HEADER.JE_HEADER_ID = <get value="$SQL_GL_JE_HEADERS_S_MAX.max_number"/></message>
+          <if test="$SQL_GL_JE_HEADERS_S_LAST.last_number > $SQL_GL_JE_HEADERS_S_MAX.max_number">
+            <then>
+              <message>GL_JE_HEADERS_S sequence is valid because the last sequence number
+                       used in GL_JE_HEADERS is less than the last number of the sequence.
+              </message>
+            </then>
+            <else>
+              <message type="error">
+                <issue>GL_JE_HEADERS_S sequence will attempt to create a duplicate
+                       JE_HEADER_ID record the next time it is executed.</issue>
+                <action>Please log this issue with Oracle Support Services providing the
+                       output of this report</action>
+              </message>
+            </else>
+          </if>
+        </then>
+        <else>
+          <message type="error">
+            <issue>GL_JE_HEADERS_S database sequence does not exist in the database.</issue>
+            <action>Please log this issue with Oracle Support Services providing the
+                output of this report</action>
+          </message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_JE_LINES</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_JE_LINES" actionType="display" showSql="false">
+        <statement>select JE_HEADER_ID,JE_LINE_NUM,count(*) from GL_JE_LINES
+        where ledger_id=:1 group by JE_HEADER_ID,JE_LINE_NUM
+        having count(*)>1</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+        <tableHeading>GL_JE_LINES</tableHeading>
+      </sql>
+      <if test="$SQL_GL_JE_LINES._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_JE_LINES table,
+              please review the duplicate rows in the GL_JE_LINES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>No Duplicate rows found in the GL_JE_LINES</message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_CONSOLIDATION</title>
+    <section>
+      <title>Duplicate Rows</title>
+      <sql name="SQL_GL_CONSOLIDATION" actionType="display" showSql="false">
+        <statement>select name, count(*) from GL_CONSOLIDATION where
+            (TO_LEDGER_ID = :1 OR FROM_LEDGER_ID = :2 )
+            group by name having count(*) > 1</statement>
+        <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+        <sqlParam bindTo="2" dataType="BigDecimal" value="$ledgerId"/>
+        <tableHeading>GL_CONSOLIDATION</tableHeading>
+      </sql>
+      <if test="$SQL_GL_CONSOLIDATION._RowCount > 0">
+        <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_CONSOLIDATION table,
+              please review the duplicate rows in the GL_CONSOLIDATION table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+          </message>
+        </then>
+        <else>
+          <message>There are no duplicate rows found in the GL_CONSOLIDATION table</message>
+        </else>
+      </if>
+    </section>
+    <section>
+      <title>GL_CONSOLIDATION_S Sequence</title>
+      <sql name="SQL_GL_CONSOLIDATIONS_S" actionType="storeOnly">
+        <statement>select sequence_name from dba_sequences where
+          sequence_name='GL_CONSOLIDATIONS_S'</statement>
+      </sql>
+      <if test="$SQL_GL_CONSOLIDATIONS_S._RowCount > 0">
+        <then>
+          <sql name="SQL_GL_CONSOLIDATION_S_LAST" actionType="storeOnly">
+            <statement>select last_number from dba_sequences where
+                       sequence_name = 'GL_CONSOLIDATION_S'</statement>
+          </sql>
+          <sql name="SQL_GL_CONSOLIDATION_S_MAX" actionType="storeOnly">
+            <statement>select max(CONSOLIDATION_ID) max_number from GL_CONSOLIDATION</statement>
+          </sql>
+          <message>Last sequence number written to disk = <get value="$SQL_GL_CONSOLIDATION_S_LAST.last_number"/></message>
+          <message>Last sequence number used in GL_CONSOLIDATION.CONSOLIDATION_ID = <get value="$SQL_GL_CONSOLIDATION_S_MAX.max_number"/></message>
+          <if test="$SQL_GL_CONSOLIDATION_S_LAST.last_number > $SQL_GL_CONSOLIDATION_S_MAX.max_number">
+            <then>
+              <message>GL_CONSOLIDATION_S sequence is valid because the last sequence number
+                used in GL_CONSOLIDATION is less than the last number of the sequence.
+              </message>
+            </then>
+            <else>
+              <message type="error">
+                <issue>The GL_CONSOLIDATION_S sequence will attempt to create a duplicate
+                  CONSOLIDATION_ID record the next time it is executed.</issue>
+                <action>Please log this issue  with Oracle Support Services providing the output of this report</action>
+              </message>
+            </else>
+          </if>
+        </then>
+        <else>
+          <message type="error">
+            <issue>GL_CONSOLIDATION_S database sequence does not exist in the data base</issue>
+            <action>Please log this issue with Oracle Support Services providing the output of this report</action>
+          </message>
+        </else>
+      </if>
+    </section>
+  </section>
+
+  <section>
+    <title>GL_CONSOLIDATION_ACCOUNTS</title>
+    <sql name="SQL_GL_CONSOLIDATION_ACCOUNTS" actionType="display" showSql="false">
+      <statement>select CONSOLIDATION_RUN_ID,CONSOLIDATION_ID,ELEMENT_SEQUENCE,count(*)
+      from GL_CONSOLIDATION_ACCOUNTS where FROM_LEDGER_ID=:1
+      group by CONSOLIDATION_RUN_ID,CONSOLIDATION_ID,ELEMENT_SEQUENCE
+      having count(*) > 1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+      <tableHeading>GL_CONSOLIDATION_ACCOUNTS</tableHeading>
+    </sql>
+    <if test="$SQL_GL_CONSOLIDATION_ACCOUNTS._RowCount > 0">
+      <then>
+        <message type="error">
+          <issue>There are duplicate rows in the GL_CONSOLIDATION_ACCOUNTS table,
+              please review the duplicate rows in the GL_CONSOLIDATION_ACCOUNTS table.</issue>
+          <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+        </message>
+      </then>
+      <else>
+        <message>There are no duplicate rows found in the GL_CONSOLIDATION_ACCOUNTS</message>
+      </else>
+    </if>
+  </section>
+
+  <section>
+    <title>GL_HISTORICAL_RATES</title>
+    <sql name="SQL_GL_HISTORICAL_RATES" actionType="display" showSql="false">
+      <statement>select CODE_COMBINATION_ID,PERIOD_NAME,TARGET_CURRENCY,USAGE_CODE,count(*)
+      from GL_HISTORICAL_RATES where ledger_id=:1
+      group by CODE_COMBINATION_ID,PERIOD_NAME,TARGET_CURRENCY,USAGE_CODE
+      having count(*)>1 </statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+      <tableHeading>GL_HISTORICAL_RATES</tableHeading>
+    </sql>
+    <if test="$SQL_GL_HISTORICAL_RATES._RowCount > 0">
+      <then>
+        <message type="error">
+          <issue>There are duplicate rows in the GL_HISTORICAL_RATES table,
+            please review the duplicate rows in the GL_HISTORICAL_RATES table.</issue>
+          <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+            Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+        </message>
+      </then>
+      <else>
+        <message>There are no duplicates found in the GL_HISTORICAL_RATES</message>
+      </else>
+    </if>
+  </section>
+  <section>
+    <title>GL_PERIODS</title>
+    <section>
+      <title>GL_PERIODS_1</title>
+          <sql name="SQL_GL_PERIODS_1" actionType="display" showSql="false">
+          <statement>select PERIOD_SET_NAME,PERIOD_NAME,count(*) from GL_PERIODS
+          where PERIOD_SET_NAME=(select PERIOD_SET_NAME from GL_LEDGERS where LEDGER_ID=:1)
+          group by PERIOD_SET_NAME,PERIOD_NAME
+          having count(*)>1
+          </statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+          </sql>
+          <if test="$SQL_GL_PERIODS_1._RowCount > 0">
+              <then>
+                  <message>
+            <issue>There are duplicate rows in the GL_PERIODS table,
+              please review the duplicate rows in the GL_PERIODS table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+              <else>
+                  <message>No Duplicate rows found in the GL_PERIODS table.</message>
+              </else>
+          </if>
+      </section>
+      <section>
+          <title>GL_PERIODS_2</title>
+          <sql name="SQL_GL_PERIODS_2" actionType="display" showSql="false">
+          <statement>select PERIOD_SET_NAME,PERIOD_TYPE,PERIOD_YEAR,PERIOD_NUM,count(*)
+          from GL_PERIODS where PERIOD_SET_NAME=(select PERIOD_SET_NAME from GL_LEDGERS
+          where LEDGER_ID=:1)
+          group by PERIOD_SET_NAME,PERIOD_TYPE,PERIOD_YEAR,PERIOD_NUM
+          having count(*)>1
+          order by PERIOD_YEAR,PERIOD_TYPE,PERIOD_NUM</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+          <tableHeading>GL_PERIODS</tableHeading>
+          </sql>
+          <if test="$SQL_GL_PERIODS_2._RowCount > 0">
+              <then>
+                  <message type="error">
+            <issue>There are duplicate rows in the GL_PERIODS table,
+              please review the duplicate rows in the GL_PERIODS table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+              <else>
+                  <message> No Duplicate rows found in the GL_PERIODS table.</message>
+              </else>
+          </if>
+      </section>
+  </section>
+  <section>
+      <title>GL_PERIOD_STATUSES</title>
+      <section>
+          <title>GL_PERIOD_STATUSES_1</title>
+          <sql name="SQL_GL_PERIOD_STATUSES_1" actionType="display" showSql="false">
+          <statement>select APPLICATION_ID,PERIOD_NAME,count(*) from GL_PERIOD_STATUSES
+          where LEDGER_ID=:1
+          group by APPLICATION_ID,PERIOD_NAME
+          having count(*)>1</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId"/>
+          <tableHeading>GL_PERIOD_STATUSES</tableHeading>
+          </sql>
+          <if test="$SQL_GL_PERIOD_STATUSES_1._RowCount > 0">
+              <then>
+                  <message type="error">
+            <issue>There are duplicate rows in the GL_PERIOD_STATUSES table,
+              please review the duplicate rows in the GL_PERIOD_STATUSES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+          <else>
+              <message>No duplicate rows found in the GL_PERIOD_STATUSES table</message>
+          </else>
+          </if>
+      </section>
+      <section>
+          <title>GL_PERIOD_STATUSES_2</title>
+          <sql name="SQL_GL_PERIOD_STATUSES_2" actionType="display" showSql="false">
+          <statement>select APPLICATION_ID,EFFECTIVE_PERIOD_NUM,CLOSING_STATUS,count(*)
+          from GL_PERIOD_STATUSES where LEDGER_ID = :1
+          group by APPLICATION_ID,EFFECTIVE_PERIOD_NUM,CLOSING_STATUS
+          having count(*)>1</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+          <tableHeading>GL_PERIOD_STATUSES</tableHeading>
+          </sql>
+          <if test="$SQL_GL_PERIOD_STATUSES_2._RowCount > 0">
+              <then>
+                  <message type="error">
+                      <issue>There are duplicate rows in GL_PERIOD_STATUSES table.Please
+                      review the following duplicate rows in GL_PERIOD_STATUSES table.</issue>
+                      <action>Please refer to
+                      <reference noteId="137413.1">137413.1</reference>
+                      to help resolve this issue.Alternatively please log a Service Request
+                      with Oracle Support Services providing the output of this report.</action>
+                  </message>
+              </then>
+          <else>
+              <message>No duplicate rows found in the GL_PERIOD_STATUSES table.</message>
+          </else>
+          </if>
+      </section>
+  </section>
+
+  <section>
+      <title>GL_RECURRING_BATCHES</title>
+      <section>
+          <title>Duplicate Rows</title>
+          <sql name="SQL_GL_RECURRING_BATCHES" actionType="display" showSql="false">
+          <statement>select NAME,count(*) from GL_RECURRING_BATCHES
+          where LEDGER_ID=:1
+          group by NAME
+          having count(*)>1</statement>
+          <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+          <tableHeading>GL_RECURRING_BATCHES</tableHeading>
+          </sql>
+          <if test="$SQL_GL_RECURRING_BATCHES._RowCount > 0">
+              <then>
+                  <message type="error">
+            <issue>There are duplicate rows in the GL_RECURRING_BATCHES table,
+              please review the duplicate rows in the GL_RECURRING_BATCHES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+              <else>
+                  <message>No duplicate rows found in the GL_RECURRING_BACHES table.</message>
+              </else>
+          </if>
+      </section>
+      <section>
+          <title>GL_RECURRING_BATCHES_S Sequence</title>
+          <sql name="SQL_GL_RECURRING_BATCHES_S" actionType="storeOnly">
+          <statement>select sequence_name from dba_sequences where
+          sequence_name='GL_RECURRING_BATCHES_S'</statement>
+          </sql>
+          <if test="$SQL_GL_RECURRING_BATCHES_S._RowCount > 0">
+          <then>
+          <sql name="SQL_GL_RECURRING_BATCHES_S_LAST" actionType="storeOnly">
+          <statement>select last_number from dba_sequences where
+          sequence_name='GL_RECURRING_BATCHES_S'</statement>
+          </sql>
+          <sql name="SQL_GL_RECURRING_BATCHES_S_MAX" actionType="storeOnly">
+          <statement>select max(RECURRING_BATCH_ID) max_number from GL_RECURRING_BATCHES</statement>
+          </sql>
+          <message>Last sequence number written to disk=
+              <get value="$SQL_GL_RECURRING_BATCHES_S_LAST.last_number"/>
+          </message>
+          <message>Last sequence number used in GL_RECURRING_BATCHES.RECURRING_BATCH_ID=
+          <get value="$SQL_GL_RECURRING_BATCHES_S_MAX.max_number"/>
+          </message>
+          <if test="$SQL_GL_RECURRING_BATCHES_S_LAST.last_number > $SQL_GL_RECURRING_BATCHES_S_MAX.max_number">
+              <then>
+                  <message>GL_RECURRING_BATCHES_S sequence is valid because the last sequence number used
+                  in GL_RECURRING_BATCHES is less than the last number of the sequence</message>
+              </then>
+          <else>
+              <message type="error">
+                  <issue>The GL_RECURRING_BATCHES_S sequence will attempt to create a duplicate
+                  RECURRING_BATCH_ID record the next time it is executed.</issue>
+                  <action>Please log this issue with Oracle Support Services providing the output of this report</action>
+              </message>
+          </else>
+          </if>
+          </then>
+          <else>
+              <message type="error">
+                  <issue>GL_RECURRING_BATCHES_S database sequence does not exist in the database</issue>
+                  <action>Please log this issue with the Oracle Support Services providing the output of this report</action>
+              </message>
+          </else>
+          </if>
+      </section>
+  </section>
+  <section>
+      <title>GL_SUSPENSE_ACCOUNTS</title>
+      <sql name="SQL_GL_SUSPENSE_ACCOUNTS" actionType="display" showSql="false">
+      <statement>select CODE_COMBINATION_ID,JE_SOURCE_NAME,JE_CATEGORY_NAME,count(*)
+      from GL_SUSPENSE_ACCOUNTS
+      where LEDGER_ID=:1
+      group by CODE_COMBINATION_ID,JE_SOURCE_NAME,JE_CATEGORY_NAME
+      having count(*)>1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+      <tableHeading>GL_SUSPENSE_ACCOUNTS</tableHeading>
+      </sql>
+      <if test="$SQL_GL_SUSPENSE_ACCOUNTS._RowCount > 0">
+          <then>
+               <message type="error">
+            <issue>There are duplicate rows in the GL_SUSPENSE_ACCOUNTS table,
+              please review the duplicate rows in the GL_SUSPENSE_ACCOUNTS table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+      <else>
+          <message>No Duplicate rows found in the GL_SUSPENSE_ACCOUNTS table.</message>
+      </else>
+      </if>
+    </section>
+    <section>
+      <title>GL_TRANSLATION_RATES</title>
+      <sql name="SQL_GL_TRANSLATION_RATES" actionType="display" showSql="false" >
+      <statement>select PERIOD_NAME,TO_CURRENCY_CODE,ACTUAL_FLAG,count(*)
+      from GL_TRANSLATION_RATES
+      where SET_OF_BOOKS_ID=:1
+      group by PERIOD_NAME,TO_CURRENCY_CODE,ACTUAL_FLAG
+      having count(*)>1</statement>
+      <sqlParam bindTo="1" dataType="BigDecimal" value="$ledgerId" />
+      <tableHeading>GL_TRANSLATION_RATES</tableHeading>
+      </sql>
+      <if test="$SQL_GL_TRANSLATION_RATES._RowCount > 0">
+          <then>
+              <message type="error">
+            <issue>There are duplicate rows in the GL_TRANSLATION_RATES table,
+              please review the duplicate rows in the GL_TRANSLATION_RATES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+              </then>
+          <else>
+              <message>No duplicate rows found in the GL_TRANSLATION_RATES table.</message>
+          </else>
+      </if>
+    </section>
+    <section>
+    <title>GL_SUMMARY_HIERARCHIES</title>
+    <sql name="SQL_GL_SUMMARY_HIERARCHIES" actionType="display" showSql="false">
+    <statement>select TEMPLATE_ID,SEGMENT_POS,FLEX_VALUE_SET_ID,PARENT_FLEX_VALUE,CHILD_FLEX_VALUE_LOW,
+    CHILD_FLEX_VALUE_HIGH,count(*) from GL_SUMMARY_HIERARCHIES
+    group by TEMPLATE_ID,SEGMENT_POS,FLEX_VALUE_SET_ID,PARENT_FLEX_VALUE,
+    CHILD_FLEX_VALUE_LOW,CHILD_FLEX_VALUE_HIGH
+    having count(*)>1</statement>
+    <tableHeading>GL_SUMMARY_HIERARCHIES</tableHeading>
+    </sql>
+    <if test="$SQL_GL_SUMMARY_HIERARCHIES._RowCount > 0">
+      <then>
+          <message type="error">
+            <issue>There are duplicate rows in the GL_SUMMARY_HIERARCHIES table,
+              please review the duplicate rows in the GL_SUMMARY_HIERARCHIES table.</issue>
+            <action>Please refer to <reference noteId="137413.1">137413.1</reference> to help resolve this issue.
+              Alternatively please log a Service Request with Oracle Support Services providing the output of this report</action>
+                  </message>
+      </then>
+    <else>
+      <message>No duplicate rows found in GL_SUMMARY_HIERARCHIES</message>
+   </else>
+   </if>
+    </section>
+
+</XMLTest>
+
+
