@@ -5,7 +5,8 @@ BEGIN
     fnd_global.apps_initialize(6545,56339,7004);  -- AR   
 END;
 
-XX_OM_ARSA_KRK_ORDERS_PK
+xx_om_krk_orders_pk.process
+
 
 select *
 from dba_source
@@ -1564,3 +1565,9 @@ xx_om_krk_orders_pk.process
 
 select *
 from ra_customer_trx_all
+
+
+select *--attribute6, unit_selling_price, attribute4, ordered_quantity, unit_list_price
+from oe_lines_iface_all
+where creation_date like sysdate
+and ordered_quantity = 0
