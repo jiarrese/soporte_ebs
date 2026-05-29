@@ -48,7 +48,7 @@ truncate table   bolinf.XX_JL_AR_IBSF_CONT
 
 XX_JL_AR_PADRON_IBSF_PKG
 
-
+XX_JL_AP_PADRON_IBSF_PKG
 
 delete
 from JL_ZZ_AR_TX_EXC_CUS_ALL
@@ -318,3 +318,82 @@ where tax_id = 16415
 
 select *
 from xx_jl_ap_ibsf_cont
+
+
+
+SELECT MIN(DECODE(NVL(a.tax_rate,-99), NVL(aatrn.tax_rate,-98), a.tax_id, atcn.tax_id))
+FROM ap_awt_tax_rates_all       aatrn
+  , ap_tax_codes_all           atcn
+  , (select *
+        from xx_jl_ar_ibsf_cont
+        where regime = 'R')    jaic2
+  , (SELECT jaic3.ROWID            row_id
+          , atcc.tax_id
+          , aatrc.tax_rate
+       FROM ap_awt_tax_rates_all     aatrc
+          , ap_tax_codes_all         atcc
+          , (
+                select *
+                from xx_jl_ar_ibsf_cont
+                where regime = 'R')  jaic3
+      WHERE jaic3.tax_id_current               = atcc.tax_id
+--        AND jaic3.org_id                       = atcc.org_id
+        AND NVL(atcc.global_attribute_category, 'JL.AR.APXTADTC.TAX_NAMES') = 'JL.AR.APXTADTC.TAX_NAMES'
+        AND NVL(atcc.global_attribute4, :p_awt_type_code)   = :p_awt_type_code
+        AND NVL(atcc.tax_type, 'AWT')                      = 'AWT'
+        AND NVL(atcc.enabled_flag, 'Y')                    = 'Y'                                                                        
+        AND atcc.attribute2                                = nvl(jaic3.contributor_type, 'D')
+        AND SYSDATE                                       <= NVL(atcc.inactive_date, SYSDATE + 1)
+        AND atcc.name                                      = aatrc.tax_name(+)
+        AND atcc.org_id                                    = aatrc.org_id(+)
+        AND SYSDATE BETWEEN NVL(aatrc.start_date, SYSDATE - 1)
+                        AND NVL(aatrc.end_date, SYSDATE + 1)
+       ) a
+WHERE 1=1
+AND jaic2.rowid                    = a.row_id(+)
+AND atcn.global_attribute_category = 'JL.AR.APXTADTC.TAX_NAMES'
+AND atcn.global_attribute4         = :p_awt_type_code
+AND atcn.tax_type                  = 'AWT'
+AND atcn.enabled_flag              = 'Y'     
+AND atcn.attribute2                = nvl(jaic2.contributor_type, 'D')                       
+AND SYSDATE                       <= NVL(atcn.inactive_date, SYSDATE + 1)
+AND jaic2.org_id                   = atcn.org_id
+AND atcn.name                      = aatrn.tax_name
+AND jaic2.rate_awt                 = aatrn.tax_rate
+AND SYSDATE BETWEEN NVL(aatrn.start_date, SYSDATE - 1)
+                AND NVL(aatrn.end_date, SYSDATE + 1)
+AND atcn.org_id                    = aatrn.org_id                        
+
+
+select *
+from xx_jl_ar_ibsf_cont
+where regime = 'R'
+and contributor_type = 'D'
+AND RATE = 0.3
+
+
+
+select *
+from xx_jl_ap_ibsf_debug
+
+
+select *
+from  ap_awt_tax_rates_all       aatrn
+  , ap_tax_codes_all           atcn
+where atcn.name                      = aatrn.tax_name
+AND SYSDATE BETWEEN NVL(aatrn.start_date, SYSDATE - 1)
+                AND NVL(aatrn.end_date, SYSDATE + 1)
+AND atcn.org_id                    = aatrn.org_id 
+and atcn.org_id = 83
+AND atcn.global_attribute4         = :p_awt_type_code
+AND atcn.tax_type                  = 'AWT'
+AND atcn.enabled_flag              = 'Y'     
+and tax_name like '%G11%'
+
+
+select * -- global_attribute10
+from ap_awt_tax_rates_all
+where org_id = 83
+and global_attribute10 is null
+
+and tax_name = 'RSF G4'

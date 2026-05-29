@@ -152,11 +152,15 @@ where creation_Date like sysdate
 order by debug_sequence asc
 
 
-SELECT DISTINCT estado_cuit
---      INTO v_estado_cuit  
-      FROM xx_ap_sisa_oper_granos_temp
-      WHERE cuit_proveedor = :v_cuit
-      AND ROWNUM < 2
+SELECT *
+FROM xx_ap_sisa_oper_granos_temp
+WHERE cuit_proveedor = '30576144160'
+      
+      
+      
+      
+      
+      
       
       
 SELECT ai_dfv.legal_transaction_category, atc.*, ffv_dfv.categoria
@@ -189,6 +193,8 @@ SELECT ai_dfv.legal_transaction_category, atc.*, ffv_dfv.categoria
 SELECT *
       --,tipo_prove edor
 FROM   xx_ap_sisa_oper_granos_temp
+
+
 WHERE  cuit_proveedor = '30708589175'
 ;    
 
@@ -226,5 +232,42 @@ AND    org_id = 83
 
 select *
 from xx_ap_sisa_oper_granos_temp
-WHERE  cuit_proveedor = '30708589175'
+WHERE  cuit_proveedor = '30576144160'
 AND    org_id = 83
+
+
+SELECT ffv.flex_value, ffv_dfv.impuesto
+--    INTO v_flex_value
+    FROM fnd_flex_value_sets             ffvs
+        ,fnd_flex_values                 ffv
+        ,fnd_flex_values_dfv             ffv_dfv
+    WHERE ffvs.flex_value_set_id = ffv.flex_value_set_id 
+    AND ffv.rowid = ffv_dfv.row_id
+    AND ffvs.flex_value_set_name = 'XX_COND_OP_GRANOS'
+    AND ffv_dfv.estado_cuit = '0'
+    AND ffv_dfv.categoria   = '2'
+--    AND ffv_dfv.impuesto    = :p_awt_type_code
+    
+
+SELECT ffv.*
+--    INTO v_flex_value
+    FROM fnd_flex_value_sets             ffvs
+        ,fnd_flex_values                 ffv
+        ,fnd_flex_values_dfv             ffv_dfv
+    WHERE ffvs.flex_value_set_id = ffv.flex_value_set_id 
+    AND ffv.rowid = ffv_dfv.row_id
+    AND ffvs.flex_value_set_name = 'XX_COND_OP_GRANOS'
+    AND ffv_dfv.estado_cuit = '1'--v_estado_cuit
+--    AND ffv_dfv.categoria   = v_categoria
+--    AND ffv_dfv.impuesto    = p_awt_type_code
+
+
+select *
+from fnd_flex_value_sets
+where flex_value_set_id = 1009711
+
+
+
+select *
+from po_vendors
+where vendor_name = 'GUARDATTI TORTI S.A.'

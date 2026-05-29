@@ -206,9 +206,12 @@ IF v_org_sisa = 'Y' THEN
   xx_debug_pk.debug('SISA 4 p_awt_type_code = '||p_awt_type_code);
     SELECT ffv.flex_value
     INTO v_flex_value
-    FROM fnd_flex_values                 ffv
+    FROM fnd_flex_value_sets             ffvs
+        ,fnd_flex_values                 ffv
         ,fnd_flex_values_dfv             ffv_dfv
-    WHERE ffv.rowid = ffv_dfv.row_id
+    WHERE ffvs.flex_value_set_id = ffv.flex_value_set_id 
+    AND ffv.rowid = ffv_dfv.row_id
+    AND ffvs.flex_value_set_name = 'XX_COND_OP_GRANOS'
     AND ffv_dfv.estado_cuit = v_estado_cuit
     AND ffv_dfv.categoria   = v_categoria
     AND ffv_dfv.impuesto    = p_awt_type_code
