@@ -60,12 +60,16 @@ XX_OM_KRK_ORDERS_PK.PROCESS
 
 --update (
 select x.*,--x.unit_selling_price, x.attribute4, x.ordered_quantity, x.unit_list_price, x.attribute12,
- x.rowid
+ x.rowid,
+ attribute4,
+ unit_selling_price,
+ unit_list_price,
+ ordered_quantity
 from oe_lines_iface_all x
 where 1=1
 --and org_id = 824
 and creation_date like sysdate
-and  attribute15 =841426
+--and  attribute15 =841947
 --)
 --) set attribute13 = '94001055001'
 

@@ -406,9 +406,10 @@ END IF;
         AND   abau.ext_bank_account_id = ieba.ext_bank_account_id
         AND   ieba.ROWID               = ieba_dfv.ROWID        
         AND   nvl(ieba_dfv.xx_ap_datanet_op_granos,'N') = 'Y'
-        AND   nvl(abau.end_date,sysdate+1)             > sysdate
+        AND   abau.bank_name = 'TRANSFERENCIA CBU'
+        AND   nvl(abau.end_date,sysdate+1)             > sysdate;
         /* SE AGREGA ORG_ID */
-        AND   abau.org_id = fnd_global.org_id;
+        --AND   abau.org_id = fnd_global.org_id;
       EXCEPTION
         WHEN OTHERS THEN
           v_errmsg:='Error obteniendo los datos de la cuenta del proveedor'||
