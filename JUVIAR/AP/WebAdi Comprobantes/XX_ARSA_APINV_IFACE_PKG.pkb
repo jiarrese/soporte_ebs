@@ -699,7 +699,8 @@ IS
                      API.EXCHANGE_RATE_TYPE,
                      API.EXCHANGE_DATE,
                      API.TAX_INVOICE_RECORDING_DATE,
-                     API.GLOBAL_ATTRIBUTE2
+                     API.GLOBAL_ATTRIBUTE2,
+                     API.SEGMENT1 -- NRO CONTRATO ATTRIBUTE11
                 FROM XX_ARSA_APINV_IFACE_TBL API
                WHERE API.STATUS = 'NEW' AND API.CREATED_BY = FND_GLOBAL.USER_ID
             GROUP BY API.ORG_ID,
@@ -724,7 +725,9 @@ IS
                      API.EXCHANGE_RATE_TYPE,
                      API.EXCHANGE_DATE,
                      API.TAX_INVOICE_RECORDING_DATE,
-                     API.GLOBAL_ATTRIBUTE2;
+                     API.GLOBAL_ATTRIBUTE2,
+                     API.SEGMENT1 -- NRO CONTRATO ATTRIBUTE11
+                     ;
 
         --    SELECT API.*
         --              FROM XX_ARSA_APINV_IFACE_TBL API
@@ -866,7 +869,8 @@ IS
                                                EXCHANGE_RATE_TYPE,
                                                EXCHANGE_DATE,
                                                TAX_INVOICE_RECORDING_DATE,
-                                               GLOBAL_ATTRIBUTE2)
+                                               GLOBAL_ATTRIBUTE2,
+                                               ATTRIBUTE11)
                      VALUES (
                                 'MANUAL INVOICE ENTRY',
                                 L_GROUP,
@@ -900,7 +904,8 @@ IS
                                 R_INV.EXCHANGE_RATE_TYPE,
                                 R_INV.EXCHANGE_DATE,
                                 R_INV.TAX_INVOICE_RECORDING_DATE,
-                                R_INV.GLOBAL_ATTRIBUTE2);
+                                R_INV.GLOBAL_ATTRIBUTE2,
+                                R_INV.SEGMENT1);
 
             /* RECORRO LAS LINEAS, SI NO ESTAN CARGADAS INSERTO UNA DEFAULT */
             FOR R_INV_LINEA IN C_INV_LINEA (R_INV.INVOICE_TYPE,
