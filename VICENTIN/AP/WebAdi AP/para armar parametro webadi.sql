@@ -41,3 +41,5 @@ bne:page=BneCreateDoc&bne:viewer=BNE:EXCEL2010&bne:reporting=N&bne:integrator=XB
 
 bne:page=BneCreateDoc&bne:viewer=BNE:EXCEL2016&bne:reporting=N&bne:integrator=XBOL:XX_AP_WA_INTF_XINTG&bne:layout=XBOL:LAYOUT_0XVV7&bne:content=XBOL:XX_AP_WA_INTF_CNT1&bne:noreview=Y
 bne:page=BneCreateDoc&bne:viewer=BNE:EXCEL2010&bne:reporting=N&bne:integrator=XBOL:XX_AP_WA_INTF_XINTG&bne:layout=XBOL:XXAPWACARGADECOMPROBANTESCONLI&bne:content=XBOL:XX_AP_WA_INTF_CNT1&bne:noreview=Y
+
+bne:page=BneCreateDoc&bne:viewer=BNE:EXCEL2010&bne:reporting=N&bne:integrator=XBOL:XX_AP_WA_INTF_XINTG&bne:layout=XBOL:LAYOUT_YPEFM&bne:content=XBOL:XX_AP_WA_INTF_CNT1&bne:noreview=Y

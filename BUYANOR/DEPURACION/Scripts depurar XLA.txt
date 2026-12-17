@@ -1,0 +1,176 @@
+---------------------------------------------------------------------------------------------------------------
+-- Scripts para depurar las tablas XLA:
+--	xla_distribution_links
+--	xla_ae_lines
+--	xla_ae_segment_values
+--	xla_ae_headers
+--	xla_events
+--	xla_transaction_entities
+---------------------------------------------------------------------------------------------------------------
+
+
+---------------------------------------------------------------------------------------------------------------
+-- Paso 1: Generar las tablas temporales con los registros a conservar (6001, 6002, 6003)
+-- 	Usuario: APPS
+-- 	Utilizamos NOLOGGING y PARALLEL para acelerar al máximo la extracción y evitar generar gigabytes innecesarios de Archive Logs.
+---------------------------------------------------------------------------------------------------------------
+-- 1.1 Cabeceras de Asientos (Base del filtrado por Ledger)
+CREATE TABLE xla.xla_ae_headers_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(h, 8) */ *
+FROM xla.xla_ae_headers h
+WHERE h.ledger_id IN (6001, 6002, 6003);
+
+-- Creamos un índice temporal en la tabla staging para acelerar los cruces siguientes
+CREATE UNIQUE INDEX xla.xla_ae_headers_tmp_u1 
+ON xla.xla_ae_headers_tmp (ae_header_id, application_id) NOLOGGING PARALLEL 8;
+
+-- 1.2 Líneas de Asientos (573 GB -> 10% útil)
+CREATE TABLE xla.xla_ae_lines_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(l, 8) PARALLEL(t, 8) USE_HASH(l t) */ l.*
+FROM xla.xla_ae_lines l
+JOIN xla.xla_ae_headers_tmp t 
+  ON l.ae_header_id = t.ae_header_id 
+ AND l.application_id = t.application_id;
+
+-- 1.3 Enlaces de Distribución (113 GB -> 10% útil)
+CREATE TABLE xla.xla_distribution_links_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(d, 8) PARALLEL(t, 8) USE_HASH(d t) */ d.*
+FROM xla.xla_distribution_links d
+JOIN xla.xla_ae_headers_tmp t 
+  ON d.ae_header_id = t.ae_header_id 
+ AND d.application_id = t.application_id;
+
+-- 1.4 Valores de Segmentos de Asientos
+CREATE TABLE xla.xla_ae_segment_values_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(s, 8) PARALLEL(t, 8) USE_HASH(s t) */ s.*
+FROM xla.xla_ae_segment_values s
+JOIN xla.xla_ae_headers_tmp t 
+  ON s.ae_header_id = t.ae_header_id;
+
+-- 1.5 Eventos Contables (Conservamos los vinculados a tus headers + eventos no contabilizados de tus entidades)
+CREATE TABLE xla.xla_transaction_entities_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(e, 8) */ *
+FROM xla.xla_transaction_entities e
+WHERE e.ledger_id IN (6001, 6002, 6003);
+
+CREATE UNIQUE INDEX xla.xla_trans_entities_tmp_u1 
+ON xla.xla_transaction_entities_tmp (entity_id, application_id) NOLOGGING PARALLEL 8;
+
+CREATE TABLE xla.xla_events_tmp NOLOGGING PARALLEL 8 AS
+SELECT /*+ PARALLEL(ev, 8) PARALLEL(et, 8) USE_HASH(ev et) */ ev.*
+FROM xla.xla_events ev
+JOIN xla.xla_transaction_entities_tmp et 
+  ON ev.entity_id = et.entity_id 
+ AND ev.application_id = et.application_id;
+ 
+ 
+---------------------------------------------------------------------------------------------------------------
+-- Paso 2: Borrar todo el contenido de las tablas originales (TRUNCATE)
+---------------------------------------------------------------------------------------------------------------
+-- Verificar si existen constraints referenciales activas antes de truncar
+--	YA FUE EJECUTADO EN PRODUCCION Y NO EXISTEN CONSTRAINTS
+SELECT owner, constraint_name, table_name, status
+FROM dba_constraints
+WHERE r_owner = 'XLA'
+  AND r_constraint_name IN (
+      SELECT constraint_name FROM dba_constraints 
+      WHERE owner = 'XLA' 
+        AND table_name IN ('XLA_AE_HEADERS','XLA_AE_LINES','XLA_DISTRIBUTION_LINKS','XLA_AE_SEGMENT_VALUES','XLA_EVENTS','XLA_TRANSACTION_ENTITIES')
+  );
+
+-- Truncar en orden jerárquico inverso (de hijos a padres)
+TRUNCATE TABLE xla.xla_distribution_links DROP STORAGE;
+TRUNCATE TABLE xla.xla_ae_lines DROP STORAGE;
+TRUNCATE TABLE xla.xla_ae_segment_values DROP STORAGE;
+TRUNCATE TABLE xla.xla_ae_headers DROP STORAGE;
+TRUNCATE TABLE xla.xla_events DROP STORAGE;
+TRUNCATE TABLE xla.xla_transaction_entities DROP STORAGE;
+
+
+---------------------------------------------------------------------------------------------------------------
+-- Paso 3: Reimportar los registros en las tablas limpias y reconstruir estadísticas
+---------------------------------------------------------------------------------------------------------------
+-- 3.1 Deshabilitar temporalmente índices no únicos y únicos (si no tienen constraints activas)
+-- Nota: Si algún índice soporta una Primary Key o Unique Constraint, Oracle impedirá el INSERT si está UNUSABLE; 
+-- en ese caso, es mejor hacer el INSERT /*+ APPEND */ directamente o deshabilitar la constraint primero.
+
+ALTER SESSION ENABLE PARALLEL DML;
+
+-- 3.2 Insertar en orden jerárquico (de padres a hijos)
+INSERT /*+ APPEND PARALLEL(xla_transaction_entities, 8) */ INTO xla.xla_transaction_entities
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_transaction_entities_tmp t;
+COMMIT;
+
+INSERT /*+ APPEND PARALLEL(xla_events, 8) */ INTO xla.xla_events
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_events_tmp t;
+COMMIT;
+
+INSERT /*+ APPEND PARALLEL(xla_ae_headers, 8) */ INTO xla.xla_ae_headers
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_ae_headers_tmp t;
+COMMIT;
+
+INSERT /*+ APPEND PARALLEL(xla_ae_segment_values, 8) */ INTO xla.xla_ae_segment_values
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_ae_segment_values_tmp t;
+COMMIT;
+
+INSERT /*+ APPEND PARALLEL(xla_ae_lines, 8) */ INTO xla.xla_ae_lines
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_ae_lines_tmp t;
+COMMIT;
+
+INSERT /*+ APPEND PARALLEL(xla_distribution_links, 8) */ INTO xla.xla_distribution_links
+SELECT /*+ PARALLEL(t, 8) */ * FROM xla.xla_distribution_links_tmp t;
+COMMIT;
+
+---------------------------------------------------------------------------------------------------------------
+-- Paso 4: Limpieza de temporales, estadísticas y verificación final 
+---------------------------------------------------------------------------------------------------------------
+-- 4.0 Verificar cantidades entre tablas temporales y las que recibieron los registros
+select count * from xla.xla_distribution_links_tmp;
+select count * from xla.xla_distribution_links;
+
+select count * from xla.xla_ae_lines_tmp;
+select count * from xla.xla_ae_lines;
+
+select count * from xla.xla_ae_segment_values_tmp;
+select count * from xla.xla_ae_segment_values;
+
+select count * from xla.xla_ae_headers_tmp;
+select count * from xla.xla_ae_headers;
+
+select count * from xla.xla_events_tmp;
+select count * from xla.xla_events;
+
+select count * from xla.xla_transaction_entities_tmp;
+select count * from xla.xla_transaction_entities;
+
+
+-- 4.1 Eliminar tablas temporales
+DROP TABLE xla.xla_distribution_links_tmp PURGE;
+DROP TABLE xla.xla_ae_lines_tmp PURGE;
+DROP TABLE xla.xla_ae_segment_values_tmp PURGE;
+DROP TABLE xla.xla_ae_headers_tmp PURGE;
+DROP TABLE xla.xla_events_tmp PURGE;
+DROP TABLE xla.xla_transaction_entities_tmp PURGE;
+
+-- 4.2 Recolectar estadísticas de EBS (Obligatorio para el optimizador de Oracle EBS)
+BEGIN
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_TRANSACTION_ENTITIES', percent => 10, degree => 8);
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_EVENTS', percent => 10, degree => 8);
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_AE_HEADERS', percent => 10, degree => 8);
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_AE_SEGMENT_VALUES', percent => 10, degree => 8);
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_AE_LINES', percent => 10, degree => 8);
+    fnd_stats.gather_table_stats(ownname => 'XLA', tabname => 'XLA_DISTRIBUTION_LINKS', percent => 10, degree => 8);
+END;
+
+-- 4.3 Verificacion de indices
+SELECT 'GLOBAL' tipo, index_name, NULL partition_name, status
+FROM dba_indexes
+WHERE owner = 'XLA' AND status NOT IN ('VALID', 'N/A')
+UNION ALL
+SELECT 'PARTITION' tipo, index_name, partition_name, status
+FROM dba_ind_partitions
+WHERE index_owner = 'XLA' AND status <> 'USABLE'
+UNION ALL
+SELECT 'SUBPARTITION' tipo, index_name, subpartition_name, status
+FROM dba_ind_subpartitions
+WHERE index_owner = 'XLA' AND status <> 'USABLE';

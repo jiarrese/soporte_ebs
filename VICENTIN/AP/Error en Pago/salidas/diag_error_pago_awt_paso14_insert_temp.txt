@@ -1,0 +1,366 @@
+﻿>>> 0. Base
+
+
+NAME      CREATED  AHORA
+--------- -------- ----------------
+ORCL      26/10/26 09/12/2026 15:19
+
+>>> 1. Monedas en FND_CURRENCIES (precision, unidad minima, ultima modificacion)
+
+
+CURRENCY_CODE   ENABLED_FLAG CURRENCY_FLAG  PRECISION EXTENDED_PRECISION MINIMUM_ACCOUNTABLE_UNIT START_DATE_ACTIVE END_DATE_ACTIVE ULT_MODIF           LAST_UPDATED_BY
+--------------- ------------ ------------- ---------- ------------------ ------------------------ ----------------- --------------- ------------------- ---------------
+ARS             X            Y                      2                  5                                                            24/06/2004 00:00:00               2
+EUR             Y            Y                      2                  5                                                            07/07/2005 14:50:12            1119
+PES             Y            Y                      2                  5                                                            07/07/2005 14:49:28            1119
+USD             Y            Y                      2                  5                                                            13/10/2005 08:50:28            1095
+
+>>> 2. Monedas modificadas desde 01/11/2026 (cualquiera)
+
+>>> 3. Prueba directa de Ap_Round_Currency
+
+
+MONEDA         R1         R0
+------ ---------- ----------
+PES       1234.57          0
+USD       1234.57          0
+NULL
+
+>>> 4. Fuente de AP_CALC_WITHHOLDING_PKG.Insert_Temp_Distribution (body)
+
+
+TXT
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+286|PROCEDURE Insert_Temp_Distribution(
+287|          InvoiceId                 IN NUMBER,
+288|          SuppId                    IN NUMBER,
+289|          PaymentNum                IN NUMBER,
+290|          GroupId                   IN NUMBER,
+291|          TaxName                   IN VARCHAR2,
+292|          CodeCombinationId         IN NUMBER,
+293|          GrossAmount               IN NUMBER,
+294|          WithheldAmount            IN NUMBER,
+295|          AwtDate                   IN DATE,
+296|          GLPeriodName              IN VARCHAR2,
+297|          AwtPeriodType             IN VARCHAR2,
+298|          AwtPeriodName             IN VARCHAR2,
+299|         -- P_Awt_Related_Id        IN NUMBER   DEFAULT NULL,   --Bug 6168793
+300|          CheckrunName              IN VARCHAR2,
+301|          WithheldRateId            IN NUMBER,
+302|          ExchangeRate              IN NUMBER,
+303|          CurrCode                  IN VARCHAR2,
+304|          BaseCurrCode              IN VARCHAR2,
+305|          auto_offset_segs          IN VARCHAR2,
+306|          P_Calling_Sequence        IN VARCHAR2,
+307|          HandleBucket              IN VARCHAR2 DEFAULT 'N',
+308|          LastUpdatedBy             IN NUMBER   DEFAULT NULL,
+309|          LastUpdateLogin           IN NUMBER   DEFAULT NULL,
+310|          ProgramApplicationId      IN NUMBER   DEFAULT NULL,
+311|          ProgramId                 IN NUMBER   DEFAULT NULL,
+312|          RequestId                 IN NUMBER   DEFAULT NULL,
+313|          CallingModule             IN VARCHAR2 DEFAULT NULL,
+314|          P_Invoice_Payment_Id      IN NUMBER   DEFAULT NULL,
+315|          invoice_exchange_rate     IN NUMBER   DEFAULT NULL,
+316|          GLOBAL_ATTRIBUTE_CATEGORY IN VARCHAR2 DEFAULT NULL,
+317|          GLOBAL_ATTRIBUTE1         IN VARCHAR2 DEFAULT NULL,
+318|          GLOBAL_ATTRIBUTE2         IN VARCHAR2 DEFAULT NULL,
+319|          GLOBAL_ATTRIBUTE3         IN VARCHAR2 DEFAULT NULL,
+320|          GLOBAL_ATTRIBUTE4         IN VARCHAR2 DEFAULT NULL,
+321|          GLOBAL_ATTRIBUTE5         IN VARCHAR2 DEFAULT NULL,
+322|          GLOBAL_ATTRIBUTE6         IN VARCHAR2 DEFAULT NULL,
+323|          GLOBAL_ATTRIBUTE7         IN VARCHAR2 DEFAULT NULL,
+324|          GLOBAL_ATTRIBUTE8         IN VARCHAR2 DEFAULT NULL,
+325|          GLOBAL_ATTRIBUTE9         IN VARCHAR2 DEFAULT NULL,
+326|          GLOBAL_ATTRIBUTE10        IN VARCHAR2 DEFAULT NULL,
+327|          GLOBAL_ATTRIBUTE11        IN VARCHAR2 DEFAULT NULL,
+328|          GLOBAL_ATTRIBUTE12        IN VARCHAR2 DEFAULT NULL,
+329|          GLOBAL_ATTRIBUTE13        IN VARCHAR2 DEFAULT NULL,
+330|          GLOBAL_ATTRIBUTE14        IN VARCHAR2 DEFAULT NULL,
+331|          GLOBAL_ATTRIBUTE15        IN VARCHAR2 DEFAULT NULL,
+332|          GLOBAL_ATTRIBUTE16        IN VARCHAR2 DEFAULT NULL,
+333|          GLOBAL_ATTRIBUTE17        IN VARCHAR2 DEFAULT NULL,
+334|          GLOBAL_ATTRIBUTE18        IN VARCHAR2 DEFAULT NULL,
+335|          GLOBAL_ATTRIBUTE19        IN VARCHAR2 DEFAULT NULL,
+336|          GLOBAL_ATTRIBUTE20        IN VARCHAR2 DEFAULT NULL,
+337|          p_checkrun_id             in number   default null,
+338|          P_Awt_Related_Id          IN NUMBER   DEFAULT NULL, --bug6524425
+339|	  UnroundedAWTAmount        IN number   default null  --Bug 10262174
+340|          )
+341|  IS
+342|    base_WT_amount              NUMBER;
+343|    Withheld_Amt                NUMBER;
+344|    Unrounded_AWT_Amount        Number;   --Bug10262174
+345|    DBG_Loc                     VARCHAR2(30) := 'Insert_Temp_Distribution';
+346|
+347|    current_calling_sequence    VARCHAR2(4000); --bug17082216, increased length
+348|    debug_info                  VARCHAR2(4000); --bug17082216, increased length
+349|    l_reason                    VARCHAR2(100);
+350|    l_proration_divisor         NUMBER;
+351|    l_proration_base_divisor    NUMBER;
+352|    l_awt_related_id            NUMBER(15);
+353|    b_generate_pay_dist         BOOLEAN;
+354|    l_sum_per_event             NUMBER;
+355|    l_dist_count_per_event      NUMBER;
+356|    l_dist_grp_count            NUMBER;
+357|    l_awt_tax_code_level_round  VARCHAR2(1); --Bug12640498
+358|    l_bucket_wh_amount		NUMBER := 0; --bug14288138
+359|    l_skip_bucket_upd           VARCHAR2(1) := 'N'; --bug17082216
+360|    l_bucket_gross_amt          ap_awt_temp_distributions_all.gross_amount%TYPE; --bug17082216
+361|
+362|
+363|    -- bug8588459, changed the cursor for getting the
+364|    -- distribution type and the related_id. In case
+365|    -- it is an ERV distribution, we want the awt_
+366|    -- related_id to be the related_id for the ERV
+367|    -- distributions.
+368|    --
+369|    -- This is to avoid accounting issues, because
+370|    -- of ERV dist missing a representation in
+371|    -- the secondary ledger XLA_Distribution_Links
+372|    --
+373|    CURSOR c_prorate_awt_lines (
+374|          P_invoice_id            IN NUMBER,
+375|          proration_divisor       IN NUMBER,
+376|          P_awt_group_id          IN NUMBER,
+377|          P_exchange_rate         IN NUMBER,
+378|          P_base_curr_code        IN VARCHAR2,
+379|          P_tax_name              IN VARCHAR2,
+380|          withheld_amt            IN NUMBER,
+381|	  Unrounded_AWT_Amount    IN NUMBER, --Bug10262174
+382|          Proration_base_divisor  IN NUMBER)
+383|    IS
+384|    SELECT (aid.amount * Withheld_amt / proration_divisor) prorated_awt_amt,
+385|           (aid.amount * Unrounded_AWT_Amount / proration_divisor) Unrounded_Protd_AWT_Amount,    -- Bug10262174
+386|           (NVL(aid.base_amount,amount) * Withheld_amt/ proration_base_divisor) prorated_base_awt_amt,
+387|            invoice_distribution_id,
+388|            line_type_lookup_code,
+389|            related_id,
+390|            accounting_event_id,
+391|            NVL(historical_flag, 'N') historical_flag,
+392|            CASE WHEN count(NVL2(AID.prepay_distribution_id,NULL,-1)) over() > 0 then --bug17082216: Both prepay appl and std lines exists in AWT group or Only std lines with AWT grp
+393|	       'Y' --bug17082216: return Y to update buckets with GrossAmt
+394|	    ELSE --bug17082216: Only Prepay appl has group which is diff from std lines
+395|	       'N' --bug17082216: return N to skip update on bucket
+396|	    END BUCKET_GROSS_AMT_UPD, --bug17082216: returns the gross amt for bucket upt when there is AWT on prepay
+397|	    CASE WHEN AID.prepay_distribution_id IS NOT NULL THEN --bug17082216: awt computed on prepay so skip bucket update for it
+398|               'Y'
+399|	    ELSE --bug17082216: awt computed on ITEM line so bucket update should not be skipped
+400|	       'N'
+401|	    END SKIP_BUCKET_UPD --bug17082216: returns skip bucket upd flag for prepay AWT
+402|      FROM ap_invoice_distributions  AID
+403|     WHERE aid.invoice_id             = p_invoice_id
+404|       --Bug 7217385 modified the below line
+405|       --AND aid.line_type_lookup_code  NOT IN ('AWT','PREPAY')
+406|         AND aid.line_type_lookup_code <> 'AWT'
+407|       --AND nvl(aid.reversal_flag,'N') <>'Y' --Bug 8731982 --commented for bug 13258653
+408|       --Bug6660355
+409|       AND ((    aid.awt_group_id      IS NOT NULL
+410|            AND aid.awt_group_id      = p_awt_group_id)
+411|            OR
+412|           ( aid.pay_awt_group_id      IS NOT NULL
+413|            AND aid.pay_awt_group_id      = p_awt_group_id));
+414|
+415|
+416|    -- bug9491998, added the below cursor to check if the
+417|    -- accounting_event_id is an adjustment event accounted
+418|    -- in 11i, with net 0 Invoice distributions, which would
+419|    -- result in 0 liability
+420|    --
+421|    CURSOR c_sum_per_event(p_acct_event_id  NUMBER) IS
+422|    SELECT SUM(amount), count(1)
+423|      FROM ap_invoice_distributions_all aid,
+424|           xla_events evnt,
+425|           xla_ae_headers xah,
+426|           ap_system_parameters_all asp
+427|     WHERE aid.accounting_event_id = p_acct_event_id
+428|       AND aid.accounting_event_id = evnt.event_id
+429|       AND evnt.event_type_code in ('INVOICE ADJUSTED',
+430|                                    'CREDIT MEMO ADJUSTED',
+431|				    'PREPAYMENT ADJUSTED',
+432|                                    'DEBIT MEMO ADJUSTED')
+433|       AND aid.org_id = asp.org_id
+434|       AND automatic_offsets_flag = 'N'
+435|       AND aid.historical_flag = 'Y'
+436|       AND evnt.application_id = 200
+437|       AND evnt.event_status_code = 'P'
+438|       AND evnt.upg_batch_id > 0
+439|       AND evnt.event_id = xah.event_id
+440|       AND xah.ledger_id = asp.set_of_books_id
+441|       AND xah.application_id = 200
+442|       AND xah.upg_batch_id > 0;
+443|
+444|    rec_prorate_awt_lines       c_prorate_awt_lines%ROWTYPE;
+445|
+446|    l_total_pro_withheld_amt           NUMBER := 0;
+447|    l_total_base_pro_withheld_amt      NUMBER := 0;
+448|    l_prorated_withheld_amt            NUMBER;
+449|    l_prorated_base_withheld_amt       NUMBER;
+450|    l_round_withheld_amt               NUMBER;
+451|    l_round_base_withheld_amt          NUMBER;
+452|
+453|  BEGIN
+454|
+455|    current_calling_sequence := 'AP_CALC_WITHHOLDING_PKG.<-Insert_Temp_Distribution' ||
+456|                                 P_Calling_Sequence;
+457|
+458|
+459|    /* Bug 4743558. We need to populate the g_org_id in this procedure since this
+460|       procedure is called by JG directly and in such cases the g_org_id is not
+461|       populated causing security policy violation error */
+462|
+463|    IF g_org_id IS NULL THEN
+464|
+465|       SELECT org_id
+466|       INTO   g_org_id
+467|       FROM   AP_Invoices
+468|       WHERE  Invoice_ID = InvoiceId;
+469|
+470|    END IF;
+471|
+472|
+473|    /* bug3589682  we always pass withheld amt in base currency code only
+474|    Values passed to CurrCode and BaseCurrCode  is always base currency code
+475|    convertion is not required. Hence delete the if condition below */
+476|/* Bug 4721994  commented the below code as rounding should be done after prorating the awt amount*/
+477|--      base_WT_amount := Ap_Utilities_Pkg.ap_round_currency(WithheldAmount,BaseCurrCode);                                  -- R11: Xcurr
+478|
+479|        base_WT_amount := WithheldAmount;    --Bug 4721994
+480|
+481|
+482|    Withheld_Amt := WithheldAmount;
+483|    Unrounded_AWT_Amount := UnroundedAWTAmount;  --Bug10262174
+484|
+485|
+486|       --Bug12640498
+487|   fnd_profile.get('AP_AWT_TAXCODE_LEVEL_ROUND',l_awt_tax_code_level_round);
+488|
+489|
+490|
+491|    IF (Ap_Extended_Withholding_Pkg.Ap_Extended_Withholding_Active)
+492|
+493|    THEN
+494|
+495|      AP_CUSTOM_WITHHOLDING_PKG.Ap_Special_Withheld_Amt (
+496|          Withheld_Amt,
+497|          base_WT_amount,
+498|          CurrCode,
+499|          BaseCurrCode,
+500|          Invoice_exchange_rate,
+501|          TaxName,
+502|          P_Calling_Sequence,
+503|	  Unrounded_AWT_Amount --Bug10262174
+504|	  );
+505|    END IF;
+506|
+507|
+508|   IF   (nvl(l_awt_tax_code_level_round,'N') ='Y')
+509|
+510|    THEN
+511|
+512|      AP_CUSTOM_WITHHOLDING_PKG.Ap_Special_Withheld_Amt (
+513|          Withheld_Amt,
+514|          base_WT_amount,
+515|          CurrCode,
+516|          BaseCurrCode,
+517|          Invoice_exchange_rate,
+518|          TaxName,
+519|          P_Calling_Sequence,
+520|          Unrounded_AWT_Amount --Bug10262174
+521|          ,'HEADER' --calling parameter bug 14271407
+522|          );
+523|    END IF;
+524|
+525|
+526|    IF (NOT Ap_ExtENDed_Withholding_Pkg.Ap_ExtENDed_Withholding_Active)  THEN
+527|
+528|       SELECT SUM(NVL(AID.amount,0)),
+529|              SUM(NVL(NVL(AID.base_amount,aid.amount),0))
+530|         INTO l_proration_divisor,
+531|              l_proration_base_divisor
+532|         FROM ap_invoice_distributions AID
+533|        WHERE aid.invoice_id              = Invoiceid
+534|        --Bug 7217385 modified the below line
+535|        --AND aid.line_type_lookup_code  NOT IN ('AWT','PREPAY')
+536|          AND aid.line_type_lookup_code <> 'AWT'
+537|          --Bug6660355
+538|          AND ((     aid.awt_group_id      IS NOT NULL
+539|               AND  aid.awt_group_id      = groupid)
+540|              OR
+541|                (aid.pay_awt_group_id      IS NOT NULL
+542|            AND aid.pay_awt_group_id      = groupid));
+543|
+544|       OPEN c_prorate_awt_lines(InvoiceId,
+545|                                l_proration_divisor,
+546|                                groupid,
+547|                                ExchangeRate,
+548|                                BaseCurrCode,
+549|                                TaxName,
+550|                                Withheld_amt,
+551| 				Unrounded_AWT_Amount, --Bug10262174
+552|                                l_proration_base_divisor);
+553|
+554|       LOOP
+555|         FETCH c_prorate_awt_lines   INTO rec_prorate_awt_lines ;
+556|         EXIT WHEN c_prorate_awt_lines%NOTFOUND;
+557|
+558|         b_generate_pay_dist := TRUE;
+559|
+560|         -- If the Invoice distribution to which we are considering
+561|         -- prorating the AWT is historical and has an 11i Invoice
+562|         -- Adjustment event stamped which has NET 0 amount of
+563|         -- distributions, we would not prorate against it
+564|         -- (bug9491998)
+565|         IF  rec_prorate_awt_lines.historical_flag ='Y' THEN
+566|
+567|           OPEN c_sum_per_event(rec_prorate_awt_lines.accounting_event_id);
+568|           FETCH c_sum_per_event into l_sum_per_event, l_dist_count_per_event;
+569|
+570|             -- The distribution has to be skipped only when all the
+571|             -- distributions containing the event have the same AWT
+572|             -- Group(bug9491998)
+573|             IF l_dist_count_per_event > 0 AND l_sum_per_event = 0 THEN
+574|
+575|               SELECT count(*)
+576|                 INTO l_dist_grp_count
+577|                 FROM ap_invoice_distributions_all aid
+578|                WHERE aid.invoice_id = InvoiceId
+579|                  AND aid.accounting_event_id = rec_prorate_awt_lines.accounting_event_id
+580|                  AND aid.historical_flag = 'Y'
+581|                  AND ((aid.awt_group_id IS NOT NULL
+582|                    AND aid.awt_group_id = groupid)
+583|		    /* bug 13258653  start */
+584|                     OR (aid.pay_awt_group_id IS NOT NULL
+585|                    AND aid.pay_awt_group_id = groupid)
+586|		    /* bug 13258653 end */
+587|		    );
+588|
+589|               IF l_dist_grp_count = l_dist_count_per_event THEN
+590|                 b_generate_pay_dist := FALSE;
+591|               END IF;
+592|
+593|             END IF;
+594|
+595|           CLOSE c_sum_per_event;
+596|
+597|         END IF;
+598|
+599|         IF b_generate_pay_dist THEN
+600|
+601|           --bug17082216: Set gross amount for bucket update depending on flag derived from prorate cursor.
+602|	   IF c_prorate_awt_lines%rowcount = 1 THEN
+603|             IF rec_prorate_awt_lines.bucket_gross_amt_upd = 'Y' THEN
+604|	       l_bucket_gross_amt := GrossAmount;
+605|	     ELSE
+606|	       l_bucket_gross_amt := 0;
+607|	     END IF;
+608|	   END IF; --bug17082216
+609|
+610|                --bug17082216: Added fnd logging.
+611|                debug_info := ' Value in l_bucket_gross_amt -- '||l_bucket_gross_amt;
+612|                IF (G_LEVEL_STATEMENT >= G_CURRENT_RUNTIME_LEVEL) THEN
+613|                  FND_LOG.STRING(G_LEVEL_STATEMENT,G_MODULE_NAME||DBG_Loc,debug_info);
+614|                END IF;
+615|
+616|           l_prorated_withheld_amt := rec_prorate_awt_lines.prorated_awt_amt;    --bug 3589682
+
+===== FIN =====

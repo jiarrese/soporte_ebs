@@ -1,0 +1,404 @@
+﻿PACKAGE xx_ap_ar_site_pk AUTHID CURRENT_USER AS
+
+FUNCTION calcular_site (p_site  IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_CUIT(p_site in varchar2) RETURN VARCHAR2;
+FUNCTION calcular_cta_site_ap(p_site IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_cta_site_ar(p_site IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_direccion (p_site  IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_ciudad (p_site  IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_provincia (p_site  IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_codigo_postal (p_site  IN  VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_imp_pesos_aj_dcambio (p_site  IN  VARCHAR2, p_fecha_hasta IN DATE, p_source IN VARCHAR2, p_org_id  IN VARCHAR2) RETURN NUMBER;
+FUNCTION es_fideicomiso (p_cuit_id IN VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_tipo_proveedor(p_site IN VARCHAR2) RETURN VARCHAR2;
+FUNCTION calcular_mail_pagos(p_location_id IN VARCHAR2) RETURN VARCHAR2;
+
+END xx_ap_ar_site_pk;
+PACKAGE BODY xx_ap_ar_site_pk AS
+
+Function calcular_site(p_site in varchar2)
+return varchar2
+IS
+l_razon_cliente VARCHAR2(500);
+BEGIN
+    BEGIN
+        IF SUBSTR(P_SITE,1,2) <> '38' THEN
+          SELECT
+            --Nvl(C2.customer_name,decode(nvl(V.DESCRIPTION,'x'), 'x', Nvl(CC.address3,CC.customer_name), CC.address1)) razon_cli
+            Nvl(C2.customer_name,decode(nvl(V.DESCRIPTION,'x'), 'x', CC.customer_name, CC.address1)) razon_cli
+            INTO l_razon_cliente
+          FROM
+            XX_RA_CUSTOMERS_BILL_TO CC,
+            XX_RA_CUSTOMERS_BILL_TO C2,
+            FND_FLEX_VALUES_VL v
+          WHERE
+            CC.OREF_CUST = v.flex_value_meaning(+)
+            AND CC.ADDRESS2  = C2.OREF_CUST(+)
+            AND NVL(V.ENABLED_FLAG,'Y')='Y'
+            AND CC.location = P_SITE AND ROWNUM=1;
+        ELSE
+          SELECT cc.customer_name INTO l_razon_cliente FROM XX_RA_CUSTOMERS_BILL_TO CC WHERE location=P_SITE AND ROWNUM=1;
+        END IF;
+    EXCEPTION
+      when others then
+        l_razon_cliente:='X';
+    END;
+    IF l_razon_cliente='X' THEN
+      BEGIN
+        SELECT Nvl(site.vendor_site_code_alt,vendor_name) -- Fit0
+        INTO l_razon_cliente
+        --FROM PO_vendors pv, po_vendor_sites site  -- R12
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_razon_cliente:=' ';
+      END;
+    END IF;
+ 	return l_razon_cliente;
+END Calcular_Site;
+
+Function calcular_CUIT(p_site in varchar2)
+return varchar2
+IS
+l_razon_cliente VARCHAR2(500);
+BEGIN
+    BEGIN
+        IF SUBSTR(P_SITE,1,2) <> '38' THEN
+          SELECT
+            Nvl(C2.CUIT, CC.CUIT)
+          INTO l_razon_cliente
+          FROM
+            XX_RA_CUSTOMERS_BILL_TO CC,
+            XX_RA_CUSTOMERS_BILL_TO C2,
+            FND_FLEX_VALUES_VL v
+          WHERE
+            CC.OREF_CUST = v.flex_value_meaning(+)
+            AND CC.ADDRESS2  = C2.OREF_CUST(+)
+            AND NVL(V.ENABLED_FLAG,'Y')='Y'
+            AND CC.location = P_SITE AND ROWNUM=1;
+        ELSE
+          SELECT cc.CUIT INTO l_razon_cliente FROM XX_RA_CUSTOMERS_BILL_TO CC WHERE location=P_SITE AND ROWNUM=1;
+        END IF;
+    EXCEPTION
+      when others then
+        l_razon_cliente:='X';
+    END;
+    IF l_razon_cliente='X' THEN
+      BEGIN
+        SELECT pv.segment1  --pv.num_1099||pv.global_attribute12--Nvl(site.vendor_site_code_alt,vendor_name) -- Fit0
+        INTO l_razon_cliente
+        --FROM PO_vendors pv, po_vendor_sites site  -- R12
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_razon_cliente:=' ';
+      END;
+    END IF;
+ 	return l_razon_cliente;
+END Calcular_CUIT;
+
+
+
+
+
+
+
+
+
+
+FUNCTION calcular_cta_site_ap(p_site IN VARCHAR2) RETURN VARCHAR2
+IS
+l_cta VARCHAR2(500);
+BEGIN
+      BEGIN
+        SELECT  nvl(gl.segment2,' ')
+        INTO  l_cta
+        FROM AP_SUPPLIERS      pv,
+		         AP_SUPPLIER_SITES site  left outer join  gl_code_combinations gl on  site.accts_pay_code_combination_id=gl.code_combination_id
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_cta :=' ';
+      END;
+ 	return l_cta;
+END calcular_cta_site_ap;
+
+
+FUNCTION calcular_cta_site_ar(p_site IN VARCHAR2) RETURN VARCHAR2
+IS
+l_cta VARCHAR2(500);
+BEGIN
+  l_cta:=' ';
+  BEGIN
+    SELECT cc.gl_segment2 INTO l_cta FROM XX_RA_CUSTOMERS_BILL_TO cc WHERE cc.location= P_SITE AND ROWNUM=1;
+  EXCEPTION
+  when others then
+     l_cta :=' ';
+  END;
+return l_cta;
+END calcular_cta_site_ar;
+
+
+
+Function calcular_direccion(p_site in varchar2)
+return varchar2
+IS
+l_direccion VARCHAR2(1000);
+BEGIN
+    BEGIN
+      SELECT cc.address1 INTO l_direccion FROM XX_RA_CUSTOMERS_BILL_TO cc WHERE cc.location=P_SITE AND ROWNUM=1;
+    EXCEPTION
+      when others then
+        l_direccion:='X';
+    END;
+    IF l_direccion='X' THEN
+      BEGIN
+        SELECT site.address_line1
+        INTO l_direccion
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_direccion:=' ';
+      END;
+    END IF;
+ 	return l_direccion;
+END Calcular_Direccion;
+
+Function calcular_ciudad(p_site in varchar2)
+return varchar2
+IS
+l_ciudad VARCHAR2(500);
+BEGIN
+    BEGIN
+      SELECT cc.city INTO l_ciudad FROM XX_RA_CUSTOMERS_BILL_TO cc WHERE cc.location=P_SITE AND ROWNUM=1;
+    EXCEPTION
+      when others then
+        l_ciudad:='X';
+    END;
+    IF l_ciudad='X' THEN
+      BEGIN
+        SELECT site.city
+        INTO l_ciudad
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_ciudad:=' ';
+      END;
+    END IF;
+ 	return l_ciudad;
+END Calcular_Ciudad;
+
+Function calcular_provincia(p_site in varchar2)
+return varchar2
+IS
+l_provincia VARCHAR2(500);
+BEGIN
+    BEGIN
+      SELECT cc.province INTO l_provincia FROM XX_RA_CUSTOMERS_BILL_TO cc WHERE cc.location=P_SITE AND ROWNUM=1;
+    EXCEPTION
+      when others then
+        l_provincia:='X';
+    END;
+    IF l_provincia='X' THEN
+      BEGIN
+        SELECT site.province
+        INTO l_provincia
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_provincia:=' ';
+      END;
+    END IF;
+ 	return l_provincia;
+END Calcular_Provincia;
+
+Function calcular_codigo_postal(p_site in varchar2)
+return varchar2
+IS
+l_codigo_postal VARCHAR2(500);
+BEGIN
+    BEGIN
+      SELECT cc.postal_code INTO l_codigo_postal FROM XX_RA_CUSTOMERS_BILL_TO cc WHERE cc.location=P_SITE AND ROWNUM=1;
+    EXCEPTION
+      when others then
+        l_codigo_postal:='X';
+    END;
+    IF l_codigo_postal='X' THEN
+      BEGIN
+        SELECT site.zip
+        INTO l_codigo_postal
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND ROWNUM <= 1;
+      EXCEPTION
+        when others then
+          l_codigo_postal:=' ';
+      END;
+    END IF;
+ 	return l_codigo_postal;
+END Calcular_codigo_postal;
+
+
+FUNCTION calcular_imp_pesos_aj_dcambio (p_site IN  VARCHAR2, p_fecha_hasta IN DATE, p_source IN VARCHAR2, p_org_id IN VARCHAR2)
+RETURN NUMBER
+IS
+l_importe NUMBER;
+l_date_date DATE;    -- 19/08/2015 ELIMINAR EL TRUNC
+
+BEGIN
+  IF p_source='AR' OR p_source='TODOS' THEN
+    BEGIN
+
+    l_date_date:= p_fecha_hasta+1;    -- 19/08/2015 ELIMINAR EL TRUNC
+
+	  SELECT Sum(DECODE(DECODE((NVL(DECODE(NVL(NULL,'X'),'USD','USD'),invoice_currency_code)),'PES','PES',DECODE(invoice_currency_code,'P$U','PES',invoice_currency_code)),'PES',NVL(amount,0),0))
+         INTO l_importe
+	  FROM
+        fnd_lookup_values_vl       flv,
+	   	ar_adjustments_all         aa,
+	   	XX_RA_CUSTOMERS_BILL_TO    CC,
+        ar_payment_schedules_all   aps,
+	   	ar_receivables_trx_all     act,
+	   	ar_receivables_trx_all_dfv actff
+	  WHERE
+        flv.lookup_type = 'CUSTOMER CLASS'
+-- 07/12/2016 estas dos cuentas tienen cargados comprobantes como si fueran diferencias de cambio ajustadas pero no lo son, no existe el saldo que genera la diferencia, en consecuencia no tomamos estos ajustes
+AND cc.customer_id<>3435    --ADMINISTRACION NACIONAL DE ADUANAS
+AND cc.customer_id<>981650  --ADUANA - COMERCIO EXTERIOR REEMBOLSOS
+   	    AND flv.lookup_code =CC.customer_class_code
+   	   	AND CC.customer_id  = aps.customer_id
+   	   	AND aps.customer_site_use_id = CC.site_use_id
+   	   	AND aps.payment_schedule_id  = aa.payment_schedule_id
+   	   	AND aa.receivables_trx_id    = act.receivables_trx_id
+   	   	AND actff.rowid = act.rowid
+   	   	-- 13/03/2019  no tomaba diferencias de cambio en pagos a proveedores
+        --AND NVL(act.attribute1,'X')='DIFCAM'
+        AND NVL(act.attribute1,'X') in ('DIFCAM','DIFCAMPRO')
+   	   	--
+        AND CC.location =  P_SITE
+        AND aa.org_id = P_ORG_ID
+   	   	--AND TRUNC(apply_date) <= P_FECHA_HASTA;   -- 19/08/2015 ELIMINAR EL TRUNC
+        AND apply_date < l_date_date;               -- 19/08/2015 ELIMINAR EL TRUNC
+    EXCEPTION
+      when others then
+        l_importe:=0;
+    END;
+  ELSE
+    l_importe:=0;
+  END IF;
+ 	return l_importe;
+END calcular_imp_pesos_aj_dcambio;
+
+
+FUNCTION es_fideicomiso (p_cuit_id IN VARCHAR2)
+RETURN VARCHAR2
+IS
+l_es_fideicomiso VARCHAR2(1);
+l_contador NUMBER;
+BEGIN
+    BEGIN
+      SELECT Count(vend.vendor_id)
+      INTO l_contador
+      FROM AP_SUPPLIERS vend
+      WHERE vend.pay_group_lookup_code = 'DAT_FIDEICOMISO'
+            AND vend.vendor_id = p_cuit_id;
+
+      IF l_contador <> 0 THEN
+        l_es_fideicomiso := 'S';
+      ELSE
+        l_es_fideicomiso := 'N';
+      END IF ;
+    EXCEPTION
+      when others then
+        l_es_fideicomiso := 'N';
+    END;
+ 	return l_es_fideicomiso;
+END es_fideicomiso;
+
+Function calcular_tipo_proveedor(p_site in varchar2)
+return varchar2
+IS
+l_tipo_proveedor VARCHAR2(500);
+BEGIN
+    BEGIN
+        SELECT pv.vendor_type_lookup_code
+        INTO l_tipo_proveedor
+        FROM AP_SUPPLIERS pv, AP_SUPPLIER_SITES site
+        WHERE site.vendor_id = pv.vendor_id
+              AND site.vendor_site_code = P_SITE
+              AND SITE.GLOBAL_ATTRIBUTE17='Y'
+              AND ROWNUM <= 1;
+    EXCEPTION
+      when others then
+        l_tipo_proveedor:=' ';
+    END;
+ 	  IF l_tipo_proveedor='VENDOR' THEN
+      l_tipo_proveedor := 'PROVEEDOR';
+    END IF;
+    return l_tipo_proveedor;
+END calcular_tipo_proveedor;
+
+
+FUNCTION calcular_mail_pagos(p_location_id IN VARCHAR2) return VARCHAR2
+IS
+  l_mail VARCHAR2(1000);
+BEGIN
+    BEGIN
+      SELECT  Nvl(hcpe.email_address,'')
+      INTO    l_mail
+      FROM    HZ_PARTY_SITES hps,
+              HZ_LOCATIONS hl,
+              HZ_RELATIONSHIPS hzr,
+              --PO_VENDORS pv,
+              HZ_PARTIES hp,
+              HZ_CONTACT_POINTS hcpe
+      WHERE   hps.location_id = hl.location_id
+              AND Nvl(hps.end_date_active, SYSDATE) >= SYSDATE
+              AND hps.party_id = hzr.object_id
+              AND hzr.relationship_type = 'CONTACT'
+              AND hzr.relationship_code = 'CONTACT_OF'
+              AND hzr.subject_type = 'PERSON'
+              AND hzr.subject_table_name = 'HZ_PARTIES'
+              AND hzr.object_type = 'ORGANIZATION'
+              AND hzr.object_table_name = 'HZ_PARTIES'
+              AND hzr.status = 'A'
+              AND (hzr.end_date IS NULL OR hzr.end_date > SYSDATE)
+              --AND pv.party_id = hzr.object_id
+              AND hzr.subject_id = hp.party_id
+              AND Upper(Nvl(hp.person_last_name,'X')) LIKE ('PAGO%')
+              AND hcpe.OWNER_TABLE_ID(+) = hzr.PARTY_ID
+              AND hcpe.OWNER_TABLE_NAME(+) = 'HZ_PARTIES'
+              AND hcpe.CONTACT_POINT_TYPE(+) = 'EMAIL'
+              AND hcpe.primary_flag(+)='Y'
+              AND (hcpe.status IS NULL OR hcpe.status IN ('A','I'))
+              AND hcpe.EMAIL_ADDRESS IS NOT NULL AND EXISTS (SELECT 1 FROM ap_supplier_contacts ASCS WHERE (ASCS.inactive_date IS NULL OR ASCS.inactive_date > SYSDATE) AND hzr.relationship_id=ASCS.relationship_id AND hzr.party_id=ASCS.rel_party_id AND hps.party_site_id=ASCS.org_party_site_id AND hzr.subject_id=ASCS.per_party_id)
+              AND ROWNUM<=1
+              AND HL.LOCATION_ID=p_location_id;
+    EXCEPTION
+      when others then
+        l_mail:=' ';
+    END;
+    return l_mail;
+END calcular_mail_pagos;
+
+
+END;  -- package
+

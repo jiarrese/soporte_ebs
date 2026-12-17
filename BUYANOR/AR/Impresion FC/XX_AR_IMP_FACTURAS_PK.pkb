@@ -538,11 +538,11 @@ IS CURSOR xx_cursor_cabecera(p_invoice_num_from IN VARCHAR, p_invoice_num_to IN 
               AND hzps.location_id                    = hzl.location_id
               AND ft.territory_code                    = hzl.country (+)
               AND hca.ROWID                           = hca_dfv.row_id
-              AND siteship.cust_acct_site_id        = hcas_ship.cust_acct_site_id
-              AND hcas_ship.cust_account_id            = hca_ship.cust_account_id
-              AND hca_ship.party_id                         = hzp_ship.party_id
-              AND hcas_ship.party_site_id                 = hzps_ship.party_site_id
-              AND hzps_ship.location_id                    = hzl_ship.location_id
+              AND siteship.cust_acct_site_id        = hcas_ship.cust_acct_site_id (+)
+              AND hcas_ship.cust_account_id            = hca_ship.cust_account_id (+)
+              AND hca_ship.party_id                         = hzp_ship.party_id (+)
+              AND hcas_ship.party_site_id                 = hzps_ship.party_site_id (+)
+              AND hzps_ship.location_id                    = hzl_ship.location_id (+)
               AND      rct.batch_source_id         = NVL (p_batch_source, rct.batch_source_id)
               AND      rct.trx_number              BETWEEN NVL(p_invoice_num_from, rct.trx_number) AND NVL(p_invoice_num_to, rct.trx_number)
               AND      rct.trx_date                BETWEEN NVL(p_date_from, rct.trx_date) AND NVL (p_date_to, rct.trx_date)

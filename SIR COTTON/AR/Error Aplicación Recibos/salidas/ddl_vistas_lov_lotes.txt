@@ -1,0 +1,215 @@
+﻿>>> XX_AR_BATCHES_TO_APPLY_LOV_V
+
+
+  CREATE OR REPLACE FORCE EDITIONABLE VIEW "BOLINF"."XX_AR_BATCHES_TO_APPLY_LOV_V" ("CURRENCY_CODE", "CUSTOMER_NAME", "CUSTOMER_NUMBER", "CUSTOMER_ID", "BATCH_ID", "BATCH_NAME", "TIPO_BATCH", "UNAPPLIED_AMOUNT") AS
+  SELECT
+rbv.currency_code   ,
+hp.party_name, --rc.customer_name   ,
+hca.account_number, --rc.customer_number   ,
+hca.cust_account_id, --rc.customer_id   ,
+rbv.batch_id   ,
+rbv.name   ,
+'DEFINITIVO',
+sum(CR.AMOUNT  - NVL(-(PS.AMOUNT_APPLIED),
+0) ) unapplied_amount
+FROM
+hz_parties  hp ,
+hz_cust_accounts hca,
+ar_batches rbv,
+ar_Cash_receipts cr,
+ar_cash_receipt_history crh_current,
+AR_PAYMENT_SCHEDULES ps,
+AR_RECEIPT_METHODS REC_METHOD,
+AR_CASH_RECEIPT_HISTORY CRH_FIRST_POSTED /* FIRST_POSTED_RECORD */
+WHERE rbv.batch_id = CRH_FIRST_POSTED.batch_id
+and CRH_CURRENT.CASH_RECEIPT_ID = CR.CASH_RECEIPT_ID
+AND CRH_CURRENT.CURRENT_RECORD_FLAG = NVL('Y', CR.RECEIPT_NUMBER)
+and hca.cust_account_id = cr.PAY_FROM_CUSTOMER --rc.customer_id
+and crh_current.status <> 'REVERSED'
+AND PS.CASH_RECEIPT_ID(+) = CR.CASH_RECEIPT_ID
+AND CR.RECEIPT_METHOD_ID = REC_METHOD.RECEIPT_METHOD_ID
+AND CRH_FIRST_POSTED.CASH_RECEIPT_ID(+) = CR.CASH_RECEIPT_ID
+AND CRH_FIRST_POSTED.FIRST_POSTED_RECORD_FLAG(+) = 'Y'
+AND hca.party_id = hp.party_id
+group by rbv.currency_code   ,
+hp.party_name,
+hca.account_number,
+hca.cust_account_id,
+rbv.batch_id   ,
+rbv.name
+/* having sum(CR.AMOUNT  - NVL(-(PS.AMOUNT_APPLIED),0) ) != 0
+*/
+UNION
+--AGREGADO PARA LOS RECIBOS PROVISORIOS .. VAIDES.10.-feb-06
+SELECT
+rbv.currency_code   ,
+hp.party_name, --rc.customer_name   ,
+hca.account_number, --rc.customer_number   ,
+hca.cust_account_id, --rc.customer_id   ,
+rbv.batch_id   ,
+rbv.name   ,
+'PROVISORIO',
+xx_ar_recprov_pk.get_unaplied (rbv.batch_id) unapplied_amount
+FROM
+hz_parties  hp ,
+hz_cust_accounts hca,
+ar_batches_all              rbv,
+ar_batches_all_dfv        dfv
+WHERE
+hca.cust_account_id       = xx_ar_cliente
+AND dfv.rowid = rbv.rowid
+AND batch_applied_status like 'POSTBATCH_WAITING'
+AND hca.party_id = hp.party_id
+
+>>> XX_AR_BATCHES_TO_APPLY_V
+
+
+  CREATE OR REPLACE FORCE EDITIONABLE VIEW "BOLINF"."XX_AR_BATCHES_TO_APPLY_V" ("CURRENCY_CODE", "CUSTOMER_NAME", "CUSTOMER_NUMBER", "CUSTOMER_ID", "BATCH_ID", "BATCH_NAME", "BATCH_DATE", "UNAPPLIED_AMOUNT", "ATTRIBUTE_CATEGORY", "ATTRIBUTE1", "ATTRIBUTE2", "ATTRIBUTE3", "ATTRIBUTE4", "ATTRIBUTE5", "ATTRIBUTE6", "ATTRIBUTE7", "ATTRIBUTE8", "ATTRIBUTE9", "ATTRIBUTE10", "ATTRIBUTE11", "ATTRIBUTE12", "ATTRIBUTE13", "ATTRIBUTE14", "ATTRIBUTE15") AS
+  SELECT
+rbv.currency_code,
+hp.party_name, --rc.customer_name   ,
+hca.account_number, --rc.customer_number   ,
+hca.cust_account_id, --rc.customer_id   ,
+rbv.batch_id,
+rbv.name,
+rbv.batch_date,
+SUM (CR.AMOUNT - NVL (- (PS.AMOUNT_APPLIED), 0)) unapplied_amount,
+rbv.ATTRIBUTE_CATEGORY,
+rbv.ATTRIBUTE1,
+rbv.ATTRIBUTE2,
+rbv.ATTRIBUTE3,
+rbv.ATTRIBUTE4,
+rbv.ATTRIBUTE5,
+rbv.ATTRIBUTE6,
+rbv.ATTRIBUTE7,
+rbv.ATTRIBUTE8,
+rbv.ATTRIBUTE9,
+rbv.ATTRIBUTE10,
+rbv.ATTRIBUTE11,
+rbv.ATTRIBUTE12,
+rbv.ATTRIBUTE13,
+rbv.ATTRIBUTE14,
+rbv.ATTRIBUTE15
+FROM
+hz_parties  hp ,
+hz_cust_accounts hca,
+ar_batches rbv,
+ar_Cash_receipts cr,
+ar_cash_receipt_history crh_current,
+ar_payment_schedules ps,
+ar_receipt_methods rec_method,
+ar_cash_receipt_history crh_first_posted
+WHERE     rbv.batch_id = CRH_FIRST_POSTED.batch_id
+AND crh_current.cash_receipt_id = cr.cash_receipt_id
+AND crh_current.current_record_flag = NVL ('Y', cr.receipt_number)
+AND hca.cust_account_id = cr.pay_from_customer
+AND hca.party_id = hp.party_id
+AND crh_current.status <> 'REVERSED'
+AND ps.cash_receipt_id = cr.cash_receipt_id
+AND cr.receipt_method_id = rec_method.receipt_method_id
+AND crh_first_posted.cash_receipt_id = cr.cash_receipt_id
+AND crh_first_posted.first_posted_record_flag = 'Y'
+GROUP BY rbv.currency_code,
+hp.party_name,
+hca.account_number,
+hca.cust_account_id,
+rbv.batch_id,
+rbv.name,
+rbv.batch_date,
+rbv.ATTRIBUTE_CATEGORY,
+rbv.ATTRIBUTE1,
+rbv.ATTRIBUTE2,
+rbv.ATTRIBUTE3,
+rbv.ATTRIBUTE4,
+rbv.ATTRIBUTE5,
+rbv.ATTRIBUTE6,
+rbv.ATTRIBUTE7,
+rbv.ATTRIBUTE8,
+rbv.ATTRIBUTE9,
+rbv.ATTRIBUTE10,
+rbv.ATTRIBUTE11,
+rbv.ATTRIBUTE12,
+rbv.ATTRIBUTE13,
+rbv.ATTRIBUTE14,
+rbv.ATTRIBUTE15
+UNION
+--AGREGADO PARA LOS RECIBOS PROVISORIOS .. VAIDES.10.-feb-06
+SELECT rbv.currency_code,
+hp.party_name, --rc.customer_name   ,
+hca.account_number, --rc.customer_number   ,
+hca.cust_account_id, --rc.customer_id   ,
+rbv.batch_id,
+rbv.name,
+rbv.batch_date,
+xx_ar_recprov_pk.get_unaplied (rbv.batch_id),
+rbv.ATTRIBUTE_CATEGORY,
+rbv.ATTRIBUTE1,
+rbv.ATTRIBUTE2,
+rbv.ATTRIBUTE3,
+rbv.ATTRIBUTE4,
+rbv.ATTRIBUTE5,
+rbv.ATTRIBUTE6,
+rbv.ATTRIBUTE7,
+rbv.ATTRIBUTE8,
+rbv.ATTRIBUTE9,
+rbv.ATTRIBUTE10,
+rbv.ATTRIBUTE11,
+rbv.ATTRIBUTE12,
+rbv.ATTRIBUTE13,
+rbv.ATTRIBUTE14,
+rbv.ATTRIBUTE15
+FROM hz_parties  hp ,
+hz_cust_accounts hca,
+ar_batches rbv,
+ar_batches_all_dfv dfv
+WHERE     hca.cust_account_id = TO_NUMBER (xx_ar_cliente)
+AND dfv.ROWID = rbv.ROWID
+AND hca.party_id = hp.party_id
+AND batch_applied_status LIKE 'POSTBATCH_WAITING'
+
+>>> XX_AR_REC_A_APLIC_V
+
+
+  CREATE OR REPLACE FORCE EDITIONABLE VIEW "BOLINF"."XX_AR_REC_A_APLIC_V" ("BATCH_NAME", "CUSTOMER_NAME", "CUSTOMER_NUMBER", "CUSTOMER_ID", "BATCH_ID") AS
+  SELECT DISTINCT rbv.name batch_name,
+                  hp.party_name, --rc.customer_name   ,
+                  hca.account_number, --rc.customer_number   ,
+                   hca.cust_account_id, --rc.customer_id   ,
+                   rbv.batch_id
+     FROM ar_batches_all rbv,
+          ar_Cash_receipts cr,
+          ar_cash_receipt_history crh,
+          ar_payment_schedules ps,
+           hz_parties  hp , -- ra_customers rc
+           hz_cust_accounts hca -- ra_customers rc
+    WHERE     rbv.batch_id = crh.batch_id
+          AND cr.cash_receipt_id = crh.cash_receipt_id
+          AND hca.cust_account_id = cr.pay_from_customer
+          AND ps.cash_receipt_id(+) = cr.cash_receipt_id
+          AND NVL (crh.current_record_flag, 'Y') = 'Y'
+          AND crh.status <> 'REVERSED'
+          AND hca.party_id = hp.party_id
+   UNION ALL
+   SELECT DISTINCT rbv.name batch_name,
+                   hp.party_name, --rc.customer_name   ,
+                  hca.account_number, --rc.customer_number   ,
+                   hca.cust_account_id, --rc.customer_id   ,
+                   rbv.batch_id
+     FROM    hz_parties  hp , -- ra_customers rc
+                 hz_cust_accounts hca, -- ra_customers rc,
+                 ar_batches_all rbv
+    WHERE hca.cust_account_id = rbv.attribute1
+        AND hca.party_id = hp.party_id
+        AND batch_applied_status LIKE 'POSTBATCH_WAITING'
+
+>>> XX_AR_CUST_BATCH_V
+
+
+  CREATE OR REPLACE FORCE EDITIONABLE VIEW "BOLINF"."XX_AR_CUST_BATCH_V" ("BATCH_SOURCE_NAME") AS
+  select distinct batch_source_name from XX_AR_CUST_TRX
+where
+status = 'NEW' or
+status = 'MAP' or
+status = 'ERROR'
+
+===== FIN =====

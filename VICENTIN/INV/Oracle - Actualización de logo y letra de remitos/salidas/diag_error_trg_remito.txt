@@ -1,0 +1,449 @@
+﻿>>> 1. Codigo del trigger XX_MTL_MATERIAL_TRANSAC_BI_TRG
+
+
+      LINE
+----------
+TEXTO
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         1
+TRIGGER APPS.XX_MTL_MATERIAL_TRANSAC_BI_TRG
+         2
+BEFORE INSERT
+         3
+ON "INV"."MTL_MATERIAL_TRANSACTIONS"
+         4
+REFERENCING NEW AS NEW OLD AS OLD
+         5
+FOR EACH ROW
+         6
+DECLARE
+         7
+   l_numero            VARCHAR2(100);
+         8
+   l_doc_sequence_id   VARCHAR2(150);
+         9
+   l_return_status     VARCHAR2(100);
+        10
+   l_errmsg            VARCHAR2(300);
+        11
+   l_genera_numeracion VARCHAR2(30);
+        12
+   l_org_id            NUMBER := fnd_profile.VALUE('ORG_ID');
+        13
+   l_organization_id   number;
+        14
+   l_subinventory_code varchar2(10);
+        15
+        16
+   l_patente           VARCHAR2(150);
+        17
+   l_patente_grica     VARCHAR2(150);
+        18
+   l_dni               VARCHAR2(150);
+        19
+   l_driver_name       VARCHAR2(150);
+        20
+   l_trailer           VARCHAR2(150);
+        21
+   l_container         VARCHAR2(150);
+        22
+   l_precinto          VARCHAR2(150);
+        23
+   l_buque             VARCHAR(150);
+        24
+   l_count_lkp         NUMBER;
+        25
+BEGIN
+        26
+        27
+   xx_debug_pk.DEBUG('+ XX_MTL_MATERIAL_TRANSAC_BI_TRG');
+        28
+        29
+   -- --------------------------------------------------------------------------
+        30
+   -- Si la transcci?n es positiva, invierto organizacion y subinventario
+        31
+   -- --------------------------------------------------------------------------
+        32
+   if :new.transaction_quantity > 0 then
+        33
+     l_organization_id := nvl(:new.transfer_organization_id, :new.organization_id);
+        34
+     l_subinventory_code := nvl(:new.transfer_subinventory, :new.subinventory_code);
+        35
+   else
+        36
+     l_organization_id :=  :new.organization_id;
+        37
+     l_subinventory_code :=  :new.subinventory_code;
+        38
+   end if;
+        39
+        40
+        41
+   --FGM El codigo comentado se reemplaza por consulta en lookup
+        42
+   -- --------------------------------------------------------------------------
+        43
+   -- Si es de tipo devolucion no genero numero de remito.
+        44
+   -- --------------------------------------------------------------------------
+        45
+   --BEGIN
+        46
+   --     IF to_number(fnd_profile.value('XX_INV_TIPO_TRX_NUMERADOR')) =
+        47
+   --                     :NEW.transaction_type_id   THEN
+        48
+   --       RETURN;
+        49
+   --     END IF;
+        50
+   --EXCEPTION
+        51
+   --     WHEN others THEN
+        52
+   --          RETURN;
+        53
+   --END;
+        54
+        55
+   -- --------------------------------------------------------------------------
+        56
+   -- Si es de tipo sales_order_issue no genero numero de remito.
+        57
+   -- --------------------------------------------------------------------------
+        58
+   --BEGIN
+        59
+   --     IF to_number(fnd_profile.value('XX_OM_TIPO_TRX_NUMERADOR')) =
+        60
+   --                     :NEW.transaction_type_id   THEN
+        61
+   --       RETURN;
+        62
+   --     END IF;
+        63
+   --EXCEPTION
+        64
+   --     WHEN others THEN
+        65
+   --          RETURN;
+        66
+   --END;
+        67
+        68
+   xx_debug_pk.DEBUG('Valida el transaction_type_id');
+        69
+   BEGIN
+        70
+     SELECT Count(1)
+        71
+     INTO l_count_lkp
+        72
+     FROM fnd_lookup_values_vl
+        73
+     WHERE lookup_type = 'XX_INV_TRX_NUMERADOR_NO_REMIT'
+        74
+     AND lookup_code = :NEW.transaction_type_id
+        75
+     AND enabled_flag = 'Y'
+        76
+     AND TRUNC(NVL(end_date_active, sysdate)) >= TRUNC(SYSDATE)
+        77
+     ;
+        78
+        79
+     IF l_count_lkp > 0 THEN
+        80
+       RETURN;
+        81
+     END IF;
+        82
+   EXCEPTION
+        83
+     WHEN OTHERS THEN
+        84
+       RETURN;
+        85
+   END;
+        86
+        87
+   xx_debug_pk.DEBUG('Obtiene patente generica'); -- CDI SA2-195
+        88
+        89
+   BEGIN
+        90
+     SELECT MEANING
+        91
+     INTO l_patente_grica
+        92
+     FROM FND_LOOKUP_VALUES_VL
+        93
+     WHERE LOOKUP_TYPE = 'XX_INV_PATENTE_GRICA'
+        94
+     AND LOOKUP_CODE = :NEW.TRANSFER_ORGANIZATION_ID
+        95
+     AND ENABLED_FLAG = 'Y'
+        96
+     AND TRUNC(NVL(END_DATE_ACTIVE, SYSDATE)) >= TRUNC(SYSDATE);
+        97
+        98
+   EXCEPTION
+        99
+     WHEN NO_DATA_FOUND THEN
+       100
+	   /* SA2-481 - COT - Patente Generica */
+       101
+       l_patente_grica := 'AAA999';
+       102
+     WHEN OTHERS THEN
+       103
+       RETURN;
+       104
+   END;
+       105
+       106
+   xx_debug_pk.DEBUG('Numera la transaccion');
+       107
+       108
+   l_numero          := NULL;
+       109
+   l_return_status   := NULL;
+       110
+   l_errmsg          := NULL;
+       111
+       112
+   XX_INV_NumRemito_Pk.GENERAR_NUMERO (l_organization_id,
+       113
+                                       l_subinventory_code,
+       114
+                                       :NEW.transaction_type_id,
+       115
+                                       :NEW.transaction_set_id,
+       116
+                                       :NEW.locator_id,
+       117
+                                       l_doc_sequence_id,
+       118
+                                       l_numero,
+       119
+                                       l_return_status,
+       120
+                                       l_errmsg);
+       121
+       122
+      IF ( l_return_status != WSH_UTIL_CORE.G_RET_STS_SUCCESS ) THEN
+       123
+         xx_debug_pk.DEBUG('Error: '|| l_errmsg);
+       124
+         fnd_message.set_name('FND','FLEX-USER DEFINED ERROR');
+       125
+         fnd_message.set_token('MSG',l_errmsg);
+       126
+         app_exception.raise_exception;
+       127
+      END IF;
+       128
+       129
+      :NEW.waybill_airbill := l_numero;
+       130
+      :NEW.attribute8      := l_doc_sequence_id;
+       131
+       132
+  -- Si es una trx por OM, busco los datos del fletero en WSH_NEW_DELIVERIES
+       133
+  IF (:NEW.TRX_SOURCE_DELIVERY_ID IS NOT null)
+       134
+  THEN
+       135
+      xx_debug_pk.DEBUG('Se trata de un ship confirm');
+       136
+       137
+      SELECT attribute3
+       138
+             , attribute4
+       139
+             , attribute5
+       140
+             , attribute6
+       141
+             , attribute7
+       142
+             , attribute8
+       143
+             , attribute9
+       144
+      INTO   l_dni
+       145
+             , l_patente
+       146
+             , l_driver_name
+       147
+             , l_trailer
+       148
+             , l_container
+       149
+             , l_precinto
+       150
+             , l_buque
+       151
+      FROM   WSH_NEW_DELIVERIES
+       152
+      WHERE  delivery_id = :NEW.TRX_SOURCE_DELIVERY_ID;
+       153
+       154
+  END IF;
+       155
+       156
+       157
+  -- insertar en la tabla de impresion de remitos
+       158
+     XX_INV_IMPRESION_PK.Insert_Tabla_Impresion (
+       159
+                'MTL_MATERIAL_TRANSACTIONS',
+       160
+                                l_organization_id ,
+       161
+                                :new.waybill_airbill , -- nro_remito.
+       162
+                                :new.attribute8 ,-- doc_sequence_id
+       163
+                                :new.transaction_set_id , -- grupo de transaccion.
+       164
+                :new.freight_code -- codigo de flete.
+       165
+                                , l_dni   --dni
+       166
+                                , NVL(l_patente, l_patente_grica)
+       167
+                                , l_driver_name
+       168
+                                , l_trailer
+       169
+                                , l_container
+       170
+                                , l_precinto
+       171
+                                , l_buque
+       172
+                                , :NEW.locator_id
+       173
+        );
+       174
+       175
+       176
+   --Actualizo el nro de remito en tabla WSH_NEW_DELIVERIES FGM
+       177
+   IF (:NEW.TRX_SOURCE_DELIVERY_ID IS NOT null AND :NEW.waybill_airbill IS NOT NULL) THEN
+       178
+     UPDATE wsh_new_deliveries
+       179
+     SET waybill = :NEW.waybill_airbill
+       180
+     WHERE delivery_id = :NEW.trx_source_delivery_id
+       181
+     ;
+       182
+   END IF;
+       183
+       184
+   xx_debug_pk.DEBUG('- XX_MTL_MATERIAL_TRANSAC_BI_TRG');
+       185
+       186
+EXCEPTION
+       187
+   WHEN OTHERS THEN
+       188
+      RAISE_APPLICATION_ERROR (-20000, 'xx_mtl_material_transactions_trg- Error al generar el '||
+       189
+                               'numerador de remito: '||SQLERRM);
+       190
+END;
+
+>>> 2. Objetos que usa el trigger
+
+
+REFERENCED_OWNER                                                                                                                 REFERENCED_NAME                                                                                                                  REFERENCED_TYPE
+-------------------------------------------------------------------------------------------------------------------------------- -------------------------------------------------------------------------------------------------------------------------------- ------------------
+APPS                                                                                                                             APP_EXCEPTION                                                                                                                    PACKAGE
+APPS                                                                                                                             FND_API                                                                                                                          PACKAGE
+APPS                                                                                                                             FND_LOOKUP_VALUES_VL                                                                                                             VIEW
+APPS                                                                                                                             FND_MESSAGE                                                                                                                      PACKAGE
+APPS                                                                                                                             FND_PROFILE                                                                                                                      PACKAGE
+APPS                                                                                                                             WSH_NEW_DELIVERIES                                                                                                               SYNONYM
+APPS                                                                                                                             WSH_UTIL_CORE                                                                                                                    PACKAGE
+INV                                                                                                                              MTL_MATERIAL_TRANSACTIONS                                                                                                        TABLE
+PUBLIC                                                                                                                           XX_DEBUG_PK                                                                                                                      SYNONYM
+PUBLIC                                                                                                                           XX_INV_IMPRESION_PK                                                                                                              SYNONYM
+PUBLIC                                                                                                                           XX_INV_NUMREMITO_PK                                                                                                              SYNONYM
+SYS                                                                                                                              DBMS_STANDARD                                                                                                                    PACKAGE
+SYS                                                                                                                              STANDARD                                                                                                                         PACKAGE
+
+>>> 3. Codigo de los paquetes / funciones custom que usa el trigger
+
+>>> 4. Secuencias de documento 66 / 67
+
+
+DOC_SEQUENCE_ID NAME                           TYPE DB_SEQUENCE_NAME               AUDIT_TABLE_NAME               MESSAGE_FLAG INITIAL_VALUE DESDE      HASTA
+--------------- ------------------------------ ---- ------------------------------ ------------------------------ ------------ ------------- ---------- ----------
+             66 RIC_NUM_REM                    A    FND_DOC_SEQ_66_S               GL_DOC_SEQUENCE_AUDIT          N                        1 27/02/2006
+             67 PTO_NUM_REM                    A    FND_DOC_SEQ_67_S               GL_DOC_SEQUENCE_AUDIT          N                        1 27/02/2006
+
+
+
+SEQUENCE_OWNER                                                                                                                   SEQUENCE_NAME                                                                                                                    INCREMENT_BY CACHE_SIZE LAST_NUMBER
+-------------------------------------------------------------------------------------------------------------------------------- -------------------------------------------------------------------------------------------------------------------------------- ------------ ---------- -----------
+APPLSYS                                                                                                                          FND_DOC_SEQ_66_S                                                                                                                            1          0       27643
+APPLSYS                                                                                                                          FND_DOC_SEQ_67_S                                                                                                                            1          0        8591
+
+>>> 5. Auditoria FND de las secuencias 66 / 67 (choques con valores ya usados)
+
+
+
+INDEX_OWNER                                                                                                                      INDEX_NAME
+-------------------------------------------------------------------------------------------------------------------------------- --------------------------------------------------------------------------------------------------------------------------------
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+COLUMN_POSITION
+---------------
+APPLSYS                                                                                                                          FND_DOC_SEQUENCE_AUDIT_U1
+DOC_SEQUENCE_ID
+              1
+APPLSYS                                                                                                                          FND_DOC_SEQUENCE_AUDIT_U1
+DOC_SEQUENCE_VALUE
+              2
+
+>>> 6. Indices de XX_INV_REMITOS_IMPRESOS (unicidad)
+
+
+INDEX_NAME                                                                                                                       UNIQUENESS
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+COLUMN_NAME
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+COLUMN_POSITION
+---------------
+XX_INV_REMITOS_IMPRESOS_N1                                                                                                       NONUNIQUE
+ORGANIZATION_ID
+              1
+XX_INV_REMITOS_IMPRESOS_N1                                                                                                       NONUNIQUE
+STATUS
+              2
+XX_INV_REMITOS_IMPRESOS_N1                                                                                                       NONUNIQUE
+CREATED_BY
+              3
+XX_INV_REMITOS_IMPRESOS_U1                                                                                                       UNIQUE
+SOURCE_TABLE
+              1
+XX_INV_REMITOS_IMPRESOS_U1                                                                                                       UNIQUE
+WAYBILL_AIRBILL
+              2
+XX_INV_REMITOS_IMPRESOS_U1                                                                                                       UNIQUE
+DOC_SEQUENCE_ID
+              3
+
+>>> 7. Remitos de 66 / 67 creados desde el cambio (12/12 09:00)
+
+>>> 8. Ya existen en remitos impresos los numeros que va a dar la secuencia?
+
+===== FIN =====

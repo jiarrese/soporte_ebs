@@ -1,0 +1,84 @@
+SIRCIP - VICENTIN (org 83) - INSTALACION EN PROD
+=================================================
+Todos los scripts de esta carpeta escriben su salida en ...\SIRCIP\salidas\PROD\
+Correr con F5 en TOAD como APPS (salvo que se indique BOLINF).
+En cualquier momento: 19_checklist_instalacion.sql muestra que esta OK y que falta.
+
+ANTES (solo lectura, se puede correr ya)
+  06_clases_diagnostico.sql   -> clases de las 6 provincias adheridas
+  06b_clases_regla1.sql       -> clases de TODAS las provincias con CUIT en padron (Regla 1). Pasarle ambas salidas a Claude
+
+A. OBJETOS DE BASE
+  01_objetos.sql              tablas, vista, alicuotas (desde 01/11/2026). Los GRANT correrlos como BOLINF.
+  02_tags_provincias.sql      TAG 90x de las provincias (en PROD faltan 6)
+  03_paquete.sql              APPS.XX_SIRCIP_PKG version final (+ GRANT EXECUTE a BOLINF)
+  04a_concurrentes.sql        concurrentes Proceso de Padron y DDJJ
+  04b_oculta_archivo.sql      parametros del Proceso de Padron
+  05_loader.sql               staging + concurrente SQL*Loader (DESPUES del 04a). GRANT del staging como BOLINF si da ORA-01929.
+                              Verificar el default de la ruta: /interface/j_aaaa/PAAA1I/incoming/
+  05b_grants_bolinf.sql       *** COMO BOLINF *** GRANTs a APPS (en PROD APPS da ORA-01031)
+  03_paquete.sql (de nuevo)   recompilar: la primera vez queda INVALID porque falta el staging del 05 y los GRANTs
+  XXARSIRCIPLDR.ctl           copiar a $XBOL_TOP/bin (fin de linea LF)
+
+B. SETUP EN PANTALLAS (igual que TEST)
+  1. Lookups: JLZZ_AR_TX_CATEGRY = TOPSI; CONTRIBUTOR_ATTRIBUTE = TO SI CONT STATUS;
+     ORGANIZATION_ATTRIBUTE = TO SI ORG STATUS; TRANSACTION_ATTRIBUTE = TO SI TRANS STATUS.
+  2. Categoria TOPSI (copiar TOPSF): atributos, 20 valores de condicion.
+  3. 07b_fix_categoria_topsi.sql (autoridad fiscal y agrupacion de umbral) -> 07a_valida_categoria.sql
+  4. Reglas RATE / DEFAULT: prioridad 10 GET_CUST_EXC_TX_CODE, 20 GET_LATIN_TX_GRP_TX_CODE.
+  5. Clases (TODAS con valor DEFAULT en contribuyente: el grupo GRDEB tiene una sola fila TOPSI DEFAULT):
+     - O-ORGANIZACION: TO SI ORG STATUS = RESPINSCRIPTO
+     - T-BIENES, T-BIENES 10.50%, T-FRACCIONADO, T-FRACCIONADO 0: TO SI TRANS STATUS = APLICABLE
+     - TO SI CONT STATUS = DEFAULT en:
+         C-RI-PIVA, C-RI-PIVA 0, C-MN, C-MN 0, C-RI, C-RI AGP,
+         C-RI-PIVA-FSA-C, C-RI-PIVA-FSA-L, C-RI-PIVA-FSA-L 0,
+         Chaco: C-RI-CHCO-R-PIVA, C-RI-CHCO-R-PIVA 0, C-RI-CHCO-C-PIVA, C-RI-CHCO-C-PIVA 0, C-MN-CHCO-R,
+                C-NCA-CHCO-R, C-EX-CHCO-R, C-RI-AGP-CHCO-R, C-RI-AGP-CHCO-C, C-RNI-CHCO-C,
+         Salta: C-RI-SLTA-R-PIVA, C-RI-SLTA-R-PIVA 0, C-RI-SLTA-C-PIVA, C-RI-SLTA-C-PIVA 0,
+                C-RI-SLTA-AG-PIVA, C-RI-AGP-SLTA-R, C-RI-AGP-SLTA-C, C-NCA-SLTA-R
+     - PENDIENTE Nora: C-EX, C-NCA, C-CF, C-RNI, C-NO APLICABLE (C-EXPO no lleva).
+     Validar con 11_clases_sin_topsi.sql y 06b_clases_regla1.sql (no debe quedar *** FALTA *** salvo las pendientes).
+  6. Cuenta: valor 30303026 "Percepciones Ingresos Brutos SIRCIP" y combinacion 01.30303026.00.00000.0000.00.
+  7. 50 codigos SIRCIP (como IIBB SF 2.50: VAT, Salida, BEFORE_EPD, categoria TOPSI, atributo 2 = Y).
+     Validar con 08_valida_codigos.sql.
+  8. Grupo GRDEB: fila TOPSI con SIRCIP NA 0.00 -> 09a_fix_grupos_topsi.sql -> 09b_valida_grupos_topsi.sql
+  9. DFF: lookup JLZZ_STATE_PROVINCE ATTRIBUTE2 (FND_STANDARD_DATE, "Fecha Inicio SIRCIP");
+     value set contexto XX_AP_TIPO_DOC_VENTAS_RG3685 ATTRIBUTE1 (100 Characters, "Tipo Cbte SIRCIP");
+     excepcion Global Data Elements ATTRIBUTE3 "Jurisdiccion Sede" y ATTRIBUTE4 "CRC" (10 Characters).
+     Validar con 10_valida_dff.sql.
+
+C. DATOS
+  12_perfil_topsi.sql         TOPSI en el perfil de los sitios
+  13_tipo_cbte_rg3685.sql     mapeo de tipos de comprobante
+  14_fechas_inicio_prod.sql   6 provincias con 2026/12/01 (sin Mendoza)
+  15_fin_topxx.sql            cierra TOPxx de esas provincias al 30/11/2026 (grupos y excepciones)
+  16_fix_prov_sgo_estero.sql  corrige "S.DEL ESTERO" en las direcciones
+
+D. IMPRESION
+  17_backup_imp_facturas.sql  backup del fuente de BOLINF.XX_AR_IMP_FACTURAS_PK
+                              -> PARAR: Claude compara el fuente de PROD contra TEST
+  18_imp_facturas_sircip.sql  leyenda SIRCIP + direccion de envio (solo si el 17 coincide con TEST)
+  impresion\                  plantillas RTF para XXARXNPX (subir en XML Publisher: (E) en espanol, USA en ingles)
+  XXARXNPX.rdf / XXARXNPR.rdf los que quedaron funcionando en TEST -> $XBOL_TOP/reports/ESA (con backup)
+
+E. PRIMERA CORRIDA (padron 202612)
+  Loader con SIRCIP_202612.txt -> 20_valida_staging.sql
+  Proceso de Padron 202612 borrador Y -> 21_borrador.sql -> (OK) borrador N -> 22_valida_definitivo.sql
+  19_checklist_instalacion.sql al final: todo OK salvo lo marcado VER SERVIDOR.
+
+24_cae_jurisdiccion_sircip.sql  -> YA EJECUTADO EN PROD 02/12/2026 (se corrio sql\sircip_paso45, backup BKP_SIRCIP_VATTAX_GA5, 50 codigos). NO volver a correr. Codigo Jurisdiccion IIBB (GA5) 26/27/28 en codigos SIRCIP para el pedido de CAE (registro 070). Despues reprocesar CAE de facturas con TOPSI.
+25_diag_valueset_jurisdiccion.sql -> diag. Se dieron de alta a mano 26/27/28 en el lookup JLZZ_AR_TO_JURISDICTION_CODE (02/12/2026) para que el GDF del codigo de impuesto no rechace el valor.
+27_paquete_ddjj_nc.sql -> paquete con tratamiento de NC en la DDJJ SIRCIP (Guia COMARB). Correr como APPS. Despues 05b no hace falta (grant incluido).
+
+CONTROL EXCEL DE LA DDJJ (03/12/2026):
+  28a_objetos_control.sql   -> COMO BOLINF: tabla XX_SIRCIP_DDJJ_DET + grant a APPS
+  28_paquete_control_ddjj.sql -> COMO APPS: paquete con DDJJ_CONTROL (debe quedar VALID)
+  29_concurrente_control.sql  -> COMO APPS: concurrente XXARSIRCIPCTL "XX AR SIRCIP Control DDJJ (Excel)" salida XML
+  Manual: XML Publisher Administrator -> Definicion de datos XXARSIRCIPCTL (Business Online) y Plantilla XXARSIRCIPCTL tipo Excel con xmlp\SIRCIP_CONTROL_DDJJ_v2.xls (el guardado por Excel)
+  Manual: Opciones de Visualizador -> Excel, Extension de Archivo = xls
+
+CAE REGISTRO 070 (03/12/2026, YA EJECUTADO EN PROD):
+  32_cae_070_descripcion_sircip.sql -> campo 4 = SIRCIP Regla 1/2/3; campo 6 igual solo en CAE FCE. Backup BKP_SIRCIP_INTOUT_REC518 (DATA_FRM_STATEMENT1)
+  32a_preview_070.sql -> simulacion del 070 sin pedir CAE (ACTUAL vs NUEVO, FC normal y FCE)
+
+35_paquete_ddjj_normal.sql (14/12/2026) -> COMO APPS: DDJJ termina Normal + NC sin vinculo por importe de percepcion. Rollback: 28.

@@ -1,0 +1,30 @@
+# =====================================================================
+# TPR - SC: anular cambio automatico de UDM a Pallet (XX_POXRQERQ_UDMAB)
+# Causa: XXCUSTOM.pll (linea ~455) llama a XX_POXRQERQ_UDMAB.event para POXRQERQ.
+#        En WHEN-NEW-ITEM-INSTANCE de LINES.DEST_ORGANIZATION / DELIVER_TO_LOCATION /
+#        SOURCE_ORGANIZATION, si el articulo es PA% o PH% copia 'Pallet' a la UDM.
+#        Era para Buyanor, que ya no esta en este servidor.
+# Cambio: comentar la llamada. Nada mas.
+# Correr como oracle, con el ambiente APPS cargado. Primero TEST, despues PROD.
+# Antes: read -s -p "Clave APPS: " APW; echo   (cada comando es una linea)
+# =====================================================================
+
+# 1. Backup en AU_TOP/resource
+cd $AU_TOP/resource; cp -p XXCUSTOM.pll XXCUSTOM.pll.$(date +%Y%m%d%H%M%S); cp -p XXCUSTOM.plx XXCUSTOM.plx.$(date +%Y%m%d%H%M%S); ls -ltr XXCUSTOM.pl* | tail -4
+
+# 2. Copia de trabajo y conversion a texto (.pld)
+rm -rf /tmp/xxcus_fix; mkdir -p /tmp/xxcus_fix; cp $AU_TOP/resource/XXCUSTOM.pll /tmp/xxcus_fix/; cd /tmp/xxcus_fix; frmcmp_batch module=XXCUSTOM.pll userid=apps/K#_Tn5fv9t module_type=LIBRARY script=YES; ls -l
+
+# 3. Comentar la llamada (con NULL; para que el IF no quede vacio) y verificar
+cd /tmp/xxcus_fix; sed -i 's/^\([[:space:]]*\)XX_POXRQERQ_UDMAB\.event/\1-- 08\/12\/2026 Anulado: Buyanor ya no esta en el servidor, cambiaba UDM a Pallet en SC de TPR\n\1--XX_POXRQERQ_UDMAB.event/' XXCUSTOM.pld; sed -i 's/^\([[:space:]]*\)--XX_POXRQERQ_UDMAB\.event.*$/&\n\1NULL;/' XXCUSTOM.pld; grep -n -B4 -A2 "XX_POXRQERQ_UDMAB.event" XXCUSTOM.pld
+
+# 4. Volver a .pll y compilar .plx
+cd /tmp/xxcus_fix; mv XXCUSTOM.pll XXCUSTOM.pll.orig; frmcmp_batch module=XXCUSTOM.pld userid=apps/K#_Tn5fv9t module_type=LIBRARY parse=YES; frmcmp_batch module=XXCUSTOM.pll userid=apps/K#_Tn5fv9t module_type=LIBRARY compile_all=special output_file=XXCUSTOM.plx; ls -l; grep -i -E "error|FRM-|PDE-" *.err 2>/dev/null
+
+# 5. Si compilo sin errores, publicar (solo copia si existe el .plx)
+[ -s /tmp/xxcus_fix/XXCUSTOM.plx ] && cp /tmp/xxcus_fix/XXCUSTOM.pll /tmp/xxcus_fix/XXCUSTOM.plx $AU_TOP/resource/; ls -l $AU_TOP/resource/XXCUSTOM.pl?
+
+# 6. Prueba: cerrar sesion de EBS y volver a entrar (el .plx se carga al abrir).
+#    SC en TPR con PANTAL_11_0100 -> Solicitante / Organizacion / Direccion: la UDM queda en Unidad.
+
+# Rollback: copiar los XXCUSTOM.pll.<fecha> / XXCUSTOM.plx.<fecha> del paso 1 sobre XXCUSTOM.pll / XXCUSTOM.plx.

@@ -1,0 +1,647 @@
+﻿>>> 1. XX_AR_ND_CHEQ_RECH (RA_CUSTOMER_TRX_ALL, INSERT)
+TIPO: BEFORE EACH ROW | EVENTO: INSERT | WHEN:
+
+DECLARE
+  l_primary_salesrep_id ra_customer_trx_all.prima
+ry_salesrep_id%TYPE;
+BEGIN
+
+/*
+   xx_debug_pk.force_on(p_output        => 'DB_TA
+BLE'
+                     ,p_level           => 1
+                     ,p_directory       => NULL
+                     ,p_file            => NULL
+                     ,p_other_statement => NULL
+                     ,p_message_length  => 4000
+                     );  */
+
+  xx_debug_pk.DEBUG('TRIGGER xx_ar_nd_cheq_rech
++');
+
+  xx_debug_pk.DEBUG('TRIGGER xx_ar_nd_cheq_rech
+-> created_from: '||:new.created_from);
+
+  IF (:new.created_from = 'ARXRWRCT') THEN
+     BEGIN
+  	 SELECT PRIMARY_SALESREP_ID
+	   INTO   l_primary_salesrep_id
+  	 FROM BOLINF.XX_RA_CUSTOMERS_BILL_TO
+	   WHERE  SITE_USE_ID = :NEW.SOLD_TO_SITE_USE_ID
+;
+     EXCEPTION
+       WHEN OTHERS THEN
+	     l_primary_salesrep_id:=NULL;
+     END;
+
+     xx_debug_pk.DEBUG('TRIGGER xx_ar_nd_cheq_rec
+h  -> l_primary_salesrep_id: ' ||l_primary_salesre
+p_id);
+
+     IF l_primary_salesrep_id IS NOT NULL THEN
+	 	  :NEW.PRIMARY_SALESREP_ID := l_primary_salesr
+ep_id;
+     END IF;
+
+     xx_debug_pk.DEBUG('TRIGGER xx_ar_nd_cheq_rec
+h  -> PRIMARY_SALESREP_ID: ' ||:NEW.PRIMARY_SALESR
+EP_ID);
+
+  END IF;
+
+  xx_debug_pk.DEBUG('TRIGGER xx_ar_nd_cheq_rech
+-');
+
+END;
+
+>>> 2. XX_AR_CASH_RECEIPT_HISTORY_BI (AR_CASH_RECEIPT_HISTORY_ALL, INSERT)
+TIPO: BEFORE EACH ROW | EVENTO: INSERT | WHEN: new.status = 'REMITTED'
+
+DECLARE
+  l_remit_bank_acct_use_id_batch   NUMBER;
+  l_remit_bank_acct_use_id_rec     NUMBER;
+BEGIN
+
+    xx_debug_pk.debug( ' + trigger xx_ar_cash_rec
+eipt_history_bi'
+                     , xx_debug_pk.g_level);
+
+    if :NEW.batch_id is not null then     -- pp
+        SELECT remit_bank_acct_use_id
+        INTO l_remit_bank_acct_use_id_batch
+        FROM ar_batches_all
+        WHERE batch_id = :NEW.batch_id
+        ;
+
+        SELECT remit_bank_acct_use_id
+        INTO l_remit_bank_acct_use_id_rec
+        FROM ar_cash_receipts_all
+        WHERE cash_receipt_id = :NEW.cash_receipt
+_id
+        ;
+
+        IF l_remit_bank_acct_use_id_batch <> l_re
+mit_bank_acct_use_id_rec THEN
+          UPDATE ar_cash_receipts_all
+          SET remit_bank_acct_use_id = l_remit_ba
+nk_acct_use_id_batch
+          WHERE cash_receipt_id = :NEW.cash_recei
+pt_id
+          ;
+        END IF;
+
+        xx_debug_pk.debug(' - trigger xx_ar_cash_
+receipt_history_bi'
+                          , xx_debug_pk.g_level);
+
+
+    end if;     -- pp
+END; -- Principal
+
+>>> 3. XX_RA_CUSTOMER_TRX_BI_TRG (RA_CUSTOMER_TRX_ALL, INSERT)
+TIPO: BEFORE EACH ROW | EVENTO: INSERT | WHEN:
+new.created_from = 'ARXRWRCT' and new.batch_source_id = 11
+AND   sys_context('JG','JGZZ_COUNTRY_CODE') in ('AR')
+
+DECLARE
+
+   l_document_letter         VARCHAR2(1);
+   l_branch_number         VARCHAR2(4);
+   l_last_trx_date           DATE;
+   l_trx_num_cursor          INTEGER;
+   l_imported_source_id      ra_batch_sources_all
+.batch_source_id%TYPE;
+   l_auto_trx_numbering_flag ra_batch_sources_all
+.auto_trx_numbering_flag%TYPE;
+   l_trx_number              ra_customer_trx_all.
+trx_number%TYPE;
+   l_count                   NUMBER;
+
+   l_bill_to_address_id      NUMBER;
+   x_batch_source_id         NUMBER;
+   x_batch_source_name       VARCHAR2(80);
+   x_errmsg                  VARCHAR2(500);
+
+
+BEGIN
+
+/*
+   xx_debug_pk.force_on(p_output        => 'DB_TA
+BLE'
+                     ,p_level           => 1
+                     ,p_directory       => NULL
+                     ,p_file            => NULL
+                     ,p_other_statement => NULL
+                     ,p_message_length  => 4000
+                     );        */
+
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG
++');
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> trx_number:' || :new.trx_number);
+
+   -- Seleccionar un nuevo batch source en base a
+l tipo de trx , letr del cliente.
+   --
+   -- Recupero el nuevo Batch ID
+   BEGIN
+      SELECT cust_acct_site_id
+        INTO l_bill_to_address_id
+        FROM hz_cust_site_uses   hcas
+       WHERE hcas.site_use_id = :new.BILL_TO_SITE
+_USE_ID;
+   EXCEPTION
+        WHEN others THEN
+             xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TR
+X_BI_TRG -> Error al buscar la direccion. Error' |
+|SQLERRM);
+             Raise_Application_Error(-20001,'Erro
+r a seleccionar el ID de la Direccion '||
+                      'para el Bill To Site Use I
+D: '||to_char(:new.bill_to_site_use_id)||
+                      '. Error: '||SQLERRM);
+
+   END;
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> Bill to Address ID:' ||l_bill_to_address_id);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> Cust Trx Type ID:' ||:new.cust_trx_type_id);
+
+   IF NOT ( bolinf.XX_AR_GRAL_PK.Get_Batch_Source
+_id
+                         ( :new.cust_trx_type_id
+                         , null
+    -- p_branch_code lo deduce de perfil.
+                         , 'DM'
+                         , l_bill_to_address_id
+                         , l_bill_to_address_id
+                         , sysdate
+                         , x_batch_source_id
+                         , x_batch_source_name
+                         , x_errmsg )
+           ) THEN
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> Error al seleccionar el Batch Source ID. Errr
+o: '||x_errmsg);
+      Raise_Application_Error(-20001,'Error a sel
+eccionar el ID del Origen del '||
+                                     'lote.'||'.
+Error: '||x_errmsg);
+    END IF;
+
+   :new.batch_source_id := x_batch_source_id;
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> x_batch_source_id:' ||x_batch_source_id);
+
+   -- obtiene del perfil la planta.
+   :new.attribute1 := fnd_profile.value ('XX_AR_P
+LANTA');
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> XX_AR_PLANTA, attribute1:' ||:new.attribute1);
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> new.batch_souce_id: '||:new.batch_source_id);
+
+   l_imported_source_id :=
+        jl_ar_doc_numbering_pkg.get_imported_batc
+h_source(:new.batch_source_id);
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_imported_source_id: '||l_imported_source_id);
+
+   SELECT substr(a.global_attribute2,1,4),
+          substr(a.global_attribute3,1,1),
+          a.auto_trx_numbering_flag,
+          fnd_date.canonical_to_date(a.global_att
+ribute4)
+     INTO l_branch_number,
+          l_document_letter,
+          l_auto_trx_numbering_flag,
+          l_last_trx_date
+     FROM ra_batch_sources_all a
+    WHERE a.batch_source_id =  l_imported_source_
+id;
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_branch_number: '||l_branch_number);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_document_letter: '||l_document_letter);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_auto_trx_numbering_flag: '||l_auto_trx_numberi
+ng_flag);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_last_trx_date: '||l_last_trx_date);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> new.trx_number: '||:new.trx_number);
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG -
+> l_document_letter-l_branch_number: '||l_document
+_letter || '-' ||
+      l_branch_number);
+
+   IF l_auto_trx_numbering_flag = 'Y' AND
+      substr(:new.trx_number,1,6) <> l_document_l
+etter || '-' ||
+      l_branch_number THEN
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> Dentro del IF');
+
+      l_trx_num_cursor := dbms_sql.open_cursor;
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> l_trx_num_cursor: '||l_trx_num_cursor);
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> QUERY: '||'select apps.ra_trx_number_' ||
+                      to_char(l_imported_source_i
+d) ||
+                     '_' ||
+                     to_char(:new.org_id)||
+                     '_s.nextval trx_number ' ||
+                     'from dual ');
+
+      dbms_sql.parse(l_trx_num_cursor,
+                     'select apps.JL_ZZ_TRX_NUM_'
+ ||
+                      to_char(l_imported_source_i
+d) ||
+                     '_' ||
+                     to_char(:new.org_id)||
+                     '_s.nextval trx_number ' ||
+                     'from dual ',
+                     dbms_sql.NATIVE);
+
+      dbms_sql.define_column(l_trx_num_cursor, 1,
+ l_trx_number, 20);
+
+      l_count := dbms_sql.execute_and_fetch(l_trx
+_num_cursor,TRUE);
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> Ejecuto Query');
+
+      dbms_sql.column_value(l_trx_num_cursor, 1,
+l_trx_number);
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> l_trx_number: '||l_trx_number);
+
+      dbms_sql.close_cursor(l_trx_num_cursor);
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> Cierra cursor');
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> Nro. TRX: '||l_document_letter || '-' ||
+                         l_branch_number ||  '-'
+||lpad(l_trx_number,8,'0'));
+
+      :new.trx_number := l_document_letter || '-'
+ ||
+                         l_branch_number ||  '-'
+||
+                         lpad(l_trx_number,8,'0')
+;
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> new.trx_number: '||:new.trx_number);
+
+      IF :new.trx_date < l_last_trx_date THEN
+          xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_B
+I_TRG -> new.trx_date < l_last_trx_date');
+         :new.trx_date := l_last_trx_date;
+      ELSE
+         xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI
+_TRG -> new.trx_date >= l_last_trx_date - new.trx_
+date: '||:new.trx_date);
+         UPDATE ra_batch_sources
+            SET global_attribute4 = to_char(:new.
+trx_date,'RRRR/MM/DD HH24:MI:SS')
+          WHERE batch_source_id = l_imported_sour
+ce_id;
+      END IF;
+
+      xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TR
+G -> new.trx_date: '||:new.trx_date);
+
+   END IF;
+
+   xx_debug_pk.DEBUG('XX_RA_CUSTOMER_TRX_BI_TRG
+-');
+
+ --  commit;
+
+END;
+
+>>> 4. XX_RA_CUSTOMER_TRX_ALL_BIU_TRG (RA_CUSTOMER_TRX_ALL, INSERT/UPDATE)
+TIPO: BEFORE EACH ROW | EVENTO: INSERT OR UPDATE | WHEN: NEW.GLOBAL_ATTRIBUTE17 IS NULL OR NEW.GLOBAL_ATTRIBUTE16 IS NULL
+
+DECLARE
+    v_country varchar2(50);
+    v_origen  number;
+    v_nro     varchar2(50);
+    v_batch_id number;
+    v_vto     varchar2(50);
+    v_tipo    varchar2(50);
+    v_bar_code JG_ZZ_AR_SRC_TRX_TY_ALL.numeric_ba
+r_code%type;
+    v_cae     varchar2(50);  --factura electronic
+a
+
+BEGIN
+
+ xx_debug_pk.debug ('XX_RA_CUSTOMER_tRX_ALL_BIU_T
+RG + ');
+ v_country := fnd_profile.value('JGZZ_COUNTRY_COD
+E');
+ xx_debug_pk.debug ('v_country:' || v_country);
+
+  IF v_country = 'AR' THEN
+
+
+	 -- heredo el contexto global.
+     :new.global_attribute_category := 'JL.AR.ARX
+TWMAI.TGW_HEADER';
+
+     v_batch_id :=  :new.batch_source_id;
+
+    BEGIN
+      SELECT  to_number(global_attribute1)
+             ,global_attribute8
+             ,substr(global_attribute9,1,10)
+             ,batch_source_type
+             ,global_attribute20  --factura elect
+ronica
+        INTO  v_origen
+             ,v_nro
+             ,v_vto
+             ,v_tipo
+             ,v_cae --factura electronica
+        FROM ra_batch_sources_all
+       WHERE batch_source_id = :new.batch_source_
+id
+         AND org_id          = :new.org_id;
+    EXCEPTION
+      WHEN OTHERS THEN
+        null;
+    END;
+
+xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.v_ori
+gen:' || v_origen);
+xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.v_nro
+:' || v_nro);
+xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.v_vto
+:' || v_vto);
+xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.v_tip
+o:' || v_tipo);
+
+    IF v_tipo = 'INV' THEN
+
+	-- todmo los datos del importado relacionado.
+      BEGIN
+        v_batch_id := v_origen;
+        SELECT  global_attribute8
+               ,substr(global_attribute9,1,10)
+          INTO  v_nro
+               ,v_vto
+          FROM  ra_batch_sources_all
+         WHERE  batch_source_id = v_origen
+           AND  org_id          = :new.org_id;
+      EXCEPTION
+        WHEN OTHERS THEN
+          null;
+      END;
+   END IF;
+
+    	xx_debug_pk.debug ('v_origen:' || v_origen);
+
+	--- obtengo el nro de codigo de barra
+	BEGIN
+		select numeric_bar_code
+		into v_bar_code
+		from JG_ZZ_AR_SRC_TRX_TY_ALL
+		where batch_source_id = v_batch_id and
+			cust_trx_type_id = :new.cust_trx_type_id;
+
+	EXCEPTION
+		when others then null;
+
+	END;
+   	xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.v
+_origen:' || v_origen);
+	xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.2v_v
+to:' || v_vto);
+	xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.3v_n
+ro:' || v_nro);
+    	xx_debug_pk.debug ('RA_CUSTOMER_TRX_ALL_BIU.
+v_bar_code:' || v_bar_code);
+    :new.global_attribute16 := v_bar_code;
+
+    IF v_cae is null THEN  --factura electronica
+      :new.global_attribute17 := v_nro;
+      :new.global_attribute18 := v_vto;
+    END IF;
+    xx_debug_pk.debug ('XX_RA_CUSTOMER_tRX_ALL_BI
+U_TRG - ');
+  END IF;
+
+EXCEPTION
+    WHEN others THEN
+   xx_debug_pk.DEBUG('-TRIGGER - AR.XX_RA_CUSTOME
+R_TRX_ALL_TRG: ' || SQLERRM);
+END;
+
+>>> 5. XX_EX_AR_CUSTOMER_TRX_LE_BIU (RA_CUSTOMER_TRX_ALL, INSERT/UPDATE)
+TIPO: BEFORE EACH ROW | EVENTO: INSERT OR UPDATE | WHEN:
+
+DECLARE
+  l_errmsg             VARCHAR2(2000);
+  l_legal_entity_id    NUMBER;
+  l_org_id             NUMBER;
+
+BEGIN
+
+   xx_debug_pk.debug( ' + trigger XX_EX_AR_CUSTOM
+ER_TRX_LE_BIU');
+
+   IF :NEW.created_from = 'XX_EX_POSTFACTURACION'
+ OR :NEW.created_from = 'XX_EX_PREFACTURACION' THE
+N
+     l_org_id := :NEW.org_id;
+
+     SELECT xlp.legal_entity_id
+     INTO l_legal_entity_id
+     FROM xle.xle_registrations xlr ,
+          xle.xle_entity_profiles xlp,
+          xle_le_ou_ledger_v xlul
+     WHERE xlr.source_table     = 'XLE_ENTITY_PRO
+FILES'
+     AND xlr.effective_to    IS NULL
+     AND xlr.identifying_flag = 'Y'
+     AND xlr.source_id        = xlp.legal_entity_
+id
+     AND xlul.legal_entity_id = xlr.source_id
+     AND xlul.operating_unit_id = l_org_id
+     ;
+
+     :NEW.legal_entity_id := l_legal_entity_id;
+   END IF;
+
+   xx_debug_pk.debug(' - trigger XX_EX_AR_CUSTOME
+R_TRX_LE_BIU');
+
+EXCEPTION
+  WHEN OTHERS THEN
+    l_errmsg := 'XX_EX_AR_CUSTOMER_TRX_LE_BIU ' |
+| SQLERRM ;
+    RAISE_APPLICATION_ERROR( -20000, l_errmsg);
+END;
+
+>>> 6. XX_AR_CASH_RECEIPTS_ALL_BI y XX_DEPOSIT_DATE_TRG (AR_CASH_RECEIPTS_ALL)
+--- XX_DEPOSIT_DATE_TRG | BEFORE EACH ROW | INSERT OR UPDATE | WHEN:
+--- XX_AR_CASH_RECEIPTS_ALL_BI | BEFORE EACH ROW | INSERT | WHEN:
+
+DECLARE
+
+  v_deposit_date     DATE;
+
+BEGIN
+/* $Header: XX_DEPOSIT_DATE_TRG 1.0 17-07-2007 po
+rting ship $ */
+
+IF :new.attribute15 IS NOT NULL THEN
+
+	-- Paso el atributo15 de formato char a formato
+date
+	v_deposit_date := TO_DATE(:new.attribute15, 'YYY
+Y/MM/DD HH24:MI:SS');
+
+	-- Actualizo campo deposit_date
+	:new.deposit_date := v_deposit_date;
+
+END IF;
+
+EXCEPTION
+  WHEN others THEN
+	null;
+END;
+DECLARE
+
+    ---------------------
+    -- Variables locales
+    ---------------------
+    l_rowid        ROWID;
+    l_flex_value   VARCHAR2(150);
+    l_msg_error    VARCHAR2(2000);
+    l_doc_seq_id   NUMBER;
+    l_seq_name     VARCHAR2(30);
+    l_next_seq     NUMBER;
+
+BEGIN
+
+    ---------------------------------------------
+
+    -- Si no tengo valor para la opcion de perfil
+
+    -- que indica la secuencia salgo.
+    ---------------------------------------------
+
+    l_doc_seq_id := Fnd_Profile.Value('XX_AR_RECE
+IPTS_CH3_SEQUENCE_ID');
+    IF (l_doc_seq_id IS NULL) THEN
+        RETURN;
+    END IF;
+
+    ---------------------------------
+    -- Obtengo el metodo de recepcion
+    ---------------------------------
+    BEGIN
+        SELECT rowid
+          INTO l_rowid
+          FROM ar_receipt_methods
+         WHERE receipt_method_id = :NEW.receipt_m
+ethod_id;
+
+    EXCEPTION
+        WHEN no_data_found THEN
+            NULL;
+        WHEN others THEN
+            RAISE_APPLICATION_ERROR(-20001, 'Trig
+ger XX_AR_CASH_RECEIPTS_ALL_AI error (1): '||
+                                    SQLERRM);
+    END;
+
+    IF (l_rowid IS NULL) THEN
+        RETURN;
+    END IF;
+
+    ---------------------------------------------
+---------------
+    -- Obtengo el segmento que indica si correspo
+nde a la custom
+    -- cheques de terceros.
+    ---------------------------------------------
+---------------
+    IF (NOT xx_util_pk.dff_get_val
+                    (p_appl_short_name   => 'AR'
+                    ,p_desc_flex_name    => 'AR_R
+ECEIPT_METHODS'
+                    ,p_rowid             => l_row
+id
+                    ,p_desc_flex_context => 'Glob
+al Data Elements'
+                    ,p_desc_flex_column  => 'XX_A
+R_CHECK_3'
+                    ,p_desc_flex_value   => l_fle
+x_value
+                    ,p_mesg_error        => l_msg
+_error
+                    ) ) THEN
+        RAISE_APPLICATION_ERROR(-20001, 'Trigger
+XX_AR_CASH_RECEIPTS_ALL_AI error (2): '||
+                                l_msg_error);
+    END IF;
+
+    IF (l_flex_value IS NULL OR LTRIM(RTRIM(l_fle
+x_value)) != 'Y') THEN
+        RETURN;
+    END IF;
+
+
+    ------------------------------------
+    -- Obtengo el nombre de la secuencia
+    ------------------------------------
+    BEGIN
+        SELECT db_sequence_name
+          INTO l_seq_name
+          FROM fnd_document_sequences
+         WHERE doc_sequence_id = l_doc_seq_id;
+    EXCEPTION
+        WHEN others THEN
+            RAISE_APPLICATION_ERROR(-20001, 'Trig
+ger XX_AR_CASH_RECEIPTS_ALL_AI error (4): '||
+                                    SQLERRM);
+    END;
+
+    ---------------------------------
+    -- Obtengo la siguiente secuencia
+    ---------------------------------
+    BEGIN
+        l_next_seq := FND_SEQNUM.get_next_auto_se
+q(l_seq_name);
+    EXCEPTION
+        WHEN Others THEN
+            RAISE_APPLICATION_ERROR(-20001, 'Trig
+ger XX_AR_CASH_RECEIPTS_ALL_AI error (5): '||
+                                    SQLERRM);
+    END;
+
+    :NEW.doc_sequence_value  := l_next_seq;
+    :NEW.doc_sequence_id     := l_doc_seq_id;
+
+END;
+
+===== FIN =====

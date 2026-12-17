@@ -1,0 +1,216 @@
+---------------------------------------------------------------------------------------------------------------
+-- Scripts para depurar tablas XX (la 3 que mas espacio en disco ocupan)
+---------------------------------------------------------------------------------------------------------------
+-- 	XX_INTOUT_TRX_REPORTS		23.56 gb (despues de depurar ocuparía entre 3 y 5 mb aproximadamente)
+--		Scripts mas abajo, la idea es buscar la organizacion a la que pertenecen los registros
+--		analizando el id del concurrente asociado al registro.
+--		Hay gran cantidad de concurrentes que ya fueron depurados, 
+--		los registros correspondientes a esos concurrentes se eliminarian
+--		para los demas concurrentes se conservan los que corresponden a Buyanor
+
+--	XX_OM_ARSA_ERROR_PICK_INV	 8.32 gb
+--		Esta tabla tiene ultimo registro generado el 30/05/2025 para un producto de Arsa, 
+--		sus dependencias hacen referencia a procedimientos con nombre Arsa, 
+--		estimo que no es usada por Buy, propongo trunc
+
+-- 	XX_INV_MARC_TRAN			 4.12 gb  (despues de depurar quedarian alrededor de 780 mb)
+--		Se eliminan registros que no son de Buyanor filtrando por set_of_books_id
+---------------------------------------------------------------------------------------------------------------
+
+---------------------------------------------------------------------------------------------------------------
+-- Query que muestra las tablas XX que mas GB ocupan:
+--	Las que tienen ORG_ID se podrían depurar sin problemas, el inconveniente es con las que no lo tienen
+---------------------------------------------------------------------------------------------------------------
+SELECT s.owner, s.segment_name tabla,
+       ROUND(SUM(s.bytes)/1024/1024/1024,2) gb,
+       MAX(CASE WHEN c.column_name = 'ORG_ID' THEN 'SI' ELSE 'NO' END) tiene_org_id
+FROM dba_segments s
+LEFT JOIN dba_tab_columns c
+       ON c.owner = s.owner AND c.table_name = s.segment_name AND c.column_name = 'ORG_ID'
+WHERE s.segment_name LIKE 'XX%' AND s.segment_type LIKE 'TABLE%'
+GROUP BY s.owner, s.segment_name
+ORDER BY gb DESC;
+
+
+---------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------
+-- XX_OM_ARSA_ERROR_PICK_INV
+
+-- Truncar
+TRUNCATE TABLE bolinf.XX_OM_ARSA_ERROR_PICK_INV;
+
+
+
+
+---------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------
+-- XX_INTOUT_TRX_REPORTS
+
+-- Paso 0:  Esto ya fue ejecutado en PAI y detecte que todos los registros para los cuales aún existe el concurrente
+-- 			pertenecen a Buyanor. 
+--			Lo que voy a hacer es eliminar todos los registros para los cuales el request que los origino ya fue eliminado
+
+-- Tabla auxiliar que tiene todos los requests
+CREATE TABLE apps.xx_tmp_req_ids NOLOGGING AS
+SELECT /*+ PARALLEL(t, 8) */ DISTINCT request_id
+FROM bolinf.xx_intout_trx_reports t
+WHERE request_id IS NOT NULL;
+
+-- Indexar tabla de requests
+CREATE INDEX apps.xx_tmp_req_ids_n1 ON apps.xx_tmp_req_ids(request_id) NOLOGGING;
+
+-- Query que identifica ORG_ID de cada registro en funcion del request
+SELECT /*+ LEADING(tmp) USE_NL(fcr) */
+       fcr.org_id,
+       hou.name AS operating_unit_name,
+       frt.responsibility_name,
+       fcp.concurrent_program_name,
+       fcpt.user_concurrent_program_name,
+       fcr.argument_text, -- Aquí suelen verse los parámetros (ej: Ledger ID, Org ID, Fechas)
+       COUNT(tmp.request_id) AS cantidad_requests
+FROM apps.xx_tmp_req_ids tmp
+LEFT JOIN apps.fnd_concurrent_requests fcr
+  ON tmp.request_id = fcr.request_id
+LEFT JOIN apps.hr_operating_units hou
+  ON fcr.org_id = hou.organization_id
+LEFT JOIN apps.fnd_responsibility_tl frt
+  ON fcr.responsibility_id = frt.responsibility_id
+  AND fcr.responsibility_application_id = frt.application_id
+  AND frt.language = 'ESA' -- Cambiar a 'US' si es necesario
+LEFT JOIN apps.fnd_concurrent_programs fcp
+  ON fcr.concurrent_program_id = fcp.concurrent_program_id
+  AND fcr.program_application_id = fcp.application_id
+LEFT JOIN apps.fnd_concurrent_programs_tl fcpt
+  ON fcp.concurrent_program_id = fcpt.concurrent_program_id
+  AND fcp.application_id = fcpt.application_id
+  AND fcpt.language = 'ESA'
+GROUP BY fcr.org_id,
+         hou.name,
+         frt.responsibility_name,
+         fcp.concurrent_program_name,
+         fcpt.user_concurrent_program_name,
+         fcr.argument_text
+ORDER BY cantidad_requests DESC;
+
+
+-- Paso 1: Generar las tablas temporales con los registros a conservar (todos los que tienen request relacionado, ver paso 0)
+-- 	Usuario: APPS
+
+-- Generar tabla temporal
+CREATE TABLE bolinf.xx_intout_trx_reports_new
+TABLESPACE INTFD
+AS
+SELECT /*+ ORDERED USE_NL(t) */ t.*
+FROM bolinf.xx_intout_trx_reports t
+WHERE t.request_id IN (
+    SELECT tmp.request_id
+    FROM apps.xx_tmp_req_ids tmp
+    JOIN apps.fnd_concurrent_requests fcr
+      ON tmp.request_id = fcr.request_id
+);
+
+-- Validar cantidad de registros copiados contra los que se deben conservar
+SELECT (SELECT /*+ ORDERED USE_NL(t) INDEX(t XX_INTOUT_TRX_REPORTS_N1) */ COUNT(*)
+        FROM apps.xx_tmp_req_ids tmp
+        JOIN apps.fnd_concurrent_requests fcr ON tmp.request_id = fcr.request_id
+        JOIN bolinf.xx_intout_trx_reports t ON t.request_id = tmp.request_id) AS esperadas,
+       (SELECT COUNT(*) FROM bolinf.xx_intout_trx_reports_new) AS respaldadas
+FROM dual;
+
+-- Truncar
+TRUNCATE TABLE bolinf.xx_intout_trx_reports;
+
+-- Insertar desde la temporal
+INSERT /*+ APPEND */ INTO bolinf.xx_intout_trx_reports
+SELECT * FROM bolinf.xx_intout_trx_reports_new;
+
+COMMIT;
+
+-- Actualizar estadisticas
+BEGIN
+  DBMS_STATS.GATHER_TABLE_STATS(
+    ownname => 'BOLINF',
+    tabname => 'XX_INTOUT_TRX_REPORTS',
+    cascade => TRUE -- Actualiza también estadísticas de los índices
+  );
+END;
+
+-- Verificar que los indices esten validos
+SELECT index_name, status
+FROM dba_indexes
+WHERE table_owner = 'BOLINF'
+  AND table_name = 'XX_INTOUT_TRX_REPORTS';
+
+-- Eliminar tablas auxiliares
+DROP TABLE bolinf.xx_intout_trx_reports_new PURGE;
+DROP TABLE apps.xx_tmp_req_ids PURGE;
+
+---------------------------------------------------------------------------------------------------------------
+QUEDA PARA PEPE EJECUTAR EL RESIZE DE: INTFD y INTFX 
+---------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+---------------------------------------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------------------------------
+-- XX_INV_MARC_TRAN
+---------------------------------------------------------------------------------------------------------------
+
+-- Paso 1: Generar las tablas temporales con los registros a conservar (6001, 6002, 6003)
+-- 	Usuario: APPS
+-- 	Utilizamos NOLOGGING y PARALLEL para acelerar al máximo la extracción y evitar generar gigabytes innecesarios de Archive Logs.
+---------------------------------------------------------------------------------------------------------------
+-- 1.1 BOLINF.XX_INV_MARC_TRAN: Esta tabla no tiene ORG_ID, pero puedo hacer un join y filtrar por set_of_books_id
+CREATE TABLE BOLINF.XX_INV_MARC_TRAN_TMP NOLOGGING PARALLEL 8 AS
+SELECT T.* 
+FROM BOLINF.XX_INV_MARC_TRAN T 
+INNER JOIN apps.org_organization_definitions ood ON T.ORGANIZATION_ID=ood.organization_id AND OOD.set_of_books_id in (6001, 6002, 6003) ;
+ 
+---------------------------------------------------------------------------------------------------------------
+-- Paso 2: Borrar todo el contenido de las tablas originales (TRUNCATE)
+---------------------------------------------------------------------------------------------------------------
+-- Verificar si existen constraints referenciales activas antes de truncar
+--	YA FUE EJECUTADO EN PRODUCCION Y NO EXISTEN CONSTRAINTS
+SELECT owner, constraint_name, table_name, status
+FROM dba_constraints
+WHERE r_owner = 'BOLINF'
+  AND r_constraint_name IN (
+      SELECT constraint_name FROM dba_constraints 
+      WHERE owner = 'BOLINF' 
+        AND table_name IN ('XX_INV_MARC_TRAN')
+  );
+  
+-- Truncar
+TRUNCATE TABLE BOLINF.XX_INV_MARC_TRAN DROP STORAGE;
+
+---------------------------------------------------------------------------------------------------------------
+-- Paso 3: Reimportar los registros en las tablas limpias y reconstruir estadísticas
+---------------------------------------------------------------------------------------------------------------
+-- 3.1 Deshabilitar temporalmente índices no únicos y únicos (si no tienen constraints activas)
+-- Nota: Si algún índice soporta una Primary Key o Unique Constraint, Oracle impedirá el INSERT si está UNUSABLE; 
+-- en ese caso, es mejor hacer el INSERT /*+ APPEND */ directamente o deshabilitar la constraint primero.
+
+ALTER SESSION ENABLE PARALLEL DML;
+
+-- 3.2 Insertar
+INSERT INTO BOLINF.XX_INV_MARC_TRAN
+SELECT * FROM BOLINF.XX_INV_MARC_TRAN_TMP;
+COMMIT;
+
+
+---------------------------------------------------------------------------------------------------------------
+-- Paso 4: Limpieza de temporales, estadísticas y verificación final 
+---------------------------------------------------------------------------------------------------------------
+-- 4.0 Verificar cantidades entre tablas temporales y las que recibieron los registros
+select count * from BOLINF.XX_INV_MARC_TRAN;
+select count * from BOLINF.XX_INV_MARC_TRAN_TMP;
+
+-- 4.1 Eliminar tablas temporales
+DROP TABLE BOLINF.XX_INV_MARC_TRAN_TMP PURGE;
+
+-- 4.2 Recolectar estadísticas de EBS (Obligatorio para el optimizador de Oracle EBS)
+BEGIN
+    fnd_stats.gather_table_stats(ownname => 'BOLINF', tabname => 'XX_INV_MARC_TRAN', percent => 10, degree => 8);
+END;

@@ -1,0 +1,202 @@
+ PROCEDURE recalculate_price;
+END PO_LINES_SPECIAL;
+ PL/SQL DE
+PL/SQL Library
+MINGUS
+POXPOPOL_tmpb1
+PO_LINES_SPECIAL
+(IPACKAGE BODY PO_LINES_SPECIAL IS
+---------------------------------------------------------------------------
+--Name: recalculate_price
+--Pre-reqs: None.
+--Modifies: Block items:po_lines.unit_price, po_lines.unit_price_db,
+-- po_lines.base_unit_price, po_lines.manual_price_change_flag
+--Locks: None.
+--Function:
+-- Calls the pricing API to determine the price for this line based on its
+-- pricing attributes, such as quantity, need-by-date, ship-to-org etc, and
+-- copies the new price to the line. Also sets the manual_price_change_flag
+-- to 'N'
+--Parameters: none
+------------------------------------------------------------------------------- 
+PROCEDURE recalculate_price IS
+ l_cumulative_flag boolean;
+ l_price po_lines.unit_price%TYPE := NULL;
+ l_po_line_id po_lines.po_line_id%TYPE := NULL;
+ l_min_shipment_num po_line_locations.shipment_num%TYPE := NULL;
+ l_ship_to_location_id po_line_locations.ship_to_location_id%TYPE := NULL;
+ l_ship_to_organization_id po_line_locations.ship_to_organization_id%TYPE := NULL;
+ l_need_by_date po_line_locations.need_by_date%TYPE := NULL;
+ l_line_location_id po_line_locations.line_location_id%TYPE := NULL;
+ l_org_id po_lines.org_id%TYPE;
+ l_contract_id po_lines.contract_id%TYPE;
+ l_order_header_id po_lines.po_header_id%TYPE;
+ l_order_line_id po_lines.po_line_id%TYPE;
+ l_creation_date po_lines.creation_date%TYPE;
+ l_item_id po_lines.item_id%TYPE;
+ l_item_revision po_lines.item_revision%TYPE;
+ l_category_id po_lines.category_id%TYPE;
+ l_line_type_id po_lines.line_type_id%TYPE;
+ l_vendor_product_num po_lines.vendor_product_num%TYPE;
+ l_vendor_id po_headers.vendor_id%TYPE;
+ l_vendor_site_id po_headers.vendor_site_id%TYPE;
+ l_uom po_lines.unit_meas_lookup_code%TYPE;
+ l_in_unit_price po_lines.unit_price%TYPE; 
+ l_currency_code po_headers.currency_code%TYPE; 
+ l_base_unit_price po_lines.base_unit_price%TYPE;
+ l_from_line_location_id po_line_locations.line_location_id%TYPE;
+ l_return_status VARCHAR2(1);
+BEGIN
+ --Make sure there is a source doc before we call pricing API
+ --<BUG 5417008> pricing API should get called for all document type from Enter PO form.
+ --IF(name_in('po_headers.type_lookup_code') = 'STANDARD' AND
+ IF (name_in('po_lines.from_header_id') is not null OR
+ name_in('po_lines.contract_id') is not null) THEN
+ l_po_line_id := name_in('po_lines.po_line_id');
+ PO_SOURCING2_SV.get_min_shipment_num(l_po_line_id, l_min_shipment_num);
+ /*
+ SQL What: Get the ship-to-location-id, ship-to-organization-id, need-by-date
+ and line-location-id of the 1st shipment if it exists.
+ SQL Why: We need to get these IDs from the database because we need them for
+ the _first_ shipment, not the one the cursor is at.
+ */
+ BEGIN
+ select poll.ship_to_location_id, poll.ship_to_organization_id, poll.need_by_date,
+ poll.line_location_id
+ into l_ship_to_location_id, l_ship_to_organization_id, l_need_by_date,
+ l_line_location_id
+ from po_line_locations_all poll
+ where poll.po_line_id = l_po_line_id
+ and poll.shipment_num = l_min_shipment_num;
+ EXCEPTION
+ when others then
+ null;
+ END;
+ l_cumulative_flag := FALSE;
+ /* Bug 2772421 START */
+ /*
+ If the shipment level need-by-date is not available, then the line level
+ need-by-date is used.
+ Bug 2816114.
+ Use app_date.field_to_date() to obtain and convert the line level
+ need_by_date from char to date instead of using name_in() a
+ to_date() 
+ */
+-- if (l_need_by_date is null) then
+-- Bug#4219853 added the following 'and' condition to check need by is not equal to multiple
+ if (l_need_by_date is null)
+ and (name_in('po_lines.need_by') <> name_in('parameter.multiple_dsp'))then
+ --< NBD TZ/Timestamp FPJ Start >
+ --l_need_by_date := app_date.field_to_date('po_lines.need_by');
+ l_need_by_date := APP_DATE.displayDT_to_date(
+ name_in('PO_LINES.need_by'));
+ --< NBD TZ/Timestamp FPJ End >
+ end if;
+ /*
+ If the shipment ship-to-location-id or ship-to-organization-id is null, then use
+ the header level ship-to-location-id or ship-to-organization-id
+ */
+ if (l_ship_to_location_id is null) then
+ if name_in('PO_HEADERS.SHIP_TO_LOCATION_ID') is not null then
+ l_ship_to_location_id := to_number(name_in('PO_HEADERS.SHIP_TO_LOCATION_ID'));
+ else
+ l_ship_to_location_id := to_number(name_in('GLOBAL.PO_SHIP_TO_LOCATION_ID'));
+ end if;
+ end if;
+ if (l_ship_to_organization_id is null) then
+ if name_in('global.po_ship_to_organization_id') is not null then
+ l_ship_to_organization_id := to_number(name_in('GLOBAL.PO_SHIP_TO_ORGANIZATION_ID'));
+ elsif name_in('po_headers.ship_to_org_id') is not null then
+ l_ship_to_organization_id := to_number(name_in('po_headers.ship_to_org_id'));
+ else
+ l_ship_to_organization_id := to_number(name_in('po_startup_values.org_id'));
+ end if;
+ end if;
+ /* Bug 2772421 END */
+ -- <Manual Price Override FPJ>
+ -- If we are on the lines block and there is a single need-by-date,
+ -- use Need-by Date on the line
+ IF(name_in('system.current_block') = 'PO_LINES' and
+ name_in('PARAMETER.multiple_dsp') <> name_in('PO_LINES.NEED_BY')) THEN
+ l_need_by_date := APP_DATE.displayDT_to_date(name_in('PO_LINES.need_by'));
+ END IF;
+ /* Call the server side PL/SQL Pricing API */
+ -- <FPJ Advanced Price START>
+ l_org_id := to_number(name_in('po_startup_values.org_id'));
+ l_contract_id := to_number(name_in('po_lines.contract_id'));
+ l_order_header_id := to_number(name_in('po_lines.po_header_id'));
+ l_order_line_id := to_number(name_in('po_lines.po_line_id'));
+ l_creation_date := APP_DATE.FIELD_TO_DATE('po_lines.creation_date', FALSE);
+ l_item_id := to_number(name_in('po_lines.item_id'));
+ l_item_revision := name_in('po_lines.item_revision');
+ l_category_id := to_number(name_in('po_lines.category_id'));
+ l_line_type_id := to_number(name_in('po_lines.line_type_id'));
+ l_vendor_product_num:= name_in('po_lines.vendor_product_num');
+ l_vendor_id := to_number(name_in('po_headers.vendor_id'));
+ l_vendor_site_id := to_number(name_in('po_headers.vendor_site_id')); 
+ l_currency_code := name_in('po_headers.currency_code'); 
+ l_uom := name_in('po_lines.unit_meas_lookup_code');
+ -- Bug 3343892, pass base_unit_price
+ -- Bug 3417479, always pass base_unit_price even it is null
+ /* bug 14210037 */
+ -- Assigned correct values from po_lines.base_unit_price and po_lines.unit_price 
+ -- into l_base_unit_price and l_in_unit_price 
+ --l_in_unit_price := to_number(name_in('po_lines.base_unit_price')); 
+ l_in_unit_price := to_number(name_in('po_lines.unit_price')); 
+ l_base_unit_price := to_number(name_in('po_lines.base_unit_price')); 
+ /* bug 14210037 */
+ PO_SOURCING2_SV.get_break_price
+ ( p_api_version => 1.0
+ , p_order_quantity => name_in('po_lines.quantity')
+ , p_ship_to_org => l_ship_to_organization_id
+ , p_ship_to_loc => l_ship_to_location_id
+ , p_po_line_id => name_in('po_lines.from_line_id')
+ , p_cum_fl
+ag => l_cumulative_flag
+ , p_need_by_date => trunc(l_need_by_date) --< NBD TZ/Timestamp > 
+ , p_line_location_id=>l_line_location_id
+ , p_contract_id => l_contract_id
+ , p_org_id => l_org_id
+ , p_supplier_id => l_vendor_id
+ , p_supplier_site_id=>l_vendor_site_id
+ , p_creation_date => l_creation_date
+ , p_order_header_id=> l_order_header_id
+ , p_order_line_id => l_order_line_id
+ , p_line_type_id => l_line_type_id
+ , p_item_revision => l_item_revision
+ , p_item_id => l_item_id
+ , p_category_id => l_category_id
+ , p_supplier_item_num=>l_vendor_product_num
+ , p_in_price => l_in_unit_price
+ , p_uom => l_uom
+ , p_currency_code => l_currency_code -- Bug 3564863
+ , x_base_unit_price=> l_base_unit_price
+ , x_price_break_id => l_from_line_location_id
+ , x_price => l_price
+ , x_return_status => l_return_status
+ );
+ -- <FPJ Advanced Price END>
+ IF (l_return_status <> 'S') THEN
+ RAISE form_trigger_failure;
+ END IF;
+ -- Bug 3342804. Override Negotiated_by_preparer_flag if call to Advance Pricing returns a price.
+ PO_LINES_C22.negotiated_by_preparer_flag(null);
+ /* Copy the price obtained back to the Form */
+ -- Bug 3417479, Do not copy NULL price
+ IF (l_price IS NOT NULL) THEN
+ copy (l_from_line_location_id, 'PO_LINES.from_line_location_id'); -- BUG# 20125818
+ copy(l_price, 'po_lines.unit_price');
+ copy(l_price, 'po_lines.unit_price_db');
+ copy('N', 'po_lines.manual_price_change_flag');
+ -- <FPJ Advanced Price START>
+ copy (l_base_unit_price, 'PO_LINES.base_unit_price');
+ -- <FPJ Advanced Price END>
+ po_lines_c23.maintain_po_total; --bug 3495772 Manual Price Override
+ END IF; /*IF (l_price IS NOT NULL)*/
+ END IF; -- if we have a source doc
+ 
+EXCEPTION
+ WHEN OTHERS THEN
+ PO_MESSAGE_S.sql_error('PO_LINES_SPECIAL.recalculate_price','000',sqlcode);
+ RAISE form_trigger_failure;
+END recalculate_price;

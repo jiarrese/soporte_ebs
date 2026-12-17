@@ -1,0 +1,433 @@
+#=======================================================================#
+#                                                                       #
+# Program:      XXGENLDR.prog                                           #
+# Description:  Programa de procesamiento gnerico de Loaders            #
+#                                                                       #
+#=======================================================================#
+echo Comenzando procesamiento de Archivos
+
+function send_mail () {
+  v_to=$1
+  v_subject="Loader: "$2
+  v_log=$3
+  v_bad=$4
+
+  echo "To: $v_to" > /tmp/temp.mail.$$
+  echo "From:VICENTIN Loader Manager" >> /tmp/temp.mail.$$
+  echo "Subject: Loader: $2" >> /tmp/temp.mail.$$
+  echo " " >> /tmp/temp.mail.$$
+  echo "Error procesando request_id "$v_request_id
+
+  if [ -f $v_log ]
+  then
+       uuencode $v_log `basename $v_log` >> /tmp/temp.mail.$$
+  fi
+
+  if [ -f $v_bad ]
+  then
+       uuencode $v_bad `basename $v_bad` >> /tmp/temp.mail.$$
+  fi
+
+  /usr/lib/sendmail -t < /tmp/temp.mail.$$
+  rm /tmp/temp.mail.$$
+}
+
+function run_ldr () {
+  v_datfile=${v_incoming_dir}/${1};
+  v_datfile_p=${v_processed_dir}/${1};
+  v_loader=${v_ctl_dir}/${2};
+  v_title=$3
+  v_mail_to=$4
+  v_logfile=${v_work_dir}/`basename $v_datfile .dat`.log
+  v_badfile=${v_work_dir}/`basename $v_datfile .dat`.bad
+  rm v_logfile v_badfile 2>/dev/null
+  echo "Procesando "${v_title}": "${v_datfile}" "${2}
+  v_error_msg=""
+
+  if [ -f "$v_loader" ]
+  then
+    sqlldr $FCP_LOGIN  data=${v_datfile} control=${v_loader} log=${v_logfile} bad=${v_badfile}
+    if [ $? -ne 0 ]
+      then
+        echo " ERROR: No se pudo realizar la carga del archivo $v_datfile "
+        cat $v_logfile
+        v_cod_error=1
+      else
+        echo " Archivo $v_datfile cargado correctamente "
+    fi
+  else
+    v_error_msg="No se encontro archivo de control $v_loader "
+    echo $v_error_msg
+    echo $v_error_msg > ${v_logfile}
+    v_cod_error=1
+    cp ${v_datfile} ${v_badfile}
+  fi;
+
+  if [ $v_datfile != $v_datfile_p ]
+  then
+    mv $v_datfile $v_datfile_p
+    status=$?
+    if [ $status -ne 0 ]
+    then
+       echo " Se ha producido un error al intentar"
+       echo " mover el archivo $v_datfile a $v_datfile_p"
+       echo " Se ha producido un error al intentar" >> ${v_logfile}
+       echo " mover el archivo $v_datfile a $v_datfile_p" >> ${v_logfile}
+       v_cod_error=1
+    else
+       echo " El archivo $v_datfile ha sido "
+       echo " renombrado como $v_datfile_p "
+    fi
+  fi
+
+  if [ $v_cod_error = 1 ]
+  then
+    send_mail "$v_mail_to" "$v_title" ${v_logfile} ${v_badfile}
+  fi
+
+  rm $v_logfile 2> /dev/null
+}
+
+no_load ()
+{
+  echo " " 
+  echo "El archivo "$1" - Loader "$2" no sera procesado"
+  echo "Lanzar concurrente especifico desde standard submission"
+  echo " "
+}
+
+# Los parametros del 1 al 4 son reservados de Apps
+# <user>/<password>
+#echo 1=$1
+echo 2=$2
+echo 3=$3
+echo 4=$4
+#Directorio de entrada de archivos
+#echo 5=$5
+#Directorio de trabajo
+#echo 6=$6
+#Directorio de procesados
+#echo 7=$7
+#Prefijo de Archivos a Procesar
+#echo 8=$8
+#Direcciones de Mail a informar en caso de error
+#echo 9=$9
+
+FCP_LOGIN=$1; export FCP_LOGIN
+v_incoming_dir=$5; export v_incoming_dir
+v_work_dir=$6; export v_work_dir
+v_processed_dir=$7; export v_processed_dir
+v_prefix=$8; export v_prefix
+v_mail=$9; export v_mail
+v_ctl_dir=$XBOL_TOP/bin; export v_ctl_dir
+
+# Este paso se debera cuando corra el proceso que pasa los archivos.
+#cp $INCOMING/*.dat $v_directorio_entrada_dat
+
+# Cambiar $XBOL_TOP por la variable de ambiente en unix que corresponda #
+
+cd $v_incoming_dir
+# Cambiar el nombre de archivo para cada Shell Script (no incluir el .dat) #
+
+for v_file in `ls ${v_prefix}*.dat 2> /dev/null`
+#
+# for v_file in `ls APSUPP*.dat APSITE*.dat APCONT*.dat APBENE*.dat \
+#                   APAWTY*.dat APAWCD*.dat \
+#                   APINIC*.dat APDIAR*.dat \
+#                   APRETL*.dat APLDAP*.dat \
+#                   ARCUST*.dat ARPROF*.dat ARCONT*.dat \
+#                   ALTACH*.txt PADRON*.txt BAJACH*.txt \
+#                   ARINIC*.dat ARRECI*.dat ARDIAR*.dat \
+#                   CEDNDL*.dat CETRCO*.dat \
+#                   ROFSDC*.dat ROFSDV*.dat ARLICRE*.dat ARDACL*.dat\
+#                   INITEM*.dat INCATE*.dat INTRAN*.dat APARREHD.dat\
+#                   ARRGLO*.dat ITEMSO*.dat CATEGO*.dat APRGLD*.dat APREIV*.dat \
+#                   2> /dev/null` 
+#              
+do
+   v_file_type=`echo $v_file | cut -c1-6`
+   v_cod_error=0
+   case "$v_file_type" in
+     "APSUPP") v_title="Proveedores - Cabeceras";
+               run_ldr $v_file XXAPSUPP.ctl $v_title "$v_mail"
+               ;;
+     "APSITE") v_title="Proveedores - Sucursales";
+               run_ldr $v_file XXAPSITE.ctl $v_title "$v_mail"
+               ;;
+     "APCONT") v_title="Proveedores - Contactos";
+               run_ldr $v_file XXAPCONT.ctl $v_title "$v_mail"
+               ;;
+     "ARLICR") v_title="Limites credito clientes";
+               run_ldr $v_file XXARACLI.ctl $v_title "$v_mail"
+               ;;
+     "ARDACL") v_title="Datos de Clientes";
+               run_ldr $v_file XXARDACL.ctl $v_title "$v_mail"
+               ;;
+     "ALTACH") v_title="Alta Cheques Rechazados";
+               run_ldr $v_file XXARCHEQ.ctl $v_title "$v_mail"
+               ;;
+     "PADRON") v_title="Padron de Cheques Rechazados";
+               run_ldr $v_file XXARPADR.ctl $v_title "$v_mail"
+               ;;
+     "BAJACH") v_title="Baja de Cheques Rechazados";
+               run_ldr $v_file XXARBAJA.ctl $v_title "$v_mail"
+               ;;
+     "APBENE") v_title="Proveedores - Beneficiarios";
+               run_ldr $v_file XXAPBENE.ctl $v_title "$v_mail"
+               ;;
+     "APAWTY") v_title="Proveedores - Tipo Retencion";
+               run_ldr $v_file XXAPAWTY.ctl $v_title "$v_mail"
+               ;;
+     "APAWCD") v_title="Proveedores - Codigo Retencion";
+               run_ldr $v_file XXAPAWCD.ctl $v_title "$v_mail"
+               ;;
+     "APBKAC") v_title="Proveedores - Cuentas  Bancarias";
+               run_ldr $v_file XXAPBKAC.ctl $v_title "$v_mail"
+               ;;
+     "APBKSU") v_title="Proveedores - Asignaciones a Cuentas Bancarias";
+               run_ldr $v_file XXAPBKSU.ctl $v_title "$v_mail"
+               ;;
+     "APINIC") v_title="AP Comprobantes - Carga Inicial";
+               run_ldr $v_file XXAPINIC.ctl $v_title "$v_mail"
+               ;;
+     "APDIAR") v_title="AP Comprobantes - Carga Diaria";
+               run_ldr $v_file XXAPDIAR.ctl $v_title "$v_mail"
+               ;;
+     "APRETL") v_title="AFIP - Retención Sustitutiva";
+               run_ldr $v_file XXAPRETL.ctl $v_title "$v_mail"
+               ;;
+     "APLDAP") v_title="AFIP - Emisores Apocrifos";
+               run_ldr $v_file XXAPLDAP.ctl $v_title "$v_mail"
+               ;;
+     "APEXIV") v_title="AFIP - RG17 - Exencion Retencion IVA";
+               run_ldr $v_file XXAPEXIV.ctl $v_title "$v_mail"
+               ;;
+     "APEXGN") v_title="AFIP - RG830 - Exencion Retencion Ganancias";
+               run_ldr $v_file XXAPEXGN.ctl $v_title "$v_mail"
+               ;;
+     "APLDOP") v_title="AFIP - RG1394 - Operadores de Granos";
+               run_ldr $v_file XXAPLDOP.ctl $v_title "$v_mail"
+               ;;
+     "APSISA") v_title="AFIP - RG4310 - SISA Operadores de Granos"
+               run_ldr $v_file XXAPSISA.ctl $v_title "$v_mail"
+               ;;
+     "APFACR") v_title="Listado de facturas de credito MiPyME"
+               run_ldr $v_file XXAPFACR.ctl $v_title "$v_mail"
+               ;;
+     "APIBCF") v_title="AP Padron IB CABA"
+               run_ldr $v_file XXAPIBCF.ctl $v_title "$v_mail"
+               ;;
+     "APIBTG") v_title="AP Padron IB Tucuman General"
+               run_ldr $v_file XXAPPATG.ctl $v_title "$v_mail"
+               ;;
+     "APIBTC") v_title="AP Padron IB Tucuman CM"
+               run_ldr $v_file XXAPPATC.ctl $v_title "$v_mail"
+               ;;
+     "APSESO") v_title="AFIP - RG1904 - Seguridad Social";
+               run_ldr $v_file XXAPSESO.ctl $v_title "$v_mail"
+               ;;
+     "APCFAR") v_title="ARCA - Control de Facturas";
+               run_ldr $v_file XXAPCFAR.ctl $v_title "$v_mail"
+               ;;
+     "APCNTR") v_title="Carga de Contratos";
+               run_ldr $v_file XXAPCNTR.ctl $v_title "$v_mail"
+               ;;
+
+     "ARCUST") v_title="Clientes";
+               run_ldr $v_file XXARCUST.ctl $v_title "$v_mail"
+               ;;
+     "ARPROF") v_title="Perfiles de Clientes";
+               run_ldr $v_file XXARPROF.ctl $v_title "$v_mail"
+               ;;
+     "ARCONT") v_title="Contactos de Clientes";
+               run_ldr $v_file XXARCONT.ctl $v_title "$v_mail"
+               ;;
+
+     "ARINIC") v_title="AR Comprobantes - Carga Inicial";
+               run_ldr $v_file XXARINIC.ctl $v_title "$v_mail"
+               ;;
+     "ROFSDC") v_title="AR Interface Cabecera Rofina";
+               run_ldr $v_file XXARDCRO.ctl $v_title "$v_mail"
+               ;;
+     "ROFSDV") v_title="AR Interface Lineas Rofina";
+               run_ldr $v_file XXARDVRO.ctl $v_title "$v_mail"
+               ;;
+     "APARRE") v_title="AP AR RG 3873";
+               run_ldr $v_file XXAPARHA.ctl $v_title "$v_mail"
+               ;;
+# Se elimino de la lista de archivo para ser ejecutado en forma standard
+     "ARRECI") v_title="AR Recibos - Carga Inicial";
+               run_ldr $v_file XXARRECI.ctl $v_title "$v_mail"
+               ;;
+     "ARDIAR") v_title="AR Comprobantes - Carga Diaria";
+               run_ldr $v_file XXARDIAR.ctl $v_title "$v_mail"
+               ;;
+     
+     "CEDNDL") v_title="Datanet Inicial";
+               run_ldr $v_file XXCEDNDL.ctl $v_title "$v_mail"
+               ;;
+     "CETRCO") v_title="Codigos de Transacciones";
+               run_ldr $v_file XXCETRCO.ctl $v_title "$v_mail"
+               ;;
+    
+     "INITEM") v_title="Carga Inicial de Items";
+               run_ldr $v_file XXINITEM.ctl $v_title "$v_mail"
+               ;;
+     "INCATE") v_title="Carga Inicial de Categorias";
+               run_ldr $v_file XXINCATE.ctl $v_title "$v_mail"
+               ;;
+     "INTRAN") v_title="Carga Inicial de Transacciones";
+               run_ldr $v_file XXINTRAN.ctl $v_title "$v_mail"
+               ;;
+
+     "ARRGLO") v_title="XX AR RG2226 - Loader";
+               run_ldr $v_file XXARRGLO.ctl $v_title "$v_mail"
+               ;;
+
+     "APREIV") v_title="XX AP Loader Reintegro IVA - Informe de Pagos";
+               run_ldr $v_file XXAPREIV.ctl %v_title "$v_mail"
+               ;;
+
+     "APRGLD") v_title="XX AP Loader RG1817";
+               run_ldr $v_file XXAPRGLD.ctl $v_title "v_mail"
+               ;;
+
+     "ITEMSO") v_title="XX INV Loader Items";
+               run_ldr $v_file XXITEMSF.ctl $v_title "v_mail"
+               ;;
+
+     "CATEGO") v_title="XX INV Loader Categorias";
+               run_ldr $v_file XXCATEGO.ctl $v_title "v_mail"
+               ;;
+
+     "MGRREM") v_title="Carga Inicial de Transacciones";
+               run_ldr $v_file XXIFIXRN.ctl $v_title "$v_mail"
+               ;;
+
+     "HIDROO") v_title="Carga Interfaz de Pedidos de Venta";
+               run_ldr $v_file XXOMHLOR.ctl $v_title "$v_mail"
+               ;;
+
+     "HIDROT") v_title="Carga Interfaz de Remitos y Facturas";
+               run_ldr $v_file XXOMHLTX.ctl $v_title "$v_mail"
+               ;;
+
+     "HIDRON") v_title="Carga Interfaz de Disponibilidad";
+               run_ldr $v_file XXOMHLAN.ctl $v_title "$v_mail"
+               ;;
+
+     "INVIRE") v_title="Carga Interfaz de Remitos y Facturas";
+               run_ldr $v_file XXINVIRE.ctl $v_title "$v_mail"
+               ;;
+               
+     "XXKRKP") v_title="Carga Interfaz de Pedidos de Venta de Supermercados";
+               run_ldr $v_file XXOMKRKP.ctl $v_title "$v_mail"
+               ;;
+
+     "XTRPER") v_title="Carga Interfaz de Pedidos de Embarque Treasury";
+               run_ldr $v_file XXXTRPER.ctl $v_title "$v_mail"
+               ;;
+
+     "ARCLIE") v_title="XX AR Interface de Carga de Clientes";
+               run_ldr $v_file XXARCLIE.ctl $v_title "$v_mail"
+               ;;
+
+     "ARPERF") v_title="XX AR Loader Perfiles de Clientes";
+               run_ldr $v_file XXARPERF.ctl $v_title "$v_mail"
+               ;;
+			   
+     "ARCOCL") v_title="XX AR Contactos de Clientes";
+               run_ldr $v_file XXARCOCL.ctl $v_title "$v_mail"
+               ;;
+
+     "OMREBA") v_title="XX OM Balanza";
+               run_ldr $v_file XXOMBLNZ.ctl $v_title "$v_mail"
+               ;;
+
+     "INVIRE") v_title="XX INV Importacion de Recepciones";
+               run_ldr $v_file XXINVIRE.ctl $v_title "$v_mail"
+               ;;
+
+     "OMARSA") v_title="XX OM Confirmaciones de Envio";
+               run_ldr $v_file XXOMSCPV.ctl $v_title "$v_mail"
+               ;;
+
+     "INVTRN") v_title="XX INV Loader de Articulos en Transito";
+               run_ldr $v_file XXINVRCVC.ctl $v_title "$v_mail"
+               ;;
+
+     "RMARSA") v_title="XX INV Loader Devoluciones de Articulos";
+               run_ldr $v_file XXINVRMA.ctl $v_title "$v_mail"
+               ;;
+     "OMCENV") v_title="XX OM Confirmacion Rechazo o No Recibidas Boca x Boca";
+               run_ldr $v_file XXOMCENV.ctl $v_title "$v_mail"
+               ;;
+
+     "OMCEBB") v_title="XX OM Confirmaciones de Envio Boca x Boca";
+               run_ldr $v_file XXOMLCEXB.ctl $v_title "$v_mail"
+               ;;
+
+     "OMCEN2") v_title="XX OM Loader Segunda Confirmacion de Envio BxB";
+               run_ldr $v_file XXOMENV2.ctl $v_title "$v_mail"
+               ;;
+     "ARSQMT") v_title="XX OM Loader Archivo de Ruteo Quadmind";
+               run_ldr $v_file XXOMARQM.ctl $v_title "$v_mail"
+               ;;
+     "INVWMS") v_title="XX INV Loader Transferencia de WMS";
+               run_ldr $v_file XXINVWMS.ctl $v_title "$v_mail"
+               ;;               
+     "RETLTE") v_title="XX OM Loader Retencion de Lote";
+               run_ldr $v_file XXOMRELT.ctl $v_title "$v_mail"
+               ;;  
+     "OMSHDU") v_title="XX OM Loader Actualizacion Fecha Envio";
+               run_ldr $v_file XXOMSHDU.ctl $v_title "$v_mail"
+               ;;
+     "APFAEL") v_title="XX OM Loader Padron Ley - 27440";
+               run_ldr $v_file XXAPFAEL.ctl $v_title "$v_mail"
+               ;;  
+     "ASNREO") v_title="XX PO Loader Recepcion de OC desde archivo Integracion ASN";
+               run_ldr $v_file XXASNREO.ctl $v_title "$v_mail"
+               ;;  
+     "OMINVE") v_title="XX OM ARSA Picking Inverso Loader";
+               run_ldr $v_file XXPICINV.ctl $v_title "$v_mail"
+               ;;
+     "SUBTRA") v_title="XX INV Loader Recepcion de Transferencias entre Subinventarios desde archivo Integracion ASN";
+               run_ldr $v_file XXINVTSU.ctl $v_title "$v_mail"
+               ;;
+     "ARINNC") v_title="XX AR Loader Alta Nota de Credito";
+               run_ldr $v_file XXARINNC.ctl $v_title "$v_mail"
+               ;;               
+     "ARECEI") v_title="XX AR ARSA Recibo Portal Loader";
+               run_ldr $v_file XXARLOADERRECIPT.ctl $v_title "$v_mail"
+               ;;               
+     "APINVO") v_title="XX AP ARSA Facturas Portal Loader";
+               run_ldr $v_file XXAPLOADERINVOICE.ctl $v_title "$v_mail"
+               ;;
+     "TMSARS") v_title="XX ARSA OM Modificación de Viaje TMS Loader";
+               run_ldr $v_file XXOMLOADERTMSVIAJES.ctl $v_title "$v_mail"
+               ;;
+     "ARFCAP") v_title="XX AR ARSA Loader FC Aplicada Portal";
+               run_ldr $v_file XXARLOADERFCAPLICADA.ctl $v_title "$v_mail"
+               ;;
+     "ARIPDF") v_title="XX AR ARSA Loader Impresion Comprobante";
+               run_ldr $v_file XXARLOADERPDF.ctl $v_title "$v_mail"
+               ;;
+     "OMCEN1") v_title="XX OM Confirmacion Rechazo o No Recibidas Boca x Boca 1";
+               run_ldr $v_file XXOMCEN1.ctl $v_title "$v_mail"
+               ;;
+     "OMFINV") v_title="XX OM ARSA Loader Finalizacion de Viaje";
+               run_ldr $v_file XXOMFINV.ctl $v_title "$v_mail"
+               ;;
+     "ARSAPL") v_title="XX AR ARSA Loader Pagos Cadenas";
+               run_ldr $v_file XXLOADARSAAPL.ctl $v_title "$v_mail"
+               ;;
+     "CSTIND") v_title="XX ARSA Costos Industriales";
+               run_ldr $v_file XXARSACSTIND.ctl $v_title "$v_mail"
+               ;;
+     "CSTLGT") v_title="XX ARSA Loader Costos Logisticos CMG";
+               run_ldr $v_file XXARSACSTLGT.ctl $v_title "$v_mail"
+               ;;
+   esac
+done
+
+exit ${v_cod_error}

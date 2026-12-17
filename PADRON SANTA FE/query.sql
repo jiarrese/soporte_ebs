@@ -1,23 +1,24 @@
 BEGIN
     dbms_session.set_nls ('NLS_TERRITORY', '"ARGENTINA"');
     dbms_session.set_nls ('NLS_LANGUAGE', '"LATIN AMERICAN SPANISH"');
-    mo_global.set_policy_context ('S', 83);
-    fnd_global.apps_initialize(6545,56339,7004);  -- AR   
+    mo_global.set_policy_context ('S', 1839);
+    --fnd_global.apps_initialize(6545,56339,7004);  -- AR   
 END;
 
 
 
 
-select count(1)
+select *--count(1)
 from XX_JL_AR_IBSF_CONT
-WHERE PUBLICATION_DATE >= TRUNC(SYSDATE)-10
+WHERE PUBLICATION_DATE >= TRUNC(SYSDATE)-20
 and regime = 'P'
---and cuit = 20042659712
+--and cuit = '30525346389'
 
-select COUNT(1)
+select *--COUNT(1)
 from XX_JL_AR_IBSF_CONT
 WHERE 1=1--PUBLICATION_DATE >= TRUNC(SYSDATE)-10
 and regime = 'R'
+and cuit = '30525346389'
 --and rate = 0
 --AND CONTRIBUTOR_TYPE = 'C'
 --and cuit = 20023106389   
@@ -397,3 +398,81 @@ where org_id = 83
 and global_attribute10 is null
 
 and tax_name = 'RSF G4'
+
+30525346389
+30525346389
+
+
+SELECT (SELECT province FROM hz_locations WHERE location_id = xtemp.location_id) pcia
+        ,(SELECT hz.party_name FROM  hz_cust_accounts_all  hca,hz_parties hz WHERE hca.cust_account_id = xtemp.cust_account_id AND hz.party_id = hca.party_id) customer_name
+        ,xtemp.cust_acct_site_id address_id
+--        ,p_tax_category_id       tax_category_id
+        ,xtemp.start_date
+        ,xtemp.end_date
+        --,xtemp.rate_perc
+        --,xtemp.tax_id_new
+        ,xtemp.cust_account_id
+  FROM   (
+SELECT
+             jaic.publication_date                                         -- publication_date
+           , jaic.start_date                                               -- start_date
+           , jaic.end_date                                                 -- end_date
+           , NVL(jaic.cuit, hp.jgzz_fiscal_code||hca.global_attribute12)   -- cuit
+           , jaic.contributor_type                                         -- contributor_type
+           , jaic.add_flag                                                 -- add_flag
+           , jaic.update_rate_flag                                         -- update_rate_flag
+           , NVL(jaic.rate, :p_rate_default)                                -- rate_perc
+           , :p_rate_default                                                -- rate_awt
+           , jaic.group_number                                             -- group_perc
+           , NULL                                                          -- group_awt
+           , 'AR'                                                          -- source
+           , hp.party_id                                                   -- party_id
+           , hca.cust_account_id                                           -- cust_account_id
+           , hcas.cust_acct_site_id                                        -- cust_acct_site_id
+           , hl.location_id                                                -- location_id
+           , hcsu.site_use_id                                              -- site_use_id
+           , hcas.global_attribute8                                        -- contributor_class
+           , NVL(hcas.global_attribute9, 'N')                              -- use_cust_site_prof
+           , hcas.org_id                                                   -- org_id
+           , 'SUCCESS'                                                     -- status
+           , fnd_global.conc_request_id                                    -- request_id
+           , fnd_global.prog_appl_id                                       -- program_application_id
+           , fnd_global.conc_program_id                                    -- program_id
+           , SYSDATE                                                       -- program_update_date
+           , SYSDATE                                                       -- last_update_date
+           , fnd_global.user_id                                            -- last_updated_by
+           , SYSDATE                                                       -- creation_date
+           , fnd_global.user_id                                            -- created_by
+           , fnd_global.login_id                                           -- last_update_login
+        FROM hz_cust_accounts_all          hca
+           , hz_parties                    hp
+           , xx_jl_ar_ibsf_cont            jaic
+           , hz_cust_acct_sites_all        hcas
+           , hz_cust_site_uses_all         hcsu
+           , hz_party_sites                hps
+           , hz_locations                  hl
+       WHERE 1=1
+       and hca.global_attribute_category  = 'JL.AR.ARXCUDCI.CUSTOMERS'
+         AND hca.global_attribute9          = 'DOMESTIC_ORIGIN'
+         AND hca.global_attribute10         = '80'
+         AND hca.party_id                   = hp.party_id
+         AND hp.jgzz_fiscal_code            = SUBSTR(jaic.cuit,1,10)
+         AND hca.global_attribute12         = SUBSTR(jaic.cuit,11)
+         AND jaic.regime                    = 'P'
+         AND hcsu.status                    = 'A'
+         AND hcsu.site_use_code             =  'SHIP_TO'
+         AND hp.jgzz_fiscal_code       IS NOT NULL
+         AND hca.global_attribute12    IS NOT NULL
+         AND jaic.cuit                      = NVL(:p_cuit, jaic.cuit)
+         AND (NVL(jaic.start_date, :p_start_date ) BETWEEN :p_start_date AND :p_end_date
+                OR NVL(jaic.end_date, :p_end_date)     BETWEEN :p_start_date AND :p_end_date)
+         AND hca.cust_account_id            = hcas.cust_account_id
+         AND hcas.global_attribute_category = 'JL.AR.ARXCUDCI.Additional'
+         AND hcas.global_attribute8        IS NOT NULL
+         AND hcas.party_site_id             = hps.party_site_id
+         AND hps.location_id                = hl.location_id
+         AND hcas.cust_acct_site_id         = hcsu.cust_acct_site_id
+         --AND DECODE(p_all_orgs, 'Y', hcas.org_id, v_org_id) = hcas.org_id
+         AND  hcas.org_id = 1839) xtemp
+         
+select FND_PROFILE.VALUE('ORG_ID') from dual         
